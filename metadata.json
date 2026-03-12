@@ -1,0 +1,8 @@
+{
+  "name": "gestor_mas",
+  "description": "Sistema de gestión empresarial integral optimizado para Supabase.",
+  "requestFramePermissions": [
+    "camera",
+    "geolocation"
+  ]
+}

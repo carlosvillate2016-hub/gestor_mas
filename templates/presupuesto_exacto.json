@@ -1,0 +1,15 @@
+
+{
+  "name": "Presupuesto Exacto JM",
+  "version": "1.0",
+  "description": "Modelo fiel a la imagen institucional proporcionada por Distribuidora JM.",
+  "elements": [
+    { "id": "header-co-name", "type": "text", "x": 65, "y": 8, "content": "DISTRIBUIDORA JM", "fontSize": 14, "fontStyle": "bold", "color": "#000000" },
+    { "id": "header-co-addr", "type": "text", "x": 65, "y": 18, "content": "1437", "fontSize": 12, "fontStyle": "bold", "color": "#000000" },
+    { "id": "header-co-city", "type": "text", "x": 65, "y": 28, "content": "C.A.B.A", "fontSize": 12, "fontStyle": "bold", "color": "#000000" },
+    { "id": "barcode-area", "type": "rectangle", "x": 110, "y": 5, "width": 90, "height": 15, "backgroundColor": "#f8fafc", "borderColor": "#000000", "borderWidth": 0.3 },
+    { "id": "client-header", "type": "text", "x": 155, "y": 23, "content": "DATOS DEL CLIENTE", "fontSize": 10, "fontStyle": "bold", "color": "#000000", "align": "center" },
+    { "id": "client-box-main", "type": "rectangle", "x": 110, "y": 26, "width": 90, "height": 45, "backgroundColor": "transparent", "borderColor": "#427821", "borderWidth": 0.5, "borderRadius": 2 },
+    { "id": "client-f1", "type": "text", "x": 112, "y": 29, "content": "CLIENTE: [RAZON_SOCIAL]", "fontSize": 9, "fontStyle": "bold", "color": "#000000" }
+  ]
+}

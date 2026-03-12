@@ -1,0 +1,10 @@
+
+{
+  "name": "Presupuesto Estándar JM",
+  "version": "1.0",
+  "elements": [
+    { "id": "header-strip", "type": "rectangle", "x": 10, "y": 5, "width": 190, "height": 4, "backgroundColor": "#059669", "borderColor": "transparent" },
+    { "id": "co-name", "type": "text", "x": 10, "y": 15, "content": "DISTRIBUIDORA JM", "fontSize": 14, "fontStyle": "bold", "color": "#111" },
+    { "id": "table-header", "type": "rectangle", "x": 10, "y": 125, "width": 190, "height": 8, "backgroundColor": "#059669", "borderColor": "transparent" }
+  ]
+}

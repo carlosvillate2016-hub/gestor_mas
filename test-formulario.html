@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test Formulario de Ventas</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 p-8">
+    <div class="max-w-4xl mx-auto">
+        <h1 class="text-2xl font-bold mb-6">Diagnóstico del Formulario de Ventas</h1>
+        
+        <div class="bg-white p-6 rounded-lg shadow mb-6">
+            <h2 class="text-lg font-semibold mb-4">1. Verificar Conexión a API</h2>
+            <button onclick="testAPI()" class="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600">
+                Probar API
+            </button>
+            <div id="api-result" class="mt-4 p-4 bg-gray-100 rounded"></div>
+        </div>
+
+        <div class="bg-white p-6 rounded-lg shadow mb-6">
+            <h2 class="text-lg font-semibold mb-4">2. Verificar Datos de Clientes</h2>
+            <button onclick="testClientes()" class="bg-green-500 text-white px-4 py-2 rounded hover:bg-green-600">
+                Cargar Clientes
+            </button>
+            <div id="clientes-result" class="mt-4 p-4 bg-gray-100 rounded max-h-40 overflow-y-auto"></div>
+        </div>
+
+        <div class="bg-white p-6 rounded-lg shadow mb-6">
+            <h2 class="text-lg font-semibold mb-4">3. Verificar Datos de Artículos</h2>
+            <button onclick="testArticulos()" class="bg-purple-500 text-white px-4 py-2 rounded hover:bg-purple-600">
+                Cargar Artículos
+            </button>
+            <div id="articulos-result" class="mt-4 p-4 bg-gray-100 rounded max-h-40 overflow-y-auto"></div>
+        </div>
+
+        <div class="bg-white p-6 rounded-lg shadow">
+            <h2 class="text-lg font-semibold mb-4">4. Consola del Navegador</h2>
+            <p class="text-sm text-gray-600">Abre las herramientas de desarrollador (F12) y revisa la pestaña Console para ver los mensajes de logging.</p>
+            <p class="text-sm text-gray-600 mt-2">Busca mensajes como:</p>
+            <ul class="text-sm text-gray-600 list-disc list-inside mt-2">
+                <li>"InvoiceFormSimple - Props recibidas"</li>
+                <li>"Filtrando clientes - clientSearch:"</li>
+                <li>"Filtrando artículos - productSearch:"</li>
+                <li>"Cliente seleccionado:"</li>
+                <li>"Producto seleccionado:"</li>
+                <li>"Intentando insertar producto"</li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        let adminId = null;
+
+        async function testAPI() {
+            const resultDiv = document.getElementById('api-result');
+            resultDiv.innerHTML = '<p class="text-blue-600">Probando conexión...</p>';
+            
+            try {
+                // Primero intentar login para obtener admin_id
+                const loginResponse = await fetch('./api.php?action=login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email: 'admin@admin.com', password: 'admin123' })
+                });
+                
+                const loginData = await loginResponse.json();
+                
+                if (loginData.user) {
+                    adminId = loginData.user.admin_id;
+                    resultDiv.innerHTML = `
+                        <div class="text-green-600">
+                            <p>✓ Conexión exitosa</p>
+                            <p>✓ Admin ID: ${adminId}</p>
+                            <p>✓ Usuario: ${loginData.user.username}</p>
+                        </div>
+                    `;
+                } else {
+                    resultDiv.innerHTML = '<div class="text-red-600">✗ Login fallido, intentando con admin_id por defecto...</div>';
+                    adminId = 'c2e0ab9bcd978e1560f67ec35772851dd880';
+                }
+            } catch (error) {
+                resultDiv.innerHTML = `<div class="text-red-600">✗ Error de conexión: ${error.message}</div>`;
+                console.error('Error API:', error);
+            }
+        }
+
+        async function testClientes() {
+            const resultDiv = document.getElementById('clientes-result');
+            
+            if (!adminId) {
+                resultDiv.innerHTML = '<p class="text-red-600">Primero prueba la API para obtener admin_id</p>';
+                return;
+            }
+            
+            resultDiv.innerHTML = '<p class="text-blue-600">Cargando clientes...</p>';
+            
+            try {
+                const response = await fetch(`./api.php?action=fetch&table=clientes&admin_id=${adminId}`);
+                const clientes = await response.json();
+                
+                if (Array.isArray(clientes)) {
+                    resultDiv.innerHTML = `
+                        <div class="text-green-600">
+                            <p>✓ Se cargaron ${clientes.length} clientes</p>
+                            <div class="mt-2 text-sm">
+                                ${clientes.slice(0, 5).map(c => `<p>• ${c.direccion || c.razon_social || 'Sin dirección'}</p>`).join('')}
+                                ${clientes.length > 5 ? '<p>... y más</p>' : ''}
+                            </div>
+                        </div>
+                    `;
+                    console.log('Clientes cargados:', clientes);
+                } else {
+                    resultDiv.innerHTML = `<div class="text-red-600">✗ Error: ${JSON.stringify(clientes)}</div>`;
+                }
+            } catch (error) {
+                resultDiv.innerHTML = `<div class="text-red-600">✗ Error: ${error.message}</div>`;
+                console.error('Error clientes:', error);
+            }
+        }
+
+        async function testArticulos() {
+            const resultDiv = document.getElementById('articulos-result');
+            
+            if (!adminId) {
+                resultDiv.innerHTML = '<p class="text-red-600">Primero prueba la API para obtener admin_id</p>';
+                return;
+            }
+            
+            resultDiv.innerHTML = '<p class="text-blue-600">Cargando artículos...</p>';
+            
+            try {
+                const response = await fetch(`./api.php?action=fetch&table=articulos&admin_id=${adminId}`);
+                const articulos = await response.json();
+                
+                if (Array.isArray(articulos)) {
+                    resultDiv.innerHTML = `
+                        <div class="text-green-600">
+                            <p>✓ Se cargaron ${articulos.length} artículos</p>
+                            <div class="mt-2 text-sm">
+                                ${articulos.slice(0, 5).map(a => `<p>• ${a.descripcion} - $${a.precio_venta}</p>`).join('')}
+                                ${articulos.length > 5 ? '<p>... y más</p>' : ''}
+                            </div>
+                        </div>
+                    `;
+                    console.log('Artículos cargados:', articulos);
+                } else {
+                    resultDiv.innerHTML = `<div class="text-red-600">✗ Error: ${JSON.stringify(articulos)}</div>`;
+                }
+            } catch (error) {
+                resultDiv.innerHTML = `<div class="text-red-600">✗ Error: ${error.message}</div>`;
+                console.error('Error artículos:', error);
+            }
+        }
+
+        // Auto-ejecutar prueba de API al cargar
+        window.addEventListener('load', () => {
+            console.log('Página de diagnóstico cargada');
+            console.log('Abre la consola (F12) para ver mensajes detallados');
+        });
+    </script>
+</body>
+</html>

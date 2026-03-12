@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test Ventas</title>
+    <script>
+        async function testAPI() {
+            try {
+                console.log('Probando conexión API...');
+                
+                // Test de login
+                const loginResponse = await fetch('./api.php?action=login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email: 'test@test.com', password: 'test123' })
+                });
+                const loginData = await loginResponse.json();
+                console.log('Login response:', loginData);
+                
+                if (loginData.user && loginData.user.admin_id) {
+                    // Test de fetch de presupuestos (ventas)
+                    const ventasResponse = await fetch(`./api.php?action=fetch&table=presupuestos&admin_id=${loginData.user.admin_id}`);
+                    const ventasData = await ventasResponse.json();
+                    console.log('Ventas data:', ventasData);
+                    
+                    if (ventasData.error) {
+                        console.error('Error en ventas:', ventasData.error);
+                    } else {
+                        console.log(`Se encontraron ${ventasData.length} ventas`);
+                    }
+                }
+            } catch (error) {
+                console.error('Error general:', error);
+            }
+        }
+        
+        window.onload = testAPI;
+    </script>
+</head>
+<body>
+    <h1>Test de Ventas</h1>
+    <p>Revisa la consola del navegador para ver los resultados</p>
+</body>
+</html>

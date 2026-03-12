@@ -1,0 +1,16 @@
+{
+  "connection_details": {
+    "host": "bisque-anteater-998469.hostingersite.com",
+    "database": "u573652235_gestor_mas",
+    "user": "u573652235_gestor",
+    "password": "Jesus1980eduardo",
+    "port": 3306,
+    "driver": "mysql",
+    "charset": "utf8mb4"
+  },
+  "deployment": {
+    "platform": "Hostinger",
+    "environment": "production",
+    "updated_at": "2024-05-20"
+  }
+}

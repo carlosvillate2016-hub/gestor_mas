@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prueba API GESTOR_MAS</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .test-section { margin: 20px 0; padding: 15px; border: 1px solid #ccc; border-radius: 5px; }
+        button { padding: 10px 15px; margin: 5px; cursor: pointer; }
+        .response { margin-top: 10px; padding: 10px; background: #f5f5f5; border-radius: 3px; white-space: pre-wrap; }
+        .error { color: red; }
+        .success { color: green; }
+    </style>
+</head>
+<body>
+    <h1>Prueba API GESTOR_MAS</h1>
+
+    <div class="test-section">
+        <h3>Test Endpoint</h3>
+        <button onclick="testEndpoint()">Probar Test Endpoint</button>
+        <div id="test-response" class="response"></div>
+    </div>
+
+    <div class="test-section">
+        <h3>Login Test</h3>
+        <input type="email" id="login-email" placeholder="Email" value="admin@example.com">
+        <input type="password" id="login-password" placeholder="Password" value="admin123">
+        <button onclick="testLogin()">Probar Login</button>
+        <div id="login-response" class="response"></div>
+    </div>
+
+    <div class="test-section">
+        <h3>Fetch Data Test</h3>
+        <select id="table-select">
+            <option value="articulos">Artículos</option>
+            <option value="clientes">Clientes</option>
+            <option value="presupuestos">Presupuestos</option>
+        </select>
+        <input type="text" id="admin-id" placeholder="Admin ID" value="1">
+        <button onclick="testFetch()">Probar Fetch</button>
+        <div id="fetch-response" class="response"></div>
+    </div>
+
+    <script>
+        const API_BASE = 'https://tu-dominio.com/api.php'; // Reemplaza con tu URL real
+
+        function showResponse(elementId, data, isError = false) {
+            const element = document.getElementById(elementId);
+            element.textContent = JSON.stringify(data, null, 2);
+            element.className = 'response ' + (isError ? 'error' : 'success');
+        }
+
+        async function testEndpoint() {
+            try {
+                const response = await fetch(`${API_BASE}?action=test`);
+                const data = await response.json();
+                showResponse('test-response', data);
+            } catch (error) {
+                showResponse('test-response', {error: error.message}, true);
+            }
+        }
+
+        async function testLogin() {
+            const email = document.getElementById('login-email').value;
+            const password = document.getElementById('login-password').value;
+
+            try {
+                const response = await fetch(`${API_BASE}?action=login`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({email, password})
+                });
+                const data = await response.json();
+                showResponse('login-response', data);
+            } catch (error) {
+                showResponse('login-response', {error: error.message}, true);
+            }
+        }
+
+        async function testFetch() {
+            const table = document.getElementById('table-select').value;
+            const adminId = document.getElementById('admin-id').value;
+
+            try {
+                const response = await fetch(`${API_BASE}?action=fetch&table=${table}&admin_id=${adminId}`);
+                const data = await response.json();
+                showResponse('fetch-response', data);
+            } catch (error) {
+                showResponse('fetch-response', {error: error.message}, true);
+            }
+        }
+    </script>
+</body>
+</html>
