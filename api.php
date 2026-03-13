@@ -1,10 +1,10 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v53) - PURE MYSQL EDITION
+ * GESTOR_MAS - API Bridge (v54) - PURE MYSQL EDITION
  */
 ob_start();
 error_reporting(E_ALL);
-ini_set('display_errors', 0); // Desactivado para no romper el JSON
+ini_set('display_errors', 0); 
 
 header("Access-Control-Allow-Origin: *");
 header("Content-Type: application/json; charset=UTF-8");
@@ -61,29 +61,6 @@ try {
         exit;
     }
 
-    // REGISTRO
-    if ($action === 'signup') {
-        $input = json_decode(file_get_contents("php://input"), true);
-        $email = $input['email'] ?? '';
-        $pass = password_hash($input['password'] ?? '', PASSWORD_DEFAULT);
-        $nombre = $input['nombre'] ?? '';
-        $rol = $input['rol'] ?? 'Vendedor';
-        $adminIdAsignado = $input['admin_id_asignado'] ?? null;
-        
-        $stmt = $pdo->prepare("INSERT INTO usuarios (admin_id, username, password, email, nombre, rol) VALUES (?,?,?,?,?,?)");
-        $stmt->execute([$adminIdAsignado, $email, $pass, $email, $nombre, $rol]);
-        $newUserId = $pdo->lastInsertId();
-        
-        sendJson([
-            "status" => "success", 
-            "usuario_id" => $newUserId,
-            "admin_id" => $adminIdAsignado ?: $newUserId,
-            "rol" => $rol,
-            "message" => "Usuario registrado"
-        ]);
-        exit;
-    }
-
     if ($action === 'test') {
         sendJson(["status" => "success", "message" => "API OK"]);
         exit;
@@ -96,11 +73,18 @@ try {
     // Lógica de sufijos
     $suffix = ($adminId == 'c2e0ab9bcd978e1560f67ec35772851dd880' || $adminId == '1') ? '_j' : '_n';
     
+    // MAPEO CORREGIDO: Usando plurales para coincidir con la DB real
     $nameMap = [
-        'articulos'=>'articulo', 'presupuestos'=>'presupuesto', 
-        'pedidos'=>'pedidos', 'clientes'=>'clientes', 
-        'proveedores'=>'proveedores', 'caja'=>'caja', 'configuracion'=>'configuracion',
-        'usuarios'=>'usuarios', 'agentes'=>'agentes', 'transportistas'=>'transportistas',
+        'articulos'=>'articulos', 
+        'presupuestos'=>'presupuestos', 
+        'pedidos'=>'pedidos', 
+        'clientes'=>'clientes', 
+        'proveedores'=>'proveedores', 
+        'caja'=>'caja', 
+        'configuracion'=>'configuracion',
+        'usuarios'=>'usuarios', 
+        'agentes'=>'agentes', 
+        'transportistas'=>'transportistas',
         'empresa' => 'empresa'
     ];
     
@@ -110,11 +94,15 @@ try {
     $baseName = $nameMap[$baseTable] ?? $baseTable;
     $tableName = $isGlobal ? $baseName : ($baseName . $suffix);
 
-    // Verificación flexible de tabla
+    // Verificación inteligente de tabla: Si no existe con sufijo, usar baseName
     try {
         $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
-        if ($check->rowCount() == 0 && !$isGlobal) {
-            $tableName = $baseName;
+        if ($check->rowCount() == 0) {
+            // Si no existe la versión con sufijo (ej: articulos_n), probamos la base (ej: articulos)
+            $checkBase = $pdo->query("SHOW TABLES LIKE '$baseName'");
+            if ($checkBase->rowCount() > 0) {
+                $tableName = $baseName;
+            }
         }
     } catch (Exception $e) {
         $tableName = $baseName;
@@ -122,14 +110,26 @@ try {
 
     switch ($action) {
         case 'fetch':
-            $sql = "SELECT * FROM `$tableName` WHERE admin_id = ?";
-            $params = [$adminId];
-            if ($baseTable === 'caja' && isset($_GET['fecha'])) { 
-                $sql .= " AND fecha = ?"; 
-                $params[] = $_GET['fecha']; 
+            // Verificamos si la tabla tiene la columna admin_id antes de filtrar
+            $hasAdminId = false;
+            try {
+                $columns = $pdo->query("DESCRIBE `$tableName`")->fetchAll(PDO::FETCH_COLUMN);
+                $hasAdminId = in_array('admin_id', $columns);
+            } catch(Exception $e) {}
+
+            if ($hasAdminId) {
+                $sql = "SELECT * FROM `$tableName` WHERE admin_id = ?";
+                $params = [$adminId];
+                if ($baseTable === 'caja' && isset($_GET['fecha'])) { 
+                    $sql .= " AND fecha = ?"; 
+                    $params[] = $_GET['fecha']; 
+                }
+                $stmt = $pdo->prepare($sql . " ORDER BY created_at DESC");
+                $stmt->execute($params);
+            } else {
+                // Si no tiene admin_id, traemos todo (útil para tablas compartidas o migraciones)
+                $stmt = $pdo->query("SELECT * FROM `$tableName` ORDER BY id DESC");
             }
-            $stmt = $pdo->prepare($sql . " ORDER BY created_at DESC");
-            $stmt->execute($params);
             sendJson($stmt->fetchAll() ?: []);
             break;
 

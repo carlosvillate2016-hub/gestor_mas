@@ -310,22 +310,24 @@ const App: React.FC = () => {
                     selectedIds={selectedOrderIds}
                     onSelectionChange={setSelectedOrderIds}
                     extraHeaderContent={
-                      <div className="flex items-center gap-4">
-                        {selectedOrderIds.length > 0 && (
-                          <button 
-                            onClick={handlePrintOrders}
-                            className="p-3 bg-white/10 hover:bg-white/20 text-white rounded-xl transition-all active:scale-90 border border-white/20 flex items-center gap-2"
-                            title="Imprimir seleccionados"
-                          >
-                            <Printer size={20} />
-                            <span className="text-[10px] font-black uppercase">Imprimir ({selectedOrderIds.length})</span>
-                          </button>
-                        )}
-                        <div className="bg-black/20 px-5 py-3 rounded-2xl border border-white/5 flex flex-col items-end">
-                          <span className="text-[7px] font-black text-emerald-300 uppercase tracking-widest">Total Pedidos</span>
-                          <span className="text-xs font-black text-white">$ {(filteredOrders.reduce((acc: number, o: any) => acc + (Number(o.total) || 0), 0)).toLocaleString('es-AR', { minimumFractionDigits: 2 })}</span>
+                      filteredOrders.length > 0 && (
+                        <div className="flex items-center gap-4">
+                          {selectedOrderIds.length > 0 && (
+                            <button 
+                              onClick={handlePrintOrders}
+                              className="p-3 bg-white/10 hover:bg-white/20 text-white rounded-xl transition-all active:scale-90 border border-white/20 flex items-center gap-2"
+                              title="Imprimir seleccionados"
+                            >
+                              <Printer size={20} />
+                              <span className="text-[10px] font-black uppercase">Imprimir ({selectedOrderIds.length})</span>
+                            </button>
+                          )}
+                          <div className="bg-black/20 px-5 py-3 rounded-2xl border border-white/5 flex flex-col items-end">
+                            <span className="text-[7px] font-black text-emerald-300 uppercase tracking-widest">Total Pedidos</span>
+                            <span className="text-xs font-black text-white">$ {(filteredOrders.reduce((acc: number, o: any) => acc + (Number(o.total) || 0), 0)).toLocaleString('es-AR', { minimumFractionDigits: 2 })}</span>
+                          </div>
                         </div>
-                      </div>
+                      )
                     }
                   />
                 )}
