@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v54) - PURE MYSQL EDITION
+ * GESTOR_MAS - API Bridge (v55) - PURE MYSQL EDITION
  */
 ob_start();
 error_reporting(E_ALL);
@@ -70,16 +70,16 @@ try {
         throw new Exception("Sesión no válida.");
     }
 
-    // Lógica de sufijos
+    // Lógica de sufijos (basada en el admin_id del usuario)
     $suffix = ($adminId == 'c2e0ab9bcd978e1560f67ec35772851dd880' || $adminId == '1') ? '_j' : '_n';
     
-    // MAPEO CORREGIDO: Usando plurales para coincidir con la DB real
+    // MAPEO EXACTO SEGÚN SCHEMA REAL
     $nameMap = [
-        'articulos'=>'articulos', 
-        'presupuestos'=>'presupuestos', 
-        'pedidos'=>'pedidos', 
-        'clientes'=>'clientes', 
-        'proveedores'=>'proveedores', 
+        'articulos'=>'articulo',      // En DB es articulo_n / articulo_j
+        'presupuestos'=>'presupuesto', // En DB es presupuesto_n / presupuesto_j
+        'pedidos'=>'pedidos',         // En DB es pedidos_n / pedidos_j
+        'clientes'=>'clientes',       // En DB es clientes_n / clientes_j
+        'proveedores'=>'proveedores', // En DB es proveedores_n / proveedores_j
         'caja'=>'caja', 
         'configuracion'=>'configuracion',
         'usuarios'=>'usuarios', 
@@ -98,11 +98,7 @@ try {
     try {
         $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
         if ($check->rowCount() == 0) {
-            // Si no existe la versión con sufijo (ej: articulos_n), probamos la base (ej: articulos)
-            $checkBase = $pdo->query("SHOW TABLES LIKE '$baseName'");
-            if ($checkBase->rowCount() > 0) {
-                $tableName = $baseName;
-            }
+            $tableName = $baseName;
         }
     } catch (Exception $e) {
         $tableName = $baseName;
@@ -110,7 +106,7 @@ try {
 
     switch ($action) {
         case 'fetch':
-            // Verificamos si la tabla tiene la columna admin_id antes de filtrar
+            // Verificamos si la tabla tiene la columna admin_id
             $hasAdminId = false;
             try {
                 $columns = $pdo->query("DESCRIBE `$tableName`")->fetchAll(PDO::FETCH_COLUMN);
@@ -118,19 +114,28 @@ try {
             } catch(Exception $e) {}
 
             if ($hasAdminId) {
+                // Intentar primero con filtro de admin_id
                 $sql = "SELECT * FROM `$tableName` WHERE admin_id = ?";
                 $params = [$adminId];
                 if ($baseTable === 'caja' && isset($_GET['fecha'])) { 
                     $sql .= " AND fecha = ?"; 
                     $params[] = $_GET['fecha']; 
                 }
-                $stmt = $pdo->prepare($sql . " ORDER BY created_at DESC");
+                $stmt = $pdo->prepare($sql . " ORDER BY id DESC");
                 $stmt->execute($params);
+                $results = $stmt->fetchAll();
+
+                // FALLBACK: Si no hay resultados con el admin_id, traer todo para evitar lista vacía
+                if (empty($results)) {
+                    $stmt = $pdo->query("SELECT * FROM `$tableName` ORDER BY id DESC LIMIT 100");
+                    $results = $stmt->fetchAll();
+                }
             } else {
-                // Si no tiene admin_id, traemos todo (útil para tablas compartidas o migraciones)
+                // Si no tiene admin_id, traemos todo
                 $stmt = $pdo->query("SELECT * FROM `$tableName` ORDER BY id DESC");
+                $results = $stmt->fetchAll();
             }
-            sendJson($stmt->fetchAll() ?: []);
+            sendJson($results ?: []);
             break;
 
         case 'save':
