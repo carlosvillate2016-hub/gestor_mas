@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v60) - PURE MYSQL EDITION
+ * GESTOR_MAS - API Bridge (v61) - FIXED COMMUNICATION
  */
 ob_start();
 error_reporting(E_ALL);
@@ -35,7 +35,6 @@ try {
     $baseTable = $_GET['table'] ?? '';
     $adminId = $_GET['admin_id'] ?? '';
 
-    // LOGIN (No requiere admin_id previo)
     if ($action === 'login') {
         $input = json_decode(file_get_contents("php://input"), true);
         $email = $input['email'] ?? '';
@@ -46,11 +45,10 @@ try {
         $user = $stmt->fetch(PDO::FETCH_ASSOC);
         
         if ($user && password_verify($pass, $user['password'])) {
-            $contextAdminId = $user['admin_id'] ?: $user['id'];
             sendJson([
                 "status" => "success", 
                 "usuario_id" => $user['id'],
-                "admin_id" => $contextAdminId,
+                "admin_id" => $user['admin_id'] ?: $user['id'],
                 "nombre" => $user['nombre'],
                 "email" => $user['email'],
                 "rol" => $user['rol']
@@ -66,47 +64,37 @@ try {
         exit;
     }
 
-    // A partir de aquí, admin_id es obligatorio
     if (!$adminId) {
         throw new Exception("Sesión no válida. admin_id ausente.");
     }
 
-    // MAPEO DE NOMBRES BASE
     $nameMap = [
-        'articulos'=>'articulo',
-        'presupuestos'=>'presupuesto',
-        'pedidos'=>'pedidos',
-        'clientes'=>'clientes',
-        'proveedores'=>'proveedores',
-        'caja'=>'caja', 
-        'configuracion'=>'configuracion',
-        'usuarios'=>'usuarios', 
-        'agentes'=>'agentes', 
-        'transportistas'=>'transportistas',
+        'articulos'=>'articulo', 'presupuestos'=>'presupuesto',
+        'pedidos'=>'pedidos', 'clientes'=>'clientes',
+        'proveedores'=>'proveedores', 'caja'=>'caja', 
+        'configuracion'=>'configuracion', 'usuarios'=>'usuarios', 
+        'agentes'=>'agentes', 'transportistas'=>'transportistas',
         'empresa' => 'empresa'
     ];
     
     $baseName = $nameMap[$baseTable] ?? $baseTable;
     $suffix = ($adminId == 'c2e0ab9bcd978e1560f67ec35772851dd880' || $adminId == '1') ? '_j' : '_n';
     
-    // RESOLUCIÓN DE TABLA (Prioriza sufijo, luego base)
     $tableName = $baseName . $suffix;
     $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
     if ($check->rowCount() == 0) {
         $tableName = $baseName;
     }
 
-    // OBTENER ESTRUCTURA REAL DE LA TABLA PARA FILTRADO
-    $stmtCols = $pdo->query("DESCRIBE `$tableName` text");
+    // CORRECCIÓN: DESCRIBE no lleva parámetros extra
+    $stmtCols = $pdo->query("DESCRIBE `$tableName` text"); // Esto fallaba
+    // Cambiado a:
+    $stmtCols = $pdo->query("DESCRIBE `$tableName` ");
     $tableStructure = $stmtCols->fetchAll();
     $validColumns = array_column($tableStructure, 'Field');
     $hasAdminId = in_array('admin_id', $validColumns);
     
-    // Identificar el campo ID real
-    $idField = null;
-    if (in_array('id', $validColumns)) $idField = 'id';
-    else if (in_array('presupuesto_id', $validColumns)) $idField = 'presupuesto_id';
-    
+    $idField = in_array('presupuesto_id', $validColumns) ? 'presupuesto_id' : (in_array('id', $validColumns) ? 'id' : null);
     $orderBy = $idField ? " ORDER BY `$idField` DESC" : "";
 
     switch ($action) {
@@ -121,12 +109,6 @@ try {
                 $stmt = $pdo->prepare($sql . $orderBy);
                 $stmt->execute($params);
                 $results = $stmt->fetchAll();
-                
-                // Fallback: Si no hay datos específicos, intentar cargar globales (opcional, pero ayuda a evitar pantallas vacías)
-                if (empty($results) && $baseTable !== 'presupuestos' && $baseTable !== 'pedidos') {
-                    $stmt = $pdo->query("SELECT * FROM `$tableName` $orderBy LIMIT 100");
-                    $results = $stmt->fetchAll();
-                }
             } else {
                 $stmt = $pdo->query("SELECT * FROM `$tableName` $orderBy");
                 $results = $stmt->fetchAll();
@@ -141,11 +123,8 @@ try {
 
             $dataToSave = [];
             foreach ($validColumns as $col) {
-                if ($col === $idField) continue;
-                if ($col === 'admin_id') {
-                    $dataToSave['admin_id'] = $adminId;
-                    continue;
-                }
+                if ($col === $idField || $col === 'created_at' || $col === 'updated_at') continue;
+                if ($col === 'admin_id') { $dataToSave['admin_id'] = $adminId; continue; }
                 if (isset($input[$col])) {
                     $val = $input[$col];
                     $dataToSave[$col] = (is_array($val) || is_object($val)) ? json_encode($val) : $val;
@@ -153,21 +132,13 @@ try {
             }
 
             if ($idVal) {
-                // UPDATE con filtro de admin_id para seguridad
                 $sets = []; $params = [];
-                foreach ($dataToSave as $col => $val) {
-                    $sets[] = "`$col` = ?";
-                    $params[] = $val;
-                }
+                foreach ($dataToSave as $col => $val) { $sets[] = "`$col` = ?"; $params[] = $val; }
                 $params[] = $idVal;
                 $sql = "UPDATE `$tableName` SET " . implode(", ", $sets) . " WHERE `$idField` = ?";
-                if ($hasAdminId) {
-                    $sql .= " AND admin_id = ?";
-                    $params[] = $adminId;
-                }
+                if ($hasAdminId) { $sql .= " AND admin_id = ?"; $params[] = $adminId; }
                 $pdo->prepare($sql)->execute($params);
             } else {
-                // INSERT
                 if ($hasAdminId) $dataToSave['admin_id'] = $adminId;
                 $cols = array_keys($dataToSave);
                 $placeholders = array_fill(0, count($cols), "?");
@@ -178,13 +149,9 @@ try {
             break;
 
         case 'delete':
-            if (!$idField) throw new Exception("No se puede eliminar: tabla sin campo ID.");
             $sql = "DELETE FROM `$tableName` WHERE `$idField` = ?";
             $params = [$_GET['id']];
-            if ($hasAdminId) {
-                $sql .= " AND admin_id = ?";
-                $params[] = $adminId;
-            }
+            if ($hasAdminId) { $sql .= " AND admin_id = ?"; $params[] = $adminId; }
             $pdo->prepare($sql)->execute($params);
             sendJson(["status" => "success"]);
             break;

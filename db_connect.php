@@ -3,11 +3,12 @@
  * db_connect.php - Configuración de Base de Datos MySQL (Hostinger)
  */
 
-$host_primary = 'localhost'; // En Hostinger, localhost es el más rápido y seguro para scripts internos
-$host_external = 'bisque-anteater-998469.hostingersite.com';
+// Datos de conexión proporcionados
+$host = 'bisque-anteater-998469.hostingersite.com';
 $db   = 'u573652235_gestor_mas';
 $user = 'u573652235_gestor';
 $pass = 'Jesus1980eduardo';
+$port = 3306;
 $charset = 'utf8mb4';
 
 $options = [
@@ -17,13 +18,13 @@ $options = [
 ];
 
 try {
-     // Intentar con localhost primero
-     $dsn = "mysql:host=$host_primary;dbname=$db;charset=$charset";
+     // Intentar conexión externa (necesaria para este entorno)
+     $dsn = "mysql:host=$host;port=$port;dbname=$db;charset=$charset";
      $pdo = new PDO($dsn, $user, $pass, $options);
 } catch (\PDOException $e) {
+     // Fallback a localhost por si el script corre dentro de Hostinger
      try {
-         // Si falla localhost, intentar con el host externo
-         $dsn = "mysql:host=$host_external;port=3306;dbname=$db;charset=$charset";
+         $dsn = "mysql:host=localhost;dbname=$db;charset=$charset";
          $pdo = new PDO($dsn, $user, $pass, $options);
      } catch (\PDOException $e2) {
          header('Content-Type: application/json');

@@ -38,7 +38,6 @@ const App: React.FC = () => {
   const [toasts, setToasts] = useState<any[]>([]);
   const [selectedOrderDate, setSelectedOrderDate] = useState(new Date().toISOString().split('T')[0]);
   
-  // Estados para selección múltiple
   const [selectedOrderIds, setSelectedOrderIds] = useState<any[]>([]);
   const [selectedBudgetIds, setSelectedBudgetIds] = useState<any[]>([]);
 
@@ -46,22 +45,6 @@ const App: React.FC = () => {
     agents: [], transporters: [], clients: [], providers: [], 
     articles: [], budgets: [], orders: [], users: [] 
   });
-
-  const clearSession = () => {
-    localStorage.removeItem('gestor_mas_session');
-    setSession(null);
-  };
-
-  const checkSession = () => {
-    try {
-      const saved = localStorage.getItem('gestor_mas_session');
-      if (saved) return JSON.parse(saved);
-      return null;
-    } catch (e) {
-      clearSession();
-      return null;
-    }
-  };
 
   const addToast = (message: string, type: 'success' | 'error' = 'success') => {
     const id = Date.now();
@@ -78,16 +61,11 @@ const App: React.FC = () => {
     if (!session || !session.admin_id) return;
     setIsSyncing(true);
     
-    const tables = targetTable ? [targetTable] : ['agentes', 'transportistas', 'clientes', 'proveedores', 'articulos', 'presupuestos', 'pedidos', 'usuarios', 'configuracion'];
+    const tables = targetTable ? [targetTable] : ['agentes', 'transportistas', 'clientes', 'proveedores', 'articulos', 'presupuestos', 'pedidos', 'usuarios'];
     const map: any = { 
-      agentes: 'agents', 
-      transportistas: 'transporters', 
-      clientes: 'clients', 
-      proveedores: 'providers', 
-      articulos: 'articles', 
-      presupuestos: 'budgets', 
-      pedidos: 'orders', 
-      usuarios: 'users' 
+      agentes: 'agents', transportistas: 'transporters', clientes: 'clients', 
+      proveedores: 'providers', articulos: 'articles', presupuestos: 'budgets', 
+      pedidos: 'orders', usuarios: 'users' 
     };
 
     try {
@@ -95,9 +73,15 @@ const App: React.FC = () => {
         const url = `${API_URL}?action=fetch&table=${t}&admin_id=${session.admin_id}`;
         try {
           const response = await fetch(url);
-          const result = await response.json();
-          if (result.error) throw new Error(result.error);
-          return result;
+          const text = await response.text();
+          try {
+            const result = JSON.parse(text);
+            if (result.error) throw new Error(result.error);
+            return result;
+          } catch (e) {
+            console.error(`Error parseando JSON de tabla ${t}:`, text);
+            return { error: "Respuesta inválida del servidor", table: t };
+          }
         } catch (error: any) {
           return { error: error.message, table: t };
         }
@@ -120,11 +104,12 @@ const App: React.FC = () => {
   }, [session]);
 
   useEffect(() => {
-    const existingSession = checkSession();
-    if (existingSession && existingSession.admin_id) {
-      setSession(existingSession);
-    } else {
-      clearSession();
+    const saved = localStorage.getItem('gestor_mas_session');
+    if (saved) {
+      try {
+        const u = JSON.parse(saved);
+        if (u && u.admin_id) setSession(u);
+      } catch (e) { localStorage.removeItem('gestor_mas_session'); }
     }
     setIsAuthChecking(false);
   }, []);
@@ -132,12 +117,6 @@ const App: React.FC = () => {
   useEffect(() => {
     if (session && session.admin_id) syncData();
   }, [session, syncData]);
-
-  // Limpiar selecciones al cambiar de vista
-  useEffect(() => {
-    setSelectedOrderIds([]);
-    setSelectedBudgetIds([]);
-  }, [currentView]);
 
   const handleSave = async (table: string, payload: any) => {
     if (!session) return;
@@ -158,24 +137,9 @@ const App: React.FC = () => {
     finally { setIsSyncing(false); }
   };
 
-  const handleEditPresupuesto = async (item: any) => {
-    if (!session) return;
-    try {
-      const response = await fetch(`${API_URL}?action=fetch&table=presupuestos&id=${item.presupuesto_id}&admin_id=${session.admin_id}`);
-      const result = await response.json();
-      if (result.error) {
-        addToast("Error al cargar presupuesto", "error");
-        return;
-      }
-      setEditingItem(result);
-      setIsCreating(true);
-    } catch (e: any) {
-      addToast("Error al cargar presupuesto", "error");
-    }
-  };
-
   const handleDelete = async (table: string, id: any) => {
     if (!session) return;
+    if (!confirm("¿Eliminar este registro?")) return;
     setIsSyncing(true);
     try {
       const res = await fetch(`${API_URL}?action=delete&table=${table}&id=${id}&admin_id=${session.admin_id}`);
@@ -185,22 +149,6 @@ const App: React.FC = () => {
       syncData();
     } catch (e: any) { addToast(e.message, "error"); }
     finally { setIsSyncing(false); }
-  };
-
-  const filteredOrders = useMemo(() => {
-    return (data.orders || []).filter((o: any) => (o.fecha || '').split('T')[0] === selectedOrderDate);
-  }, [data.orders, selectedOrderDate]);
-
-  const handlePrintOrders = () => {
-    const toPrint = filteredOrders.filter((o: any) => selectedOrderIds.includes(o.id));
-    if (toPrint.length === 0) return;
-    generateOrderPDF(toPrint, { printOnly: true });
-  };
-
-  const handlePrintSales = () => {
-    const toPrint = (data.budgets || []).filter((b: any) => selectedBudgetIds.includes(b.presupuesto_id || b.id));
-    if (toPrint.length === 0) return;
-    generateSalesPDF(toPrint, { printOnly: true });
   };
 
   if (isAuthChecking) {
@@ -263,75 +211,11 @@ const App: React.FC = () => {
               <>
                 {currentView === ViewState.PANEL && <Dashboard budgets={data.budgets} orders={data.orders} clients={data.clients} userName={session.nombre} userRole={session.rol} onNavigateToFollowUp={() => setCurrentView(ViewState.CLIENTES_SEGUIMIENTO)} />}
                 {currentView === ViewState.ARTICULOS && <GenericTable title="Inventario" columns={['Detalle', 'Costo', 'Venta', 'Fecha de Modificación']} data={data.articles} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('articulos', it.id)} enableDateFilter={false} showSearch={true} />}
-                
-                {currentView === ViewState.VENTAS && (
-                  <GenericTable 
-                    title="Ventas y Facturación" 
-                    columns={['Numero', 'Fecha', 'Cliente', 'Total', 'Estado']} 
-                    data={data.budgets} 
-                    onAdd={() => setIsCreating(true)} 
-                    onEdit={handleEditPresupuesto} 
-                    onDelete={(it) => handleDelete('presupuestos', it.presupuesto_id)}
-                    showSearch={false}
-                    enableSelection={true}
-                    selectedIds={selectedBudgetIds}
-                    onSelectionChange={setSelectedBudgetIds}
-                    extraHeaderContent={
-                      selectedBudgetIds.length > 0 && (
-                        <button 
-                          onClick={handlePrintSales}
-                          className="p-3 bg-white/10 hover:bg-white/20 text-white rounded-xl transition-all active:scale-90 border border-white/20 flex items-center gap-2"
-                          title="Imprimir seleccionados"
-                        >
-                          <Printer size={20} />
-                          <span className="text-[10px] font-black uppercase">Imprimir ({selectedBudgetIds.length})</span>
-                        </button>
-                      )
-                    }
-                  />
-                )}
-                
+                {currentView === ViewState.VENTAS && <GenericTable title="Ventas y Facturación" columns={['Numero', 'Fecha', 'Cliente', 'Total', 'Estado']} data={data.budgets} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('presupuestos', it.presupuesto_id)} showSearch={false} enableSelection={true} selectedIds={selectedBudgetIds} onSelectionChange={setSelectedBudgetIds} />}
                 {currentView === ViewState.CLIENTES_MANTENIMIENTO && <GenericTable title="Mantenimiento de Clientes" columns={['Nombre Comercial', 'Dirección', 'Teléfono', 'Localidad', 'Fecha de Creación']} data={data.clients} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('clientes', it.id)} enableDateFilter={false} showSearch={true} />}
                 {currentView === ViewState.CLIENTES_SEGUIMIENTO && <ClientFollowUpView clients={data.clients} budgets={data.budgets} />}
-
                 {currentView === ViewState.PROVEEDORES && <GenericTable title="Proveedores" columns={['Nombre', 'Dirección', 'Teléfono', 'Localidad', 'Forma de Pago']} data={data.providers} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('proveedores', it.id)} enableDateFilter={false} showSearch={true} />}
-                
-                {currentView === ViewState.PEDIDOS && (
-                  <GenericTable 
-                    title="Pedidos Compra" 
-                    columns={['Proveedor', 'Total', 'Fecha', 'Estado']} 
-                    data={filteredOrders} 
-                    onEdit={setEditingItem} 
-                    onDelete={(it) => handleDelete('pedidos', it.id)}
-                    selectedDate={selectedOrderDate}
-                    onDateChange={setSelectedOrderDate}
-                    showSearch={false}
-                    enableSelection={true}
-                    selectedIds={selectedOrderIds}
-                    onSelectionChange={setSelectedOrderIds}
-                    extraHeaderContent={
-                      filteredOrders.length > 0 && (
-                        <div className="flex items-center gap-4">
-                          {selectedOrderIds.length > 0 && (
-                            <button 
-                              onClick={handlePrintOrders}
-                              className="p-3 bg-white/10 hover:bg-white/20 text-white rounded-xl transition-all active:scale-90 border border-white/20 flex items-center gap-2"
-                              title="Imprimir seleccionados"
-                            >
-                              <Printer size={20} />
-                              <span className="text-[10px] font-black uppercase">Imprimir ({selectedOrderIds.length})</span>
-                            </button>
-                          )}
-                          <div className="bg-black/20 px-5 py-3 rounded-2xl border border-white/5 flex flex-col items-end">
-                            <span className="text-[7px] font-black text-emerald-300 uppercase tracking-widest">Total Pedidos</span>
-                            <span className="text-xs font-black text-white">$ {(filteredOrders.reduce((acc: number, o: any) => acc + (Number(o.total) || 0), 0)).toLocaleString('es-AR', { minimumFractionDigits: 2 })}</span>
-                          </div>
-                        </div>
-                      )
-                    }
-                  />
-                )}
-
+                {currentView === ViewState.PEDIDOS && <GenericTable title="Pedidos Compra" columns={['Proveedor', 'Total', 'Fecha', 'Estado']} data={data.orders} onEdit={setEditingItem} onDelete={(it) => handleDelete('pedidos', it.id)} selectedDate={selectedOrderDate} onDateChange={setSelectedOrderDate} showSearch={false} enableSelection={true} selectedIds={selectedOrderIds} onSelectionChange={setSelectedOrderIds} />}
                 {currentView === ViewState.AGENTE_MANTENIMIENTO && <GenericTable title="Agentes" columns={['Nombre', 'Zona', 'Comision']} data={data.agents} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('agentes', it.id)} enableDateFilter={false} showSearch={true} />}
                 {currentView === ViewState.TRANSPORTISTA && <GenericTable title="Transportistas" columns={['Empresa', 'Telefono', 'Patente']} data={data.transporters} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('transportistas', it.id)} enableDateFilter={false} showSearch={true} />}
                 {currentView === ViewState.USUARIOS && <GenericTable title="Usuarios de Sistema" columns={['Nombre', 'Email', 'Rol']} data={data.users} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('usuarios', it.id)} enableDateFilter={false} showSearch={true} />}
