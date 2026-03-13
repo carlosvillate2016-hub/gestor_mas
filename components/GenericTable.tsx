@@ -41,6 +41,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
     const normalize = (s: string) => s.toLowerCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[\s_]/g, '');
     const normalizedCol = normalize(colName);
     
+    // Mapeos específicos por nombre de columna visual
     if (normalizedCol === 'proveedor') return row.proveedor || row.razon_social || '-';
     if (normalizedCol === 'nombre') return row.razon_social || row.nombre || row.empresa || '-';
     if (normalizedCol === 'nombrecomercial') return row.nombre_comercial || row.razon_social || '-';
@@ -58,9 +59,10 @@ const GenericTable: React.FC<GenericTableProps> = ({
     if (normalizedCol === 'total') return row.total || 0;
     if (normalizedCol === 'fecha') return row.fecha || row.created_at || '-';
     if (normalizedCol === 'estado') return row.estado || '-';
-    if (normalizedCol === 'numero' || normalizedCol === 'nro') return row.numero || row.id || '-';
+    if (normalizedCol === 'numero' || normalizedCol === 'nro') return row.numero || row.presupuesto_id || row.id || '-';
     if (normalizedCol === 'cliente') return row.cliente || row.nombre_comercial || '-';
 
+    // Búsqueda genérica por coincidencia de nombre de campo
     const key = Object.keys(row).find(k => normalize(k) === normalizedCol);
     return (key !== undefined && row[key] !== null) ? row[key] : '-';
   }, []);
@@ -125,8 +127,6 @@ const GenericTable: React.FC<GenericTableProps> = ({
     return <span className="font-bold text-slate-700 uppercase">{String(val)}</span>;
   }, []);
 
-  const today = new Date().toISOString().split('T')[0];
-
   return (
     <div className="space-y-6 animate-m3-sheet max-w-[1200px] mx-auto w-full px-2">
       
@@ -161,18 +161,6 @@ const GenericTable: React.FC<GenericTableProps> = ({
           )}
 
           {extraHeaderContent}
-          
-          {enableDateFilter && (
-            <div className="flex items-center gap-3 bg-black/10 px-5 py-3 rounded-2xl border border-white/5">
-               <Calendar size={16} className="text-emerald-300" />
-               <input 
-                  type="date" 
-                  value={selectedDate || today}
-                  onChange={(e) => onDateChange?.(e.target.value)}
-                  className="bg-transparent border-none text-[10px] font-black outline-none text-white uppercase cursor-pointer"
-               />
-            </div>
-          )}
           
           {onAdd && (
             <button onClick={onAdd} className="w-12 h-12 bg-white/10 hover:bg-white/20 text-white rounded-full flex items-center justify-center border border-white/20 transition-all active:scale-90 shadow-lg shrink-0">

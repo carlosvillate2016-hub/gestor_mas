@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v63) - COMPATIBILIDAD TOTAL MARIADB
+ * GESTOR_MAS - API Bridge (v64) - COMPATIBILIDAD TOTAL HOSTINGER
  */
 ob_start();
 error_reporting(0); 
@@ -60,13 +60,20 @@ try {
     ];
     
     $baseName = $nameMap[$baseTable] ?? $baseTable;
+    
+    // Tablas que NO llevan sufijo (Globales)
+    $globalTables = ['usuarios', 'configuracion', 'caja', 'empresa', 'agentes', 'transportistas'];
+    $isGlobal = in_array($baseTable, $globalTables);
+    
     $suffix = ($adminId == 'c2e0ab9bcd978e1560f67ec35772851dd880' || $adminId == '1') ? '_j' : '_n';
     
-    // Verificación de tabla sin usar placeholders (causan error 1064 en SHOW TABLES)
-    $tableName = $baseName . $suffix;
-    $tables = $pdo->query("SHOW TABLES LIKE '$tableName'")->fetchAll();
-    if (count($tables) === 0) {
-        $tableName = $baseName;
+    // Determinar nombre real de la tabla
+    $tableName = $isGlobal ? $baseName : ($baseName . $suffix);
+    
+    // Verificar existencia sin usar parámetros (MariaDB fix)
+    $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
+    if ($check->rowCount() == 0) {
+        $tableName = $baseName; // Fallback a la tabla base si no existe la sufijada
     }
 
     // Obtener columnas de forma segura
