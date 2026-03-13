@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Save, X, Camera, Package, DollarSign, Tag, TrendingUp, BarChart3, User, Loader2, AlertTriangle, Hash } from 'lucide-react';
+import { Save, X, Camera, Package, DollarSign, Tag, TrendingUp, BarChart3, User, Loader2, AlertTriangle, Hash, Truck } from 'lucide-react';
 import BarcodeScanner from './BarcodeScanner';
 
 interface ArticleFormProps {
@@ -58,15 +58,19 @@ const ArticleForm: React.FC<ArticleFormProps> = ({ onCancel, onSave, initialData
     precio_venta: '',
     unidades: '',
     unidad_bulto: '1',
-    cantidad_minima: '5',
-    agente: '',
-    transportista: '',
-    fecha_creacion: new Date().toISOString().split('T')[0] // Fecha actual en formato YYYY-MM-DD
+    cantidad_minima: '5'
   });
 
   const [isScanning, setIsScanning] = useState(false);
   const [isPending, setIsPending] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+
+  // Centrar la ventana al montar
+  useEffect(() => {
+    const centerX = (window.innerWidth - 1000) / 2;
+    const centerY = (window.innerHeight - 700) / 2;
+    setPosition({ x: Math.max(0, centerX), y: Math.max(0, centerY) });
+  }, []);
 
   useEffect(() => {
     if (initialData) {
@@ -80,11 +84,8 @@ const ArticleForm: React.FC<ArticleFormProps> = ({ onCancel, onSave, initialData
         porcentaje: initialData.porcentaje?.toString() || '',
         precio_venta: initialData.precio_venta?.toString() || '',
         unidades: initialData.unidades?.toString() || '',
-        unidad_bulto: initialData.unidad_bulto?.toString() || '0',
-        cantidad_minima: initialData.cantidad_minima?.toString() || '5',
-        agente: initialData.agente || '',
-        transportista: initialData.transportista || '',
-        fecha_creacion: initialData.fecha_creacion || new Date().toISOString().split('T')[0]
+        unidad_bulto: initialData.unidad_bulto?.toString() || '1',
+        cantidad_minima: initialData.cantidad_minima?.toString() || '5'
       });
     }
   }, [initialData]);
@@ -126,14 +127,14 @@ const ArticleForm: React.FC<ArticleFormProps> = ({ onCancel, onSave, initialData
         porcentaje: parseFloat(formData.porcentaje) || 0,
         precio_venta: parseFloat(formData.precio_venta) || 0,
         unidades: parseInt(formData.unidades) || 0,
-        unidad_bulto: parseInt(formData.unidad_bulto) || 0,
-        cantidad_minima: parseInt(formData.cantidad_minima) || 0
+        unidad_bulto: parseInt(formData.unidad_bulto) || 1,
+        cantidad_minima: parseInt(formData.cantidad_minima) || 5,
+        fecha_creacion: new Date().toISOString().split('T')[0] // Fecha automática del sistema
       };
       if (formData.id) payload.id = formData.id;
       await onSave(payload);
     } catch (err: any) {
-      if (err.code === '23505') setLocalError(`Ya existe un producto con estos datos.`);
-      else setLocalError(`Error: ${err.message || 'Desconocido'}`);
+      setLocalError(`Error: ${err.message || 'Desconocido'}`);
     } finally {
       setIsPending(false);
     }
@@ -142,7 +143,7 @@ const ArticleForm: React.FC<ArticleFormProps> = ({ onCancel, onSave, initialData
   return (
     <div className="fixed inset-0 z-[9999] bg-black/40 backdrop-blur-sm">
       <div 
-        className="w-full max-w-6xl max-h-[95vh] bg-[#FAF3E1] rounded-[1.5rem] shadow-2xl border border-white/20"
+        className="w-full max-w-4xl max-h-[95vh] bg-[#FAF3E1] rounded-[1.5rem] shadow-2xl border border-white/20"
         style={{
           position: 'absolute',
           left: position.x,
@@ -151,21 +152,20 @@ const ArticleForm: React.FC<ArticleFormProps> = ({ onCancel, onSave, initialData
         }}
       >
         
-        {/* HEADER ARRASTRABLE */}
         <header 
-          className="px-6 py-8 flex justify-between items-center bg-[#2D3132] text-white rounded-t-[1.5rem] cursor-move"
+          className="px-6 py-6 flex justify-between items-center bg-[#2D3132] text-white rounded-t-[1.5rem] cursor-move"
           onMouseDown={handleMouseDown}
         >
           <div className="flex items-center gap-3">
             <div className="p-1.5 bg-[#417646] rounded-md shadow-sm">
                 <Package size={16} />
             </div>
-            <h2 className="text-[10px] font-black uppercase tracking-[0.2em] leading-none">Artículos</h2>
+            <h2 className="text-[10px] font-black uppercase tracking-[0.2em] leading-none">Ficha de Artículo</h2>
           </div>
           <button onClick={onCancel} className="p-1 hover:bg-white/10 rounded-full transition-colors"><X size={20}/></button>
         </header>
 
-        <div className="p-6 space-y-6 max-h-[80vh] overflow-y-auto">
+        <div className="p-6 space-y-6 max-h-[80vh] overflow-y-auto scrollbar-hide">
           {localError && (
             <div className="bg-rose-50 border-2 border-rose-200 p-4 rounded-2xl flex items-center gap-3 shadow-sm">
                <AlertTriangle size={24} className="text-rose-600 shrink-0" />
@@ -176,36 +176,36 @@ const ArticleForm: React.FC<ArticleFormProps> = ({ onCancel, onSave, initialData
           <div className="space-y-6">
             <section className="space-y-4">
               <h3 className="text-[10px] font-black text-emerald-700 uppercase tracking-[0.2em] border-b border-emerald-200 pb-1.5 flex items-center gap-2">
-                <Package size={14}/> Información del Artículo
+                <Package size={14}/> Información General
               </h3>
               <div className="bg-emerald-600/5 p-4 lg:p-6 rounded-[2rem] border border-emerald-600/10 space-y-4">
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                   <div className="space-y-1">
                     <label className="text-[8px] font-black text-emerald-800 uppercase ml-1">Código de Barras</label>
                     <div className="flex gap-2">
-                      <input type="text" name="codigo_barras" value={formData.codigo_barras} onChange={handleChange} className="flex-1 px-4 py-3 bg-white border-none rounded-xl font-black text-xs outline-none shadow-sm" />
+                      <input type="text" name="codigo_barras" value={formData.codigo_barras} onChange={handleChange} className="flex-1 px-4 py-3 bg-white border-none rounded-xl font-black text-xs outline-none shadow-sm" placeholder="Escanear o escribir..." />
                       <button type="button" onClick={() => setIsScanning(true)} className="p-3 bg-emerald-600 text-white rounded-xl active:scale-95 transition-all"><Camera size={18}/></button>
                     </div>
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[8px] font-black text-emerald-800 uppercase ml-1">Descripción</label>
-                    <input type="text" name="descripcion" value={formData.descripcion} onChange={handleChange} className="w-full px-4 py-3 bg-white border-none rounded-xl font-black text-xs outline-none shadow-sm" />
+                    <label className="text-[8px] font-black text-emerald-800 uppercase ml-1">Descripción del Producto *</label>
+                    <input type="text" name="descripcion" value={formData.descripcion} onChange={handleChange} className="w-full px-4 py-3 bg-white border-none rounded-xl font-black text-xs outline-none shadow-sm" placeholder="Nombre del artículo" required />
                   </div>
                   <div className="space-y-1">
                     <label className="text-[8px] font-black text-emerald-800 uppercase ml-1">Categoría</label>
-                    <input type="text" name="categoria" value={formData.categoria} onChange={handleChange} className="w-full px-4 py-3 bg-white border-none rounded-xl font-black text-xs outline-none shadow-sm" />
+                    <input type="text" name="categoria" value={formData.categoria} onChange={handleChange} className="w-full px-4 py-3 bg-white border-none rounded-xl font-black text-xs outline-none shadow-sm" placeholder="Ej: Bebidas, Limpieza..." />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[8px] font-black text-emerald-800 uppercase ml-1">Agente</label>
-                    <input type="text" name="agente" value={formData.agente} onChange={handleChange} className="w-full px-4 py-3 bg-white border-none rounded-xl font-black text-xs outline-none shadow-sm" />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[8px] font-black text-emerald-800 uppercase ml-1">Transportista</label>
-                    <input type="text" name="transportista" value={formData.transportista} onChange={handleChange} className="w-full px-4 py-3 bg-white border-none rounded-xl font-black text-xs outline-none shadow-sm" />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[8px] font-black text-emerald-800 uppercase ml-1">Fecha de Creación</label>
-                    <input type="date" name="fecha_creacion" value={formData.fecha_creacion} onChange={handleChange} className="w-full px-4 py-3 bg-gray-100 border-none rounded-xl font-black text-xs outline-none shadow-sm" readOnly />
+                    <label className="text-[8px] font-black text-emerald-800 uppercase ml-1">Proveedor</label>
+                    <div className="relative">
+                      <Truck className="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-600" size={16} />
+                      <select name="proveedor" value={formData.proveedor} onChange={handleChange} className="w-full pl-10 pr-4 py-3 bg-white border-none rounded-xl font-black text-xs outline-none shadow-sm appearance-none">
+                        <option value="">Seleccionar Proveedor...</option>
+                        {providers.map(p => (
+                          <option key={p.id} value={p.razon_social}>{p.razon_social}</option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -213,21 +213,21 @@ const ArticleForm: React.FC<ArticleFormProps> = ({ onCancel, onSave, initialData
 
             <section className="space-y-4">
               <h3 className="text-[10px] font-black text-emerald-700 uppercase tracking-[0.2em] border-b border-emerald-200 pb-1.5 flex items-center gap-2">
-                <DollarSign size={14}/> Costos y Venta
+                <DollarSign size={14}/> Costos y Rentabilidad
               </h3>
               <div className="bg-emerald-600/5 p-4 lg:p-6 rounded-[2rem] border border-emerald-600/10 space-y-4">
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-3 gap-3">
                   <div className="space-y-1">
-                    <label className="text-[8px] font-black text-emerald-800 uppercase ml-1">Costo ($)</label>
-                    <input type="number" name="costo" value={formData.costo} onChange={handleChange} className="w-full px-4 py-3 bg-white border-none rounded-xl font-black text-xs outline-none shadow-sm" />
+                    <label className="text-[8px] font-black text-emerald-800 uppercase ml-1">Costo Neto ($)</label>
+                    <input type="number" name="costo" value={formData.costo} onChange={handleChange} className="w-full px-4 py-3 bg-white border-none rounded-xl font-black text-xs outline-none shadow-sm" placeholder="0.00" />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[8px] font-black text-emerald-800 uppercase ml-1">Porcentaje (%)</label>
-                    <input type="number" name="porcentaje" value={formData.porcentaje} onChange={handleChange} className="w-full px-4 py-3 bg-white border-none rounded-xl font-black text-xs outline-none shadow-sm" />
+                    <label className="text-[8px] font-black text-emerald-800 uppercase ml-1">Margen (%)</label>
+                    <input type="number" name="porcentaje" value={formData.porcentaje} onChange={handleChange} className="w-full px-4 py-3 bg-white border-none rounded-xl font-black text-xs outline-none shadow-sm" placeholder="0" />
                   </div>
                   <div className="space-y-1">
                     <label className="text-[8px] font-black text-emerald-800 uppercase ml-1">Precio Venta ($)</label>
-                    <input type="number" name="precio_venta" value={formData.precio_venta} onChange={handleChange} className="w-full px-4 py-3 bg-white border-none rounded-xl font-black text-xs outline-none shadow-sm" />
+                    <input type="number" name="precio_venta" value={formData.precio_venta} onChange={handleChange} className="w-full px-4 py-3 bg-white border-none rounded-xl font-black text-xs outline-none shadow-sm" placeholder="0.00" />
                   </div>
                 </div>
               </div>
@@ -235,21 +235,21 @@ const ArticleForm: React.FC<ArticleFormProps> = ({ onCancel, onSave, initialData
 
             <section className="space-y-4">
               <h3 className="text-[10px] font-black text-emerald-700 uppercase tracking-[0.2em] border-b border-emerald-200 pb-1.5 flex items-center gap-2">
-                <Package size={14}/> Inventario y Stock
+                <Hash size={14}/> Stock e Inventario
               </h3>
               <div className="bg-emerald-600/5 p-4 lg:p-6 rounded-[2rem] border border-emerald-600/10 space-y-4">
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-3 gap-3">
                   <div className="space-y-1">
-                    <label className="text-[8px] font-black text-emerald-800 uppercase ml-1">Unidades en Stock</label>
-                    <input type="number" name="unidades" value={formData.unidades} onChange={handleChange} className="w-full px-4 py-3 bg-white border-none rounded-xl font-black text-xs outline-none shadow-sm" />
+                    <label className="text-[8px] font-black text-emerald-800 uppercase ml-1">Stock Actual</label>
+                    <input type="number" name="unidades" value={formData.unidades} onChange={handleChange} className="w-full px-4 py-3 bg-white border-none rounded-xl font-black text-xs outline-none shadow-sm" placeholder="0" />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[8px] font-black text-emerald-800 uppercase ml-1">Unidades por Bulto</label>
-                    <input type="number" name="unidad_bulto" value={formData.unidad_bulto} onChange={handleChange} className="w-full px-4 py-3 bg-white border-none rounded-xl font-black text-xs outline-none shadow-sm" />
+                    <label className="text-[8px] font-black text-emerald-800 uppercase ml-1">Unid. por Bulto</label>
+                    <input type="number" name="unidad_bulto" value={formData.unidad_bulto} onChange={handleChange} className="w-full px-4 py-3 bg-white border-none rounded-xl font-black text-xs outline-none shadow-sm" placeholder="1" />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[8px] font-black text-emerald-800 uppercase ml-1">Cantidad Mínima</label>
-                    <input type="number" name="cantidad_minima" value={formData.cantidad_minima} onChange={handleChange} className="w-full px-4 py-3 bg-white border-none rounded-xl font-black text-xs outline-none shadow-sm" />
+                    <label className="text-[8px] font-black text-emerald-800 uppercase ml-1">Stock Mínimo</label>
+                    <input type="number" name="cantidad_minima" value={formData.cantidad_minima} onChange={handleChange} className="w-full px-4 py-3 bg-white border-none rounded-xl font-black text-xs outline-none shadow-sm" placeholder="5" />
                   </div>
                 </div>
               </div>
@@ -260,9 +260,9 @@ const ArticleForm: React.FC<ArticleFormProps> = ({ onCancel, onSave, initialData
             <button 
               onClick={handleLocalSubmit}
               disabled={isPending}
-              className="px-8 py-3 bg-[#417646] text-white rounded-xl font-black text-[12px] uppercase tracking-[0.2em] hover:bg-[#417646]/80 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-12 py-4 bg-[#417646] text-white rounded-2xl font-black text-[12px] uppercase tracking-[0.2em] hover:bg-[#417646]/80 transition-all shadow-xl active:scale-95 disabled:opacity-50"
             >
-              {isPending ? 'Guardando...' : 'Guardar Artículo'}
+              {isPending ? <Loader2 className="animate-spin" size={18} /> : 'Guardar Artículo'}
             </button>
           </div>
 
