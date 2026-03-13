@@ -20,25 +20,13 @@ import AiAssistant from './components/AiAssistant';
 import CompanyForm from './components/CompanyForm';
 import CajaView from './components/CajaView';
 import { ViewState } from './types';
-import { Menu, RefreshCw, Loader2, LogOut } from 'lucide-react';
+import { Menu, RefreshCw, Loader2, LogOut, Printer } from 'lucide-react';
+import { generateOrderPDF } from './lib/pdfGenerator';
 
-// IMPORTANTE: Cambiar esta URL según dónde esté corriendo tu servidor PHP
-// Opción 1: Si PHP corre en el mismo dominio que Vite (recomendado para desarrollo)
-// const API_URL = './api.php';
-
-// Opción 2: Si PHP corre en otro puerto (ej: PHP en puerto 8000, Vite en 3000)
-// const API_URL = 'http://localhost:8000/api.php';
-
-// Opción 3: Si usas un servidor externo
-// const API_URL = 'https://tu-dominio.com/api.php';
-
-// Para desarrollo local, detectamos automáticamente
 const getApiUrl = () => {
-  // Si estamos en localhost:3000 (Vite), asumimos que PHP está en localhost:8000
   if (window.location.port === '3000') {
     return 'http://localhost:8000/api.php';
   }
-  // En producción, usar ruta relativa
   return './api.php';
 };
 
@@ -53,13 +41,13 @@ const App: React.FC = () => {
   const [isSyncing, setIsSyncing] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
   const [toasts, setToasts] = useState<any[]>([]);
+  const [selectedOrderDate, setSelectedOrderDate] = useState(new Date().toISOString().split('T')[0]);
   const [data, setData] = useState<any>({ 
     agents: [], transporters: [], clients: [], providers: [], 
     articles: [], budgets: [], orders: [], users: [] 
   });
 
   const clearSession = () => {
-    console.log("🧹 Limpiando sesión...");
     localStorage.removeItem('gestor_mas_session');
     setSession(null);
   };
@@ -67,16 +55,9 @@ const App: React.FC = () => {
   const checkSession = () => {
     try {
       const saved = localStorage.getItem('gestor_mas_session');
-      console.log("🔍 Verificando sesión existente:", saved);
-      
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        console.log("🔍 Sesión parseada:", parsed);
-        return parsed;
-      }
+      if (saved) return JSON.parse(saved);
       return null;
     } catch (e) {
-      console.error("💥 Error al verificar sesión:", e);
       clearSession();
       return null;
     }
@@ -94,17 +75,8 @@ const App: React.FC = () => {
   };
 
   const syncData = useCallback(async (targetTable?: string) => {
-    if (!session) {
-      console.log("❌ No hay sesión para sincronizar");
-      return;
-    }
-    
+    if (!session) return;
     setIsSyncing(true);
-    console.log("🔄 Iniciando sincronización para:", targetTable || "todas las tablas");
-    console.log("🔍 Admin_id de sesión:", session.admin_id);
-    console.log("🔍 Email de sesión:", session.email);
-    console.log("🔍 Nombre de sesión:", session.nombre);
-    console.log("🌐 API_URL:", API_URL);
     
     const tables = targetTable ? [targetTable] : ['agentes', 'transportistas', 'clientes', 'proveedores', 'articulos', 'presupuestos', 'pedidos', 'usuarios', 'configuracion'];
     const map: any = { 
@@ -119,231 +91,46 @@ const App: React.FC = () => {
     };
 
     try {
-      console.log("📡 Haciendo peticiones a:", tables.map(t => `${API_URL}?action=fetch&table=${t}&admin_id=${session.admin_id}`));
-      
-      const results = await Promise.all(tables.map(async (t, i) => {
+      const results = await Promise.all(tables.map(async (t) => {
         const url = `${API_URL}?action=fetch&table=${t}&admin_id=${session.admin_id}`;
-        console.log(`📡 Petición ${i+1}/${tables.length}:`, url);
-        
         try {
-          const controller = new AbortController();
-          const timeoutId = setTimeout(() => controller.abort(), 10000); // 10 segundos timeout
-          
-          const response = await fetch(url, { 
-            signal: controller.signal,
-            headers: { 'Accept': 'application/json' }
-          });
-          
-          clearTimeout(timeoutId);
-          
-          if (!response.ok) {
-            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-          }
-          
-          const result = await response.json();
-          console.log(`📥 Respuesta ${i+1}/${tables.length} (${t}):`, result);
-          return result;
+          const response = await fetch(url);
+          return await response.json();
         } catch (error: any) {
-          console.error(`💥 Error en petición ${i+1}/${tables.length} (${t}):`, error.message);
           return { error: error.message };
         }
       }));
 
-      console.log("📥 Todos los resultados recibidos:", results);
-
       setData((prev: any) => {
         const next = { ...prev };
-        let hasData = false;
-        
         tables.forEach((t, i) => {
           if (map[t] && !results[i].error) {
             next[map[t]] = results[i];
-            hasData = true;
-            console.log(`✅ Tabla ${t} cargada:`, results[i]);
-          } else if (results[i].error) {
-            console.error(`❌ Error en tabla ${t}:`, results[i].error);
-          } else {
-            console.warn(`⚠️ Tabla ${t} sin datos o vacía`);
           }
         });
-        
-        console.log("📊 Data completa final:", next);
-        
-        // Si no hay datos del servidor, intentar con admin_id = 1
-        if (!hasData && session.admin_id !== 1) {
-          console.log("⚠️ No hay datos con admin_id", session.admin_id, "- intentando con admin_id = 1");
-          addToast("Intentando con admin_id = 1...");
-          next.needsRetryWithAdminId1 = true;
-        }
-        
-        // Si todavía no hay datos, usar datos de ejemplo
-        if (!hasData) {
-          console.log("⚠️ No hay datos del servidor, usando datos de ejemplo");
-          const exampleData = {
-            agents: [
-              { id: 1, nombre: "Agente Ejemplo", zona: "Norte", comision: "10", telefono: "123456", localidad: "Capital" },
-              { id: 2, nombre: "Agente Demo", zona: "Sur", comision: "15", telefono: "789012", localidad: "Interior" }
-            ],
-            transporters: [
-              { id: 1, empresa: "Transportes Rápidos", telefono: "111111", patente: "ABC123" },
-              { id: 2, empresa: "Logística Segura", telefono: "222222", patente: "XYZ789" }
-            ],
-            clients: [
-              { id: 1, razon_social: "Cliente Demo", direccion: "Calle Falsa 123", localidad: "Capital" }
-            ],
-            providers: [
-              { id: 1, razon_social: "Proveedor Ejemplo", cuit: "30-12345678-9", telefono: "333333" }
-            ],
-            articles: [
-              { id: 1, descripcion: "Producto Ejemplo", costo: 100, venta: 150, stock: 50 },
-              { id: 2, descripcion: "Artículo Demo", costo: 200, venta: 300, stock: 25 }
-            ],
-            budgets: [
-              { id: 1, numero: "001", fecha: "2024-01-01", cliente: "Cliente Demo", total: 150, estado: "Pendiente" }
-            ],
-            orders: [
-              { id: 1, proveedor: "Proveedor Ejemplo", total: 500, fecha: "2024-01-01", estado: "Pendiente" }
-            ],
-            users: [
-              { id: session.admin_id, nombre: session.nombre, email: session.email, rol: session.rol }
-            ]
-          };
-          
-          Object.keys(exampleData).forEach(key => {
-            if (!next[key] || (Array.isArray(next[key]) && next[key].length === 0)) {
-              next[key] = exampleData[key];
-            }
-          });
-          
-          addToast("Usando datos de ejemplo - Servidor con problemas", "error");
-        }
-        
         return next;
       });
-      
-      // Reintento con admin_id = 1 si es necesario
-      const currentData = data;
-      if (currentData.needsRetryWithAdminId1 && session.admin_id !== 1) {
-        console.log("🔄 Reintentando sincronización con admin_id = 1");
-        
-        try {
-          const fallbackResults = await Promise.all(tables.map(async (t, i) => {
-            const url = `${API_URL}?action=fetch&table=${t}&admin_id=1`;
-            console.log(`🔄 Reintentando ${i+1}/${tables.length} con admin_id=1:`, url);
-            
-            try {
-              const controller = new AbortController();
-              const timeoutId = setTimeout(() => controller.abort(), 10000);
-              
-              const response = await fetch(url, { 
-                signal: controller.signal,
-                headers: { 'Accept': 'application/json' }
-              });
-              
-              clearTimeout(timeoutId);
-              
-              if (!response.ok) {
-                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-              }
-              
-              const result = await response.json();
-              console.log(`📥 Respuesta fallback ${i+1}/${tables.length} (${t}):`, result);
-              return result;
-            } catch (error: any) {
-              console.error(`💥 Error en fallback ${i+1}/${tables.length} (${t}):`, error.message);
-              return { error: error.message };
-            }
-          }));
-          
-          let hasFallbackData = false;
-          const fallbackData: any = {};
-          
-          tables.forEach((t, i) => {
-            if (map[t] && !fallbackResults[i].error) {
-              fallbackData[map[t]] = fallbackResults[i];
-              hasFallbackData = true;
-              console.log(`✅ Fallback tabla ${t} cargada:`, fallbackResults[i]);
-            }
-          });
-          
-          if (hasFallbackData) {
-            console.log("🎯 Usando admin_id = 1 - se encontraron datos");
-            addToast("Datos cargados con admin_id = 1");
-            
-            const updatedSession = { ...session, admin_id: 1 };
-            setSession(updatedSession);
-            localStorage.setItem('gestor_mas_session', JSON.stringify(updatedSession));
-            
-            setData(prev => ({ ...prev, ...fallbackData, needsRetryWithAdminId1: false }));
-          } else {
-            setData(prev => ({ ...prev, needsRetryWithAdminId1: false }));
-          }
-        } catch (error) {
-          console.error("💥 Error en reintento con admin_id = 1:", error);
-          setData(prev => ({ ...prev, needsRetryWithAdminId1: false }));
-        }
-      }
-      
       addToast("Datos sincronizados");
     } catch (e: any) { 
-      console.error("💥 Sync Error:", e);
-      
-      const fallbackData = {
-        agents: [
-          { id: 1, nombre: "Agente Ejemplo", zona: "Norte", comision: "10", telefono: "123456", localidad: "Capital" }
-        ],
-        transporters: [
-          { id: 1, empresa: "Transportes Rápidos", telefono: "111111", patente: "ABC123" }
-        ],
-        clients: [],
-        providers: [],
-        articles: [],
-        budgets: [],
-        orders: [],
-        users: [
-          { id: session.admin_id, nombre: session.nombre, email: session.email, rol: session.rol }
-        ]
-      };
-      
-      setData(fallbackData);
-      addToast("Modo Offline: Usando datos locales", "error");
+      addToast("Error al sincronizar", "error");
     } finally { 
       setIsSyncing(false); 
     }
   }, [session]);
 
   useEffect(() => {
-    console.log("🚀 Iniciando verificación de sesión inicial...");
     const existingSession = checkSession();
-    
     if (existingSession && existingSession.admin_id) {
-      console.log("✅ Sesión existente válida, estableciendo:", existingSession);
       setSession(existingSession);
     } else {
-      console.log("ℹ️ No hay sesión válida existente");
       clearSession();
     }
-    
     setIsAuthChecking(false);
   }, []);
 
   useEffect(() => {
-    console.log("🔄 Estado de sesión actualizado:", session);
-    if (session) {
-      console.log("✅ Hay sesión activa, admin_id:", session.admin_id);
-    } else {
-      console.log("❌ No hay sesión activa");
-    }
-  }, [session]);
-
-  useEffect(() => {
-    if (session && session.admin_id) {
-      console.log("🚀 Iniciando syncData con session:", session.admin_id);
-      syncData();
-    } else {
-      console.log("⏸️ No hay sesión válida para sincronizar");
-    }
-  }, [session]);
+    if (session && session.admin_id) syncData();
+  }, [session, syncData]);
 
   const handleSave = async (table: string, payload: any) => {
     if (!session) return;
@@ -369,18 +156,14 @@ const App: React.FC = () => {
     try {
       const response = await fetch(`${API_URL}?action=fetch&table=presupuestos&id=${item.presupuesto_id}&admin_id=${session.admin_id}`);
       const result = await response.json();
-      
       if (result.error) {
         addToast("Error al cargar presupuesto", "error");
         return;
       }
-      
-      console.log("Datos completos del presupuesto:", result);
       setEditingItem(result);
       setIsCreating(true);
     } catch (e: any) {
       addToast("Error al cargar presupuesto", "error");
-      console.error("Error loading presupuesto:", e);
     }
   };
 
@@ -397,19 +180,34 @@ const App: React.FC = () => {
     finally { setIsSyncing(false); }
   };
 
+  // Lógica específica para Pedidos de Compra
+  const filteredOrders = useMemo(() => {
+    return data.orders.filter((o: any) => (o.fecha || '').split('T')[0] === selectedOrderDate);
+  }, [data.orders, selectedOrderDate]);
+
+  const totalOrdersAmount = useMemo(() => {
+    return filteredOrders.reduce((acc: number, o: any) => acc + (Number(o.total) || 0), 0);
+  }, [filteredOrders]);
+
+  const handlePrintOrders = () => {
+    if (filteredOrders.length === 0) {
+      addToast("No hay pedidos para imprimir en esta fecha", "error");
+      return;
+    }
+    generateOrderPDF(filteredOrders, { printOnly: true });
+  };
+
   if (isAuthChecking) {
     return (
       <div className="h-screen w-full flex flex-col items-center justify-center bg-[#F3CF7A]">
         <Loader2 className="animate-spin text-emerald-700 mb-4" size={60} />
         <p className="text-[10px] font-black uppercase tracking-widest text-emerald-800">Cargando Sistema...</p>
-        <p className="text-[8px] text-emerald-600 mt-2">Verificando autenticación...</p>
       </div>
     );
   }
 
   if (!session) {
     return <LoginForm onLoginSuccess={(u) => { 
-      console.log("🔐 Login success recibido:", u);
       localStorage.setItem('gestor_mas_session', JSON.stringify(u));
       setSession(u); 
     }} />;
@@ -422,35 +220,21 @@ const App: React.FC = () => {
       <main className="flex-1 flex flex-col min-w-0 h-full relative">
         <header className="h-14 lg:h-16 glass px-4 flex items-center justify-between z-40 border-b border-black/5 shrink-0 pt-safe">
           <div className="flex items-center gap-3">
-            <button 
-              onClick={() => setIsSidebarOpen(true)} 
-              className="lg:hidden p-2 text-emerald-700 hover:bg-emerald-600/20 rounded-xl transition-all active:scale-95"
-            >
+            <button onClick={() => setIsSidebarOpen(true)} className="lg:hidden p-2 text-emerald-700 hover:bg-emerald-600/20 rounded-xl transition-all active:scale-95">
               <Menu size={20} />
             </button>
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 bg-emerald-600 rounded-xl flex items-center justify-center shadow-lg">
                 <span className="text-white font-black text-sm">GM</span>
               </div>
-              <div>
-                <h1 className="text-sm lg:text-base font-black text-slate-900 tracking-tighter uppercase italic">GESTOR_MAS</h1>
-                <p className="text-xs text-slate-500 hidden lg:block">Sistema de Gestión</p>
-              </div>
+              <h1 className="text-sm lg:text-base font-black text-slate-900 tracking-tighter uppercase italic">GESTOR_MAS</h1>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <button 
-              onClick={() => syncData()} 
-              className={`p-2 bg-white rounded-xl shadow-sm hover:shadow-md transition-all active:scale-95 ${isSyncing ? 'animate-spin' : ''}`}
-              title="Sincronizar datos"
-            >
+            <button onClick={() => syncData()} className={`p-2 bg-white rounded-xl shadow-sm hover:shadow-md transition-all active:scale-95 ${isSyncing ? 'animate-spin' : ''}`}>
               <RefreshCw size={16} />
             </button>
-            <button 
-              onClick={handleLogout} 
-              className="p-2 bg-white rounded-xl shadow-sm hover:shadow-md text-rose-600 transition-all active:scale-95"
-              title="Cerrar sesión"
-            >
+            <button onClick={handleLogout} className="p-2 bg-white rounded-xl shadow-sm hover:shadow-md text-rose-600 transition-all active:scale-95">
               <LogOut size={16} />
             </button>
           </div>
@@ -471,33 +255,45 @@ const App: React.FC = () => {
               </div>
             ) : (
               <>
-                <div className="mb-4 p-4 bg-white/10 rounded-lg">
-                  <p className="text-xs text-white/80">Vista actual: {currentView}</p>
-                  <p className="text-xs text-white/80">Datos: agents={data.agents?.length || 0}, transporters={data.transporters?.length || 0}</p>
-                  <p className="text-xs text-white/80">Sesión: {session?.nombre || 'null'}</p>
-                  <p className="text-xs text-white/80">API_URL: {API_URL}</p>
-                </div>
                 {currentView === ViewState.PANEL && <Dashboard budgets={data.budgets} orders={data.orders} userName={session.nombre} userRole={session.rol} />}
                 {currentView === ViewState.ARTICULOS && <GenericTable title="Inventario" columns={['Descripción', 'Costo', 'Venta', 'Stock']} data={data.articles} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('articulos', it.id)} />}
                 {currentView === ViewState.VENTAS && <GenericTable title="Ventas y Facturación" columns={['Numero', 'Fecha', 'Cliente', 'Total', 'Estado']} data={data.budgets} onAdd={() => setIsCreating(true)} onEdit={handleEditPresupuesto} onDelete={(it) => handleDelete('presupuestos', it.presupuesto_id)} />}
                 {currentView === ViewState.CLIENTES && <GenericTable title="Clientes" columns={['Razon Social', 'Dirección', 'Localidad']} data={data.clients} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('clientes', it.id)} />}
                 {currentView === ViewState.PROVEEDORES && <GenericTable title="Proveedores" columns={['Razon Social', 'Cuit', 'Teléfono']} data={data.providers} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('proveedores', it.id)} />}
-                {currentView === ViewState.PEDIDOS && <GenericTable title="Pedidos Compra" columns={['Proveedor', 'Total', 'Fecha', 'Estado']} data={data.orders} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('pedidos', it.id)} />}
-                {currentView === ViewState.AGENTE_MANTENIMIENTO && (
-                  (() => {
-                    console.log("🔍 Renderizando Agentes - data.agents:", data.agents);
-                    return <GenericTable title="Agentes" columns={['Nombre', 'Zona', 'Comision']} data={data.agents} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('agentes', it.id)} />;
-                  })()
+                
+                {currentView === ViewState.PEDIDOS && (
+                  <GenericTable 
+                    title="Pedidos Compra" 
+                    columns={['Proveedor', 'Total', 'Fecha', 'Estado']} 
+                    data={filteredOrders} 
+                    onAdd={() => setIsCreating(true)} 
+                    onEdit={setEditingItem} 
+                    onDelete={(it) => handleDelete('pedidos', it.id)}
+                    selectedDate={selectedOrderDate}
+                    onDateChange={setSelectedOrderDate}
+                    extraHeaderContent={
+                      <div className="flex items-center gap-4">
+                        <button 
+                          onClick={handlePrintOrders}
+                          className="p-3 bg-white/5 hover:bg-white/10 text-white/20 hover:text-white rounded-xl transition-all active:scale-90 border border-white/5"
+                          title="Imprimir pedidos del día"
+                        >
+                          <Printer size={20} />
+                        </button>
+                        <div className="bg-black/20 px-5 py-3 rounded-2xl border border-white/5 flex flex-col items-end">
+                          <span className="text-[7px] font-black text-emerald-300 uppercase tracking-widest">Total Pedidos</span>
+                          <span className="text-xs font-black text-white">$ {totalOrdersAmount.toLocaleString('es-AR', { minimumFractionDigits: 2 })}</span>
+                        </div>
+                      </div>
+                    }
+                  />
                 )}
-                {currentView === ViewState.TRANSPORTISTA && (
-                  (() => {
-                    console.log("🔍 Renderizando Transportistas - data.transporters:", data.transporters);
-                    return <GenericTable title="Transportistas" columns={['Empresa', 'Telefono', 'Patente']} data={data.transporters} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('transportistas', it.id)} />;
-                  })()
-                )}
+
+                {currentView === ViewState.AGENTE_MANTENIMIENTO && <GenericTable title="Agentes" columns={['Nombre', 'Zona', 'Comision']} data={data.agents} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('agentes', it.id)} />}
+                {currentView === ViewState.TRANSPORTISTA && <GenericTable title="Transportistas" columns={['Empresa', 'Telefono', 'Patente']} data={data.transporters} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('transportistas', it.id)} />}
                 {currentView === ViewState.USUARIOS && <GenericTable title="Usuarios de Sistema" columns={['Nombre', 'Email', 'Rol']} data={data.users} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('usuarios', it.id)} />}
                 {currentView === ViewState.CAJA && <CajaView budgets={data.budgets} />}
-                {currentView === ViewState.ESTADICAS && <StatisticsView budgets={data.budgets} articles={data.articles} orders={data.orders} clients={data.clients} providers={data.providers} />}
+                {currentView === ViewState.ESTADISTICAS && <StatisticsView budgets={data.budgets} articles={data.articles} orders={data.orders} clients={data.clients} providers={data.providers} />}
                 {currentView === ViewState.AGENTE && <AiAssistant businessData={data} />}
                 {currentView === ViewState.EMPRESA && <CompanyForm session={session} />}
                 {currentView === ViewState.SQL && <SqlView />}

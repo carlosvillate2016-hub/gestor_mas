@@ -1,7 +1,7 @@
 import React, { useState, useMemo, memo, useCallback, useEffect } from 'react';
 import { 
   Plus, Trash2, Edit, List, Calendar, FilterX, 
-  ChevronRight, ChevronLeft, Search, X
+  ChevronRight, ChevronLeft, Search, X, Printer
 } from 'lucide-react';
 
 interface GenericTableProps {
@@ -15,6 +15,7 @@ interface GenericTableProps {
   selectedDate?: string;
   onDateChange?: (date: string) => void;
   showSearch?: boolean;
+  extraHeaderContent?: React.ReactNode;
 }
 
 const ROWS_PER_PAGE = 10;
@@ -22,7 +23,7 @@ const ROWS_PER_PAGE = 10;
 const GenericTable: React.FC<GenericTableProps> = ({
   title, columns, data, onAdd, onEdit, onDelete,
   enableDateFilter = true, selectedDate, onDateChange, 
-  showSearch = true
+  showSearch = true, extraHeaderContent
 }) => {
   const [currentPage, setCurrentPage] = useState(1);
   const [searchTerm, setSearchTerm] = useState("");
@@ -99,10 +100,10 @@ const GenericTable: React.FC<GenericTableProps> = ({
   return (
     <div className="space-y-6 animate-m3-sheet max-w-[1200px] mx-auto w-full px-2">
       
-      {/* CABECERA PÍLDORA VERDE - IGUAL A LA FOTO */}
-      <div className="bg-[#417646] p-4 lg:px-10 lg:py-6 rounded-[3rem] shadow-2xl flex items-center justify-between text-white border border-white/10">
-        <div className="flex items-center gap-6">
-          <div className="w-12 h-12 bg-white/10 rounded-2xl flex items-center justify-center border border-white/10">
+      {/* CABECERA PÍLDORA VERDE */}
+      <div className="bg-[#417646] p-4 lg:px-10 lg:py-6 rounded-[3rem] shadow-2xl flex flex-col md:flex-row items-center justify-between text-white border border-white/10 gap-4">
+        <div className="flex items-center gap-6 w-full md:w-auto">
+          <div className="w-12 h-12 bg-white/10 rounded-2xl flex items-center justify-center border border-white/10 shrink-0">
             <List size={24} />
           </div>
           <div>
@@ -111,27 +112,31 @@ const GenericTable: React.FC<GenericTableProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-4">
-          <div className="hidden sm:flex items-center gap-3 bg-black/10 px-5 py-3 rounded-2xl border border-white/5">
-             <Calendar size={16} className="text-emerald-300" />
-             <input 
-                type="date" 
-                value={selectedDate || today}
-                onChange={(e) => onDateChange?.(e.target.value)}
-                className="bg-transparent border-none text-[10px] font-black outline-none text-white uppercase cursor-pointer"
-             />
-          </div>
+        <div className="flex items-center gap-4 w-full md:w-auto justify-end">
+          {extraHeaderContent}
+          
+          {enableDateFilter && (
+            <div className="flex items-center gap-3 bg-black/10 px-5 py-3 rounded-2xl border border-white/5">
+               <Calendar size={16} className="text-emerald-300" />
+               <input 
+                  type="date" 
+                  value={selectedDate || today}
+                  onChange={(e) => onDateChange?.(e.target.value)}
+                  className="bg-transparent border-none text-[10px] font-black outline-none text-white uppercase cursor-pointer"
+               />
+            </div>
+          )}
+          
           {onAdd && (
-            <button onClick={onAdd} className="w-12 h-12 bg-white/10 hover:bg-white/20 text-white rounded-full flex items-center justify-center border border-white/20 transition-all active:scale-90 shadow-lg">
+            <button onClick={onAdd} className="w-12 h-12 bg-white/10 hover:bg-white/20 text-white rounded-full flex items-center justify-center border border-white/20 transition-all active:scale-90 shadow-lg shrink-0">
                 <Plus size={24} strokeWidth={3} />
             </button>
           )}
         </div>
       </div>
 
-      {/* CUERPO DE TABLA - Responsive */}
+      {/* CUERPO DE TABLA */}
       <div className="bg-white rounded-[3rem] shadow-xl border border-black/5 overflow-hidden">
-        {/* Vista Desktop - Tabla tradicional */}
         <div className="hidden lg:block overflow-x-auto scrollbar-hide">
           <table className="w-full text-left border-collapse">
             <thead>
@@ -168,11 +173,9 @@ const GenericTable: React.FC<GenericTableProps> = ({
           </table>
         </div>
 
-        {/* Vista Mobile - Cards */}
         <div className="lg:hidden px-4 py-4 space-y-3">
           {paginatedData.map((row, rowIdx) => (
             <div key={getRowId(row, rowIdx)} className="bg-gray-50 rounded-2xl p-4 border border-gray-200 hover:border-emerald-300 transition-all">
-              {/* Header del card */}
               <div className="flex justify-between items-start mb-3">
                 <div className="flex-1">
                   <h3 className="font-semibold text-sm text-gray-900">
@@ -189,8 +192,6 @@ const GenericTable: React.FC<GenericTableProps> = ({
                   {onDelete && <button onClick={() => onDelete(row)} className="p-2 text-rose-300 hover:bg-white rounded-lg shadow-sm border border-slate-100"><Trash2 size={16}/></button>}
                 </div>
               </div>
-              
-              {/* Campos adicionales */}
               <div className="grid grid-cols-2 gap-2 text-xs">
                 {columns.slice(2).map((col, colIdx) => (
                   <div key={colIdx} className="flex justify-between">
@@ -205,7 +206,6 @@ const GenericTable: React.FC<GenericTableProps> = ({
           ))}
         </div>
 
-        {/* Estado vacío */}
         {filteredData.length === 0 && (
           <div className="py-24 text-center flex flex-col items-center opacity-20">
             <List size={64} className="mb-4" />
@@ -214,7 +214,6 @@ const GenericTable: React.FC<GenericTableProps> = ({
         )}
       </div>
 
-      {/* Paginación */}
       {totalPages > 1 && (
         <div className="flex justify-center items-center gap-6 py-4">
           <button onClick={() => setCurrentPage(p => Math.max(1, p-1))} className="p-4 bg-white rounded-[1.5rem] shadow-md text-emerald-700 active:scale-90 transition-all"><ChevronLeft size={20}/></button>
