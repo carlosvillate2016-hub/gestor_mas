@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v50) - PURE MYSQL EDITION
+ * GESTOR_MAS - API Bridge (v51) - PURE MYSQL EDITION
  */
 ob_start();
 error_reporting(E_ALL);
@@ -47,10 +47,13 @@ try {
             $user = $stmt->fetch(PDO::FETCH_ASSOC);
             
             if ($user && password_verify($pass, $user['password'])) {
+                // Si es admin, su admin_id para las tablas es su propio ID
+                $contextAdminId = $user['admin_id'] ?: $user['id'];
+                
                 sendJson([
                     "status" => "success", 
                     "usuario_id" => $user['id'],
-                    "admin_id" => $user['admin_id'],
+                    "admin_id" => $contextAdminId,
                     "nombre" => $user['nombre'],
                     "email" => $user['email'],
                     "rol" => $user['rol']
@@ -102,48 +105,32 @@ try {
         sendJson([
             "status" => "success", 
             "usuario_id" => $newUserId,
-            "admin_id" => $adminIdAsignado,
+            "admin_id" => $adminIdAsignado ?: $newUserId,
             "rol" => $rol,
             "message" => "Usuario registrado correctamente"
         ]);
+        exit;
     }
 
-    // TEST
-    if ($action === 'test') {
-        sendJson(["status" => "success", "message" => "API funcionando correctamente", "timestamp" => date('Y-m-d H:i:s')]);
-    }
-
-    // GET ADMINISTRADORES
     if ($action === 'get_administradores') {
-        try {
-            $stmt = $pdo->prepare("SELECT id, nombre FROM usuarios WHERE rol = 'Administrador' ORDER BY nombre");
-            $stmt->execute();
-            $admins = $stmt->fetchAll(PDO::FETCH_ASSOC);
-            sendJson(["success" => true, "data" => $admins]);
-        } catch (Exception $e) {
-            sendJson(["success" => false, "error" => $e->getMessage()], 500);
-        }
+        $stmt = $pdo->prepare("SELECT id, nombre FROM usuarios WHERE rol = 'Administrador' ORDER BY nombre");
+        $stmt->execute();
+        sendJson(["success" => true, "data" => $stmt->fetchAll()]);
+        exit;
     }
 
-    // Verificación de sesión para el resto de acciones
-    if (!$adminId && !in_array($action, ['login', 'signup', 'test', 'get_administradores'])) {
-        throw new Exception("Sesión no válida. Por favor, vuelva a ingresar.");
+    if ($action === 'test') {
+        sendJson(["status" => "success", "message" => "API OK"]);
+        exit;
     }
 
-    // ... resto del código de la API se mantiene igual ...
-    $userRol = '';
-    $userId = null;
-    $userAdminId = null;
-    if ($adminId) {
-        $stmt = $pdo->prepare("SELECT id, rol, admin_id FROM usuarios WHERE admin_id = ?");
-        $stmt->execute([$adminId]);
-        $user = $stmt->fetch(PDO::FETCH_ASSOC);
-        $userRol = $user ? ($user['rol'] ?? '') : '';
-        $userId = $user ? $user['id'] : null;
-        $userAdminId = $user ? $user['admin_id'] : null;
+    // Verificación de sesión
+    if (!$adminId) {
+        throw new Exception("Sesión no válida.");
     }
 
-    $suffix = ($adminId === 'c2e0ab9bcd978e1560f67ec35772851dd880') ? '_j' : '_n';
+    $suffix = ($adminId == 'c2e0ab9bcd978e1560f67ec35772851dd880' || $adminId == '1') ? '_j' : '_n';
+    
     $nameMap = [
         'articulos'=>'articulo', 'presupuestos'=>'presupuesto', 
         'pedidos'=>'pedidos', 'clientes'=>'clientes', 
@@ -159,7 +146,7 @@ try {
     switch ($action) {
         case 'fetch':
             $sql = "SELECT * FROM `$tableName` WHERE admin_id = ?";
-            $params = [$userAdminId ?? $userId];
+            $params = [$adminId];
             if ($baseTable === 'caja' && isset($_GET['fecha'])) { $sql .= " AND fecha = ?"; $params[] = $_GET['fecha']; }
             $stmt = $pdo->prepare($sql . " ORDER BY created_at DESC");
             $stmt->execute($params);

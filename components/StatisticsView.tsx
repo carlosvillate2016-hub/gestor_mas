@@ -1,4 +1,3 @@
-
 import React, { useMemo, memo } from 'react';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, 
@@ -67,7 +66,7 @@ const CustomDailyTooltip = ({ active, payload, label }: any) => {
     const item = payload[0];
     const dataKey = item.dataKey;
     
-    if (!dataKey.startsWith('d')) return null;
+    if (!dataKey || !dataKey.startsWith('d')) return null;
 
     const dayNum = dataKey.replace('d', '').padStart(2, '0');
     const value = Number(item.value);
@@ -121,7 +120,11 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     let cAcc = 0;
     const currentMonthStr = new Date().toISOString().slice(0, 7);
 
-    budgets.forEach(b => {
+    const safeBudgets = Array.isArray(budgets) ? budgets : [];
+    const safeArticles = Array.isArray(articles) ? articles : [];
+    const safeOrders = Array.isArray(orders) ? orders : [];
+
+    safeBudgets.forEach(b => {
       if (b.estado === 'Anulado' || !b.fecha) return;
       const parts = b.fecha.split('-');
       const mIdx = parseInt(parts[1]) - 1;
@@ -129,7 +132,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       if (mIdx >= 0 && mIdx < 12) {
         let cost = 0;
         (b.items || []).forEach((it: any) => {
-          const art = articles.find((a: any) => String(a.id) === String(it.articleId));
+          const art = safeArticles.find((a: any) => String(a.id) === String(it.articleId));
           cost += (Number(it.cantidad || 0) * Number(art?.costo || 0));
         });
         const profit = Math.round(Number(b.total || 0) - cost);
@@ -140,7 +143,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       }
     });
 
-    orders.forEach(o => {
+    safeOrders.forEach(o => {
       if (o.estado === 'Anulado' || !o.fecha) return;
       const parts = o.fecha.split('-');
       const mIdx = parseInt(parts[1]) - 1;
@@ -167,9 +170,12 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
   const articleStats = useMemo(() => {
     const profitMap = new Map();
     const volumeMap = new Map();
-    budgets.filter(b => b.estado !== 'Anulado').forEach(b => {
+    const safeBudgets = Array.isArray(budgets) ? budgets : [];
+    const safeArticles = Array.isArray(articles) ? articles : [];
+
+    safeBudgets.filter(b => b.estado !== 'Anulado').forEach(b => {
       (b.items || []).forEach((it: any) => {
-        const art = articles.find((a: any) => String(a.id) === String(it.articleId));
+        const art = safeArticles.find((a: any) => String(a.id) === String(it.articleId));
         const desc = it.descripcion?.toUpperCase() || 'SIN NOMBRE';
         const qty = Number(it.cantidad || 0);
         const gain = (Number(it.precioUnitario || 0) - Number(art?.costo || 0)) * qty;
@@ -185,8 +191,11 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
   const idleClients = useMemo(() => {
     const today = new Date();
     today.setHours(0,0,0,0);
-    return clients.map(c => {
-      const cSales = budgets.filter(b => (b.cliente === c.nombre_comercial || b.cliente === c.razon_social) && b.estado !== 'Anulado' && b.fecha);
+    const safeClients = Array.isArray(clients) ? clients : [];
+    const safeBudgets = Array.isArray(budgets) ? budgets : [];
+
+    return safeClients.map(c => {
+      const cSales = safeBudgets.filter(b => (b.cliente === c.nombre_comercial || b.cliente === c.razon_social) && b.estado !== 'Anulado' && b.fecha);
       if (cSales.length === 0) return null;
       const lastPurchaseDateStr = cSales.reduce((latest, b) => (b.fecha > latest) ? b.fecha : latest, '0000-00-00');
       const [y, m, d] = lastPurchaseDateStr.split('-').map(Number);
@@ -215,14 +224,14 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         />
         <StatWidget 
           title="Clientes" 
-          value={clients.length} 
+          value={Array.isArray(clients) ? clients.length : 0} 
           icon={UserPlus} 
           gradient="bg-gradient-to-br from-amber-500 to-orange-700" 
           borderShadow="border-orange-900 shadow-orange-500/20"
         />
         <StatWidget 
           title="Proveedores" 
-          value={providers.length} 
+          value={Array.isArray(providers) ? providers.length : 0} 
           icon={Truck} 
           gradient="bg-gradient-to-br from-slate-600 to-slate-800" 
           borderShadow="border-slate-950 shadow-slate-500/20"
@@ -272,7 +281,6 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
                     />
                   </Bar>
                 ))}
-                {/* Barra de totales centrada sobre la pila */}
                 <Bar 
                   dataKey="total" 
                   fill="transparent" 
@@ -289,30 +297,6 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
                     )} 
                   />
                 </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-        <div className="mt-6 flex items-center gap-3 bg-emerald-50/50 p-4 rounded-2xl text-[10px] font-black text-slate-500 uppercase tracking-widest border border-emerald-100">
-           <Info size={16} className="text-emerald-500" />
-           Pasa el puntero sobre una barra para ver el valor exacto de ese día de forma individual. Las barras y totales ahora están perfectamente alineados al mes.
-        </div>
-      </div>
-
-      <div className="premium-card p-6 lg:p-10 bg-white shadow-xl border border-black/5">
-        <SectionHeader title="Análisis de Proveedores" icon={Truck} color="blue" />
-        <div className="h-[400px] w-full overflow-x-auto scrollbar-hide">
-          <div style={{ minWidth: '800px', height: '100%' }}>
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={providerPurchaseData} margin={{ top: 20, right: 30, left: 10, bottom: 20 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fontSize: 9, fontWeight: 800, fill: '#94a3b8'}} />
-                <YAxis hide={true} />
-                <Tooltip shared={false} isAnimationActive={false} contentStyle={{borderRadius: '1.5rem', border: 'none', boxShadow: '0 10px 40px rgba(0,0,0,0.1)', fontWeight: 900}} />
-                <Legend verticalAlign="top" iconType="circle" wrapperStyle={{fontSize: 9, fontWeight: 800, paddingBottom: 20, textTransform: 'uppercase'}} />
-                {topProvidersList.map((p, i) => (
-                  <Bar key={p} dataKey={p} stackId="p" fill={PROVIDER_COLORS[i % PROVIDER_COLORS.length]} isAnimationActive={false} />
-                ))}
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -350,40 +334,6 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
           </div>
         </div>
       </div>
-
-      <div className="premium-card p-6 lg:p-10 bg-white border border-rose-100 shadow-2xl relative overflow-hidden">
-        <div className="absolute top-0 right-0 p-8 opacity-5">
-           <AlertTriangle size={120} className="text-rose-500" />
-        </div>
-        <div className="flex items-center gap-5 mb-10 relative z-10">
-           <div className="p-4 bg-rose-50 text-rose-600 rounded-[1.5rem] shadow-sm"><AlertTriangle size={32} className="animate-pulse" /></div>
-           <div>
-              <h3 className="font-black text-rose-600 text-lg sm:text-xl uppercase tracking-tighter">Fidelización de Clientes</h3>
-              <p className="text-[11px] font-bold text-rose-400 uppercase tracking-widest mt-1">Inactividad superior a 25 días detectada</p>
-           </div>
-        </div>
-        
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 relative z-10">
-           {idleClients.map(c => (
-             <div key={c.id} className="bg-gradient-to-br from-rose-50 to-white p-6 rounded-[2.2rem] border border-rose-100 flex items-center justify-between group hover:shadow-xl transition-all hover:border-rose-300">
-                <div className="flex items-center gap-4 min-w-0">
-                  <div className="p-3 bg-white rounded-2xl text-rose-500 shadow-md group-hover:bg-rose-600 group-hover:text-white transition-colors duration-300"><Users size={20} /></div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-black text-rose-900 uppercase truncate pr-2">{c.nombre_comercial || c.razon_social}</p>
-                    <p className="text-[9px] font-black text-rose-400 uppercase tracking-tighter mt-1">{c.days} días sin compras</p>
-                  </div>
-                </div>
-                <button className="p-2.5 bg-rose-600 text-white rounded-xl active:scale-90 transition-all opacity-0 group-hover:opacity-100 shadow-lg"><ChevronRight size={16}/></button>
-             </div>
-           ))}
-           {idleClients.length === 0 && (
-             <div className="col-span-full py-16 text-center">
-                <p className="text-sm font-black text-slate-300 uppercase tracking-widest italic opacity-50">Toda la cartera de clientes mantiene una actividad regular</p>
-             </div>
-           )}
-        </div>
-      </div>
-
     </div>
   );
 };
