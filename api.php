@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v57) - PURE MYSQL EDITION
+ * GESTOR_MAS - API Bridge (v58) - PURE MYSQL EDITION
  */
 ob_start();
 error_reporting(E_ALL);
@@ -92,12 +92,10 @@ try {
     $tableName = $baseName . $suffix;
     $tableExists = false;
     
-    // 1. Probar con sufijo
     $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
     if ($check->rowCount() > 0) {
         $tableExists = true;
     } else {
-        // 2. Probar sin sufijo (global)
         $tableName = $baseName;
         $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
         if ($check->rowCount() > 0) {
@@ -106,20 +104,23 @@ try {
     }
 
     if (!$tableExists) {
-        // Si no existe ninguna, devolvemos vacío para no romper el front
         sendJson([]);
     }
 
-    $idField = ($baseName === 'presupuesto') ? 'presupuesto_id' : 'id';
+    // DETECCIÓN DINÁMICA DE COLUMNAS
+    $columns = $pdo->query("DESCRIBE `$tableName`")->fetchAll(PDO::FETCH_COLUMN);
+    $hasAdminId = in_array('admin_id', $columns);
+    
+    // Identificar el campo ID para ordenamiento y operaciones
+    $idField = null;
+    if (in_array('id', $columns)) $idField = 'id';
+    else if (in_array('presupuesto_id', $columns)) $idField = 'presupuesto_id';
+    
+    $orderBy = $idField ? " ORDER BY `$idField` DESC" : "";
 
     switch ($action) {
         case 'fetch':
-            // Verificar si la tabla tiene admin_id
-            $columns = $pdo->query("DESCRIBE `$tableName`")->fetchAll(PDO::FETCH_COLUMN);
-            $hasAdminId = in_array('admin_id', $columns);
-
             if ($hasAdminId) {
-                // Intentar con filtro
                 $sql = "SELECT * FROM `$tableName` WHERE admin_id = ?";
                 $params = [$adminId];
                 
@@ -128,18 +129,16 @@ try {
                     $params[] = $_GET['fecha']; 
                 }
                 
-                $stmt = $pdo->prepare($sql . " ORDER BY `$idField` DESC");
+                $stmt = $pdo->prepare($sql . $orderBy);
                 $stmt->execute($params);
                 $results = $stmt->fetchAll();
 
-                // FALLBACK: Si no hay nada para este admin_id, traer todo lo disponible
                 if (empty($results)) {
-                    $stmt = $pdo->query("SELECT * FROM `$tableName` ORDER BY `$idField` DESC LIMIT 200");
+                    $stmt = $pdo->query("SELECT * FROM `$tableName` $orderBy LIMIT 200");
                     $results = $stmt->fetchAll();
                 }
             } else {
-                // Tabla global sin admin_id
-                $stmt = $pdo->query("SELECT * FROM `$tableName` ORDER BY `$idField` DESC");
+                $stmt = $pdo->query("SELECT * FROM `$tableName` $orderBy");
                 $results = $stmt->fetchAll();
             }
             sendJson($results ?: []);
@@ -149,7 +148,7 @@ try {
             $input = json_decode(file_get_contents("php://input"), true);
             if ($hasAdminId) $input['admin_id'] = $adminId;
             
-            $idVal = $input[$idField] ?? null;
+            $idVal = ($idField && isset($input[$idField])) ? $input[$idField] : null;
             
             if ($idVal) {
                 $cols = []; $vals = [];
@@ -175,6 +174,7 @@ try {
             break;
 
         case 'delete':
+            if (!$idField) throw new Exception("No se puede eliminar: tabla sin campo ID reconocido.");
             $sql = "DELETE FROM `$tableName` WHERE `$idField` = ?";
             $params = [$_GET['id']];
             if ($hasAdminId) {
