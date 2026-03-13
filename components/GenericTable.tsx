@@ -39,21 +39,25 @@ const GenericTable: React.FC<GenericTableProps> = ({
     
     // Mapeos específicos para nombres de columnas amigables
     if (normalizedCol === 'proveedor') return row.proveedor || row.razon_social || '-';
-    if (normalizedCol === 'nombre') return row.nombre || row.empresa || '-';
+    if (normalizedCol === 'nombre') return row.razon_social || row.nombre || row.empresa || '-';
     if (normalizedCol === 'nombrecomercial') return row.nombre_comercial || row.razon_social || '-';
     if (normalizedCol === 'fechadecreacion') return row.created_at || row.fecha_creacion || '-';
+    if (normalizedCol === 'fechademodificacion') return row.updated_at || row.created_at || '-';
+    if (normalizedCol === 'formadepago') return row.condicion_pago || row.condicion || '-';
+    if (normalizedCol === 'detalle') return row.descripcion || '-';
+    if (normalizedCol === 'costo') return row.costo || 0;
+    if (normalizedCol === 'venta') return row.precio_venta || 0;
     if (normalizedCol === 'zona') return row.zona || '-';
     if (normalizedCol === 'comision') return row.comision || '-';
     if (normalizedCol === 'telefono') return row.telefono || '-';
-    if (normalizedCol === 'patente') return row.patente || '-';
+    if (normalizedCol === 'localidad') return row.localidad || '-';
+    if (normalizedCol === 'direccion') return row.direccion || '-';
     if (normalizedCol === 'total') return row.total || 0;
     if (normalizedCol === 'fecha') return row.fecha || row.created_at || '-';
     if (normalizedCol === 'estado') return row.estado || '-';
     if (normalizedCol === 'numero' || normalizedCol === 'nro') return row.numero || row.id || '-';
     if (normalizedCol === 'cliente') return row.cliente || row.nombre_comercial || '-';
-    if (normalizedCol === 'direccion') return row.direccion || '-';
 
-    // Búsqueda genérica por coincidencia de nombre de propiedad
     const key = Object.keys(row).find(k => normalize(k) === normalizedCol);
     return (key !== undefined && row[key] !== null) ? row[key] : '-';
   }, []);
@@ -78,12 +82,12 @@ const GenericTable: React.FC<GenericTableProps> = ({
   const formatCellValue = useCallback((val: any, colName: string): any => {
     const lowerCol = colName.toLowerCase();
     
-    if ((lowerCol.includes('fecha') || lowerCol.includes('creacion')) && val && val !== '-') {
+    if ((lowerCol.includes('fecha') || lowerCol.includes('modificacion') || lowerCol.includes('creacion')) && val && val !== '-') {
       const parts = String(val).split('T')[0].split('-');
       return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : val;
     }
 
-    if (lowerCol.includes('total') || lowerCol.includes('precio') || lowerCol.includes('costo')) {
+    if (lowerCol.includes('total') || lowerCol.includes('precio') || lowerCol.includes('costo') || lowerCol === 'venta') {
       return `$ ${Number(val).toLocaleString('es-AR', { minimumFractionDigits: 2 })}`;
     }
 
@@ -184,9 +188,9 @@ const GenericTable: React.FC<GenericTableProps> = ({
                     </td>
                   ))}
                   <td className="px-6 py-5 text-right">
-                    <div className="flex justify-end gap-2 transition-all">
-                      {onEdit && <button onClick={() => onEdit(row)} className="p-2 text-blue-400 hover:bg-white rounded-lg shadow-sm border border-slate-100 active:scale-90 transition-transform"><Edit size={16}/></button>}
-                      {onDelete && <button onClick={() => onDelete(row)} className="p-2 text-rose-300 hover:bg-white rounded-lg shadow-sm border border-slate-100 active:scale-90 transition-transform"><Trash2 size={16}/></button>}
+                    <div className="flex justify-end gap-2">
+                      {onEdit && <button onClick={() => onEdit(row)} className="p-2 text-blue-500 hover:bg-blue-50 rounded-lg shadow-sm border border-blue-100 active:scale-90 transition-transform"><Edit size={16}/></button>}
+                      {onDelete && <button onClick={() => onDelete(row)} className="p-2 text-rose-500 hover:bg-rose-50 rounded-lg shadow-sm border border-rose-100 active:scale-90 transition-transform"><Trash2 size={16}/></button>}
                     </div>
                   </td>
                 </tr>
@@ -209,9 +213,9 @@ const GenericTable: React.FC<GenericTableProps> = ({
                     </p>
                   )}
                 </div>
-                <div className="flex gap-1">
-                  {onEdit && <button onClick={() => onEdit(row)} className="p-2 text-blue-400 hover:bg-white rounded-lg shadow-sm border border-slate-100"><Edit size={16}/></button>}
-                  {onDelete && <button onClick={() => onDelete(row)} className="p-2 text-rose-300 hover:bg-white rounded-lg shadow-sm border border-slate-100"><Trash2 size={16}/></button>}
+                <div className="flex gap-2">
+                  {onEdit && <button onClick={() => onEdit(row)} className="p-2 text-blue-500 hover:bg-white rounded-lg shadow-sm border border-blue-100"><Edit size={16}/></button>}
+                  {onDelete && <button onClick={() => onDelete(row)} className="p-2 text-rose-500 hover:bg-white rounded-lg shadow-sm border border-rose-100"><Trash2 size={16}/></button>}
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2 text-xs">
