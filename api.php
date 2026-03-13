@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v51) - PURE MYSQL EDITION
+ * GESTOR_MAS - API Bridge (v52) - PURE MYSQL EDITION
  */
 ob_start();
 error_reporting(E_ALL);
@@ -22,7 +22,7 @@ function sendJson($data, $code = 200) {
 
 try {
     if (!file_exists('db_connect.php')) {
-        throw new Exception("Archivo db_connect.php no encontrado en el servidor.");
+        throw new Exception("Archivo db_connect.php no encontrado.");
     }
     
     require_once 'db_connect.php';
@@ -47,9 +47,7 @@ try {
             $user = $stmt->fetch(PDO::FETCH_ASSOC);
             
             if ($user && password_verify($pass, $user['password'])) {
-                // Si es admin, su admin_id para las tablas es su propio ID
                 $contextAdminId = $user['admin_id'] ?: $user['id'];
-                
                 sendJson([
                     "status" => "success", 
                     "usuario_id" => $user['id'],
@@ -91,10 +89,10 @@ try {
                 if ($result['count'] == 0) {
                     $adminIdAsignado = null;
                 } else {
-                    sendJson(["error" => "Se requiere código de verificación para crear administrador"], 400);
+                    sendJson(["error" => "Se requiere código de verificación"], 400);
                 }
             } else {
-                sendJson(["error" => "Usted no está habilitado para ser administrador"], 400);
+                sendJson(["error" => "No habilitado para ser administrador"], 400);
             }
         }
         
@@ -107,7 +105,7 @@ try {
             "usuario_id" => $newUserId,
             "admin_id" => $adminIdAsignado ?: $newUserId,
             "rol" => $rol,
-            "message" => "Usuario registrado correctamente"
+            "message" => "Usuario registrado"
         ]);
         exit;
     }
@@ -124,7 +122,6 @@ try {
         exit;
     }
 
-    // Verificación de sesión
     if (!$adminId) {
         throw new Exception("Sesión no válida.");
     }
@@ -141,7 +138,16 @@ try {
     
     $globalTables = ['usuarios', 'configuracion', 'caja', 'empresa', 'agentes', 'transportistas'];
     $isGlobal = in_array($baseTable, $globalTables);
-    $tableName = $isGlobal ? ($nameMap[$baseTable] ?? $baseTable) : (($nameMap[$baseTable] ?? $baseTable) . $suffix);
+    
+    // Lógica de detección de tabla flexible
+    $baseName = $nameMap[$baseTable] ?? $baseTable;
+    $tableName = $isGlobal ? $baseName : ($baseName . $suffix);
+
+    // Verificar si la tabla existe, si no, intentar sin sufijo
+    $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
+    if ($check->rowCount() == 0 && !$isGlobal) {
+        $tableName = $baseName;
+    }
 
     switch ($action) {
         case 'fetch':

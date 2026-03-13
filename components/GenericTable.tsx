@@ -112,7 +112,25 @@ const GenericTable: React.FC<GenericTableProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-4 w-full md:w-auto justify-end">
+        <div className="flex flex-1 items-center gap-4 w-full md:w-auto justify-end">
+          {showSearch && (
+            <div className="relative flex-1 max-w-md">
+              <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-300" size={18} />
+              <input 
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Búsqueda inteligente..."
+                className="w-full pl-11 pr-4 py-3 bg-black/10 border border-white/5 rounded-2xl font-black text-[10px] outline-none text-white placeholder:text-emerald-300/50 uppercase"
+              />
+              {searchTerm && (
+                <button onClick={() => setSearchTerm("")} className="absolute right-4 top-1/2 -translate-y-1/2 text-emerald-300 hover:text-white">
+                  <X size={16} />
+                </button>
+              )}
+            </div>
+          )}
+
           {extraHeaderContent}
           
           {enableDateFilter && (
