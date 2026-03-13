@@ -107,15 +107,13 @@ const CustomDailyTooltip = ({ active, payload, label }: any) => {
 const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = [], orders = [], providers = [] }) => {
   const monthNames = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
 
-  const { profitChartData, registeredDays, providerPurchaseData, topProvidersList, totalVentasMes, totalComprasMes } = useMemo(() => {
+  const { profitChartData, registeredDays, totalVentasMes, totalComprasMes } = useMemo(() => {
     const months = Array(12).fill(0).map((_, i) => ({ 
       name: monthNames[i], 
       total: 0, 
       ...Object.fromEntries(Array.from({length: 31}, (_, d) => [`d${d+1}`, 0])) 
     }));
-    const pMonths = Array(12).fill(0).map((_, i) => ({ name: monthNames[i] }));
     const activeDaysSet = new Set<number>();
-    const provSet = new Set<string>();
     let vAcc = 0;
     let cAcc = 0;
     const currentMonthStr = new Date().toISOString().slice(0, 7);
@@ -131,7 +129,8 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       const dNum = parseInt(parts[2]);
       if (mIdx >= 0 && mIdx < 12) {
         let cost = 0;
-        (b.items || []).forEach((it: any) => {
+        const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
+        items.forEach((it: any) => {
           const art = safeArticles.find((a: any) => String(a.id) === String(it.articleId));
           cost += (Number(it.cantidad || 0) * Number(art?.costo || 0));
         });
@@ -145,23 +144,12 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
 
     safeOrders.forEach(o => {
       if (o.estado === 'Anulado' || !o.fecha) return;
-      const parts = o.fecha.split('-');
-      const mIdx = parseInt(parts[1]) - 1;
-      const pName = (o.proveedor || 'Sin Nombre').toUpperCase();
-      if (mIdx >= 0 && mIdx < 12) {
-        const items = Array.isArray(o.items) ? o.items : [];
-        const validTotal = items.reduce((acc, it) => (it.isManual || Number(it.total_costo) < 0) ? acc : acc + Number(it.total_costo || 0), 0);
-        pMonths[mIdx][pName] = (pMonths[mIdx][pName] || 0) + validTotal;
-        provSet.add(pName);
-        if (o.fecha.startsWith(currentMonthStr)) cAcc += validTotal;
-      }
+      if (o.fecha.startsWith(currentMonthStr)) cAcc += Number(o.total || 0);
     });
 
     return { 
       profitChartData: months, 
       registeredDays: Array.from(activeDaysSet).sort((a,b) => a-b), 
-      providerPurchaseData: pMonths, 
-      topProvidersList: Array.from(provSet),
       totalVentasMes: vAcc,
       totalComprasMes: cAcc
     };
@@ -174,7 +162,8 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     const safeArticles = Array.isArray(articles) ? articles : [];
 
     safeBudgets.filter(b => b.estado !== 'Anulado').forEach(b => {
-      (b.items || []).forEach((it: any) => {
+      const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
+      items.forEach((it: any) => {
         const art = safeArticles.find((a: any) => String(a.id) === String(it.articleId));
         const desc = it.descripcion?.toUpperCase() || 'SIN NOMBRE';
         const qty = Number(it.cantidad || 0);
@@ -187,22 +176,6 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     const volumeData = Array.from(volumeMap.entries()).map(([name, value]) => ({ name, value })).sort((a,b) => b.value - a.value).slice(0, 8);
     return { profitData, volumeData };
   }, [budgets, articles]);
-
-  const idleClients = useMemo(() => {
-    const today = new Date();
-    today.setHours(0,0,0,0);
-    const safeClients = Array.isArray(clients) ? clients : [];
-    const safeBudgets = Array.isArray(budgets) ? budgets : [];
-
-    return safeClients.map(c => {
-      const cSales = safeBudgets.filter(b => (b.cliente === c.nombre_comercial || b.cliente === c.razon_social) && b.estado !== 'Anulado' && b.fecha);
-      if (cSales.length === 0) return null;
-      const lastPurchaseDateStr = cSales.reduce((latest, b) => (b.fecha > latest) ? b.fecha : latest, '0000-00-00');
-      const [y, m, d] = lastPurchaseDateStr.split('-').map(Number);
-      const diffDays = Math.floor((today.getTime() - new Date(y, m-1, d).getTime()) / (1000 * 60 * 60 * 24));
-      return { ...c, days: diffDays };
-    }).filter((c): c is any => c !== null && c.days >= 25).sort((a, b) => b.days - a.days);
-  }, [clients, budgets]);
 
   return (
     <div className="space-y-8 animate-m3-sheet max-w-7xl mx-auto px-1 sm:px-4 pb-32">
@@ -269,7 +242,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
                     stackId="a" 
                     fill={DAY_PALETTE[d % DAY_PALETTE.length]} 
                     barSize={45} 
-                    isAnimationActive={false}
+                    isAnimationActive={true}
                   >
                     <LabelList 
                       dataKey={`d${d}`} 
@@ -285,7 +258,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
                   dataKey="total" 
                   fill="transparent" 
                   barSize={45} 
-                  isAnimationActive={false}
+                  isAnimationActive={true}
                 >
                    <LabelList 
                     dataKey="total" 
@@ -309,10 +282,10 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
           <div className="h-[380px]">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
-                <Pie data={articleStats.profitData} cx="50%" cy="50%" innerRadius="30%" outerRadius="65%" dataKey="value" stroke="none" isAnimationActive={false} label={({name, percent}) => `${name.split(' ')[0]} (${(percent * 100).toFixed(0)}%)`}>
+                <Pie data={articleStats.profitData} cx="50%" cy="50%" innerRadius="30%" outerRadius="65%" dataKey="value" stroke="none" isAnimationActive={true} label={({name, percent}) => `${name.split(' ')[0]} (${(percent * 100).toFixed(0)}%)`}>
                   {articleStats.profitData.map((_, i) => <Cell key={`c-${i}`} fill={DAY_PALETTE[i % DAY_PALETTE.length]} />)}
                 </Pie>
-                <Tooltip formatter={(val: any) => `$${val.toLocaleString()}`} isAnimationActive={false} />
+                <Tooltip formatter={(val: any) => `$${val.toLocaleString()}`} isAnimationActive={true} />
                 <Legend verticalAlign="bottom" wrapperStyle={{fontSize: 8, fontWeight: 900, textTransform: 'uppercase', paddingTop: 20}} />
               </PieChart>
             </ResponsiveContainer>
@@ -324,10 +297,10 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
           <div className="h-[380px]">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
-                <Pie data={articleStats.volumeData} cx="50%" cy="50%" outerRadius="70%" dataKey="value" stroke="none" isAnimationActive={false} label={({name, value}) => `${name.split(' ')[0]}: ${value}`}>
+                <Pie data={articleStats.volumeData} cx="50%" cy="50%" outerRadius="70%" dataKey="value" stroke="none" isAnimationActive={true} label={({name, value}) => `${name.split(' ')[0]}: ${value}`}>
                   {articleStats.volumeData.map((_, i) => <Cell key={`v-${i}`} fill={PROVIDER_COLORS[i % PROVIDER_COLORS.length]} />)}
                 </Pie>
-                <Tooltip formatter={(val: any) => `${val} Unid.`} isAnimationActive={false} />
+                <Tooltip formatter={(val: any) => `${val} Unid.`} isAnimationActive={true} />
                 <Legend verticalAlign="bottom" wrapperStyle={{fontSize: 8, fontWeight: 900, textTransform: 'uppercase', paddingTop: 20}} />
               </PieChart>
             </ResponsiveContainer>

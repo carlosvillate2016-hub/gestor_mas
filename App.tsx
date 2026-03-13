@@ -24,14 +24,8 @@ import { ViewState } from './types';
 import { Menu, RefreshCw, Loader2, LogOut, Printer } from 'lucide-react';
 import { generateOrderPDF } from './lib/pdfGenerator';
 
-const getApiUrl = () => {
-  if (window.location.port === '3000') {
-    return 'http://localhost:8000/api.php';
-  }
-  return './api.php';
-};
-
-const API_URL = getApiUrl();
+// URL relativa para mayor compatibilidad en Hostinger y entornos de preview
+const API_URL = './api.php';
 
 const App: React.FC = () => {
   const [session, setSession] = useState<any>(null);
@@ -76,7 +70,7 @@ const App: React.FC = () => {
   };
 
   const syncData = useCallback(async (targetTable?: string) => {
-    if (!session) return;
+    if (!session || !session.admin_id) return;
     setIsSyncing(true);
     
     const tables = targetTable ? [targetTable] : ['agentes', 'transportistas', 'clientes', 'proveedores', 'articulos', 'presupuestos', 'pedidos', 'usuarios', 'configuracion'];
@@ -91,14 +85,20 @@ const App: React.FC = () => {
       usuarios: 'users' 
     };
 
+    console.log("Iniciando sincronización para admin_id:", session.admin_id);
+
     try {
       const results = await Promise.all(tables.map(async (t) => {
         const url = `${API_URL}?action=fetch&table=${t}&admin_id=${session.admin_id}`;
         try {
           const response = await fetch(url);
-          return await response.json();
+          if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+          const result = await response.json();
+          if (result.error) throw new Error(result.error);
+          return result;
         } catch (error: any) {
-          return { error: error.message };
+          console.error(`Error sincronizando tabla ${t}:`, error.message);
+          return { error: error.message, table: t };
         }
       }));
 
@@ -111,9 +111,11 @@ const App: React.FC = () => {
         });
         return next;
       });
-      addToast("Datos sincronizados");
+      
+      console.log("Sincronización completada con éxito.");
     } catch (e: any) { 
-      addToast("Error al sincronizar", "error");
+      console.error("Error general de sincronización:", e.message);
+      addToast("Error al sincronizar datos", "error");
     } finally { 
       setIsSyncing(false); 
     }
@@ -182,7 +184,7 @@ const App: React.FC = () => {
   };
 
   const filteredOrders = useMemo(() => {
-    return data.orders.filter((o: any) => (o.fecha || '').split('T')[0] === selectedOrderDate);
+    return (data.orders || []).filter((o: any) => (o.fecha || '').split('T')[0] === selectedOrderDate);
   }, [data.orders, selectedOrderDate]);
 
   const totalOrdersAmount = useMemo(() => {
@@ -285,7 +287,7 @@ const App: React.FC = () => {
                         </button>
                         <div className="bg-black/20 px-5 py-3 rounded-2xl border border-white/5 flex flex-col items-end">
                           <span className="text-[7px] font-black text-emerald-300 uppercase tracking-widest">Total Pedidos</span>
-                          <span className="text-xs font-black text-white">$ {totalOrdersAmount.toLocaleString('es-AR', { minimumFractionDigits: 2 })}</span>
+                          <span className="text-xs font-black text-white">$ {(totalOrdersAmount || 0).toLocaleString('es-AR', { minimumFractionDigits: 2 })}</span>
                         </div>
                       </div>
                     }

@@ -1,10 +1,10 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v52) - PURE MYSQL EDITION
+ * GESTOR_MAS - API Bridge (v53) - PURE MYSQL EDITION
  */
 ob_start();
 error_reporting(E_ALL);
-ini_set('display_errors', 1);
+ini_set('display_errors', 0); // Desactivado para no romper el JSON
 
 header("Access-Control-Allow-Origin: *");
 header("Content-Type: application/json; charset=UTF-8");
@@ -37,30 +37,26 @@ try {
 
     // LOGIN
     if ($action === 'login') {
-        try {
-            $input = json_decode(file_get_contents("php://input"), true);
-            $email = $input['email'] ?? '';
-            $pass = $input['password'] ?? '';
-            
-            $stmt = $pdo->prepare("SELECT * FROM usuarios WHERE email = ?");
-            $stmt->execute([$email]);
-            $user = $stmt->fetch(PDO::FETCH_ASSOC);
-            
-            if ($user && password_verify($pass, $user['password'])) {
-                $contextAdminId = $user['admin_id'] ?: $user['id'];
-                sendJson([
-                    "status" => "success", 
-                    "usuario_id" => $user['id'],
-                    "admin_id" => $contextAdminId,
-                    "nombre" => $user['nombre'],
-                    "email" => $user['email'],
-                    "rol" => $user['rol']
-                ]);
-            } else {
-                sendJson(["error" => "Credenciales inválidas"], 401);
-            }
-        } catch (Exception $e) {
-            sendJson(["error" => "Error en login: " . $e->getMessage()], 500);
+        $input = json_decode(file_get_contents("php://input"), true);
+        $email = $input['email'] ?? '';
+        $pass = $input['password'] ?? '';
+        
+        $stmt = $pdo->prepare("SELECT * FROM usuarios WHERE email = ?");
+        $stmt->execute([$email]);
+        $user = $stmt->fetch(PDO::FETCH_ASSOC);
+        
+        if ($user && password_verify($pass, $user['password'])) {
+            $contextAdminId = $user['admin_id'] ?: $user['id'];
+            sendJson([
+                "status" => "success", 
+                "usuario_id" => $user['id'],
+                "admin_id" => $contextAdminId,
+                "nombre" => $user['nombre'],
+                "email" => $user['email'],
+                "rol" => $user['rol']
+            ]);
+        } else {
+            sendJson(["error" => "Credenciales inválidas"], 401);
         }
         exit;
     }
@@ -73,28 +69,6 @@ try {
         $nombre = $input['nombre'] ?? '';
         $rol = $input['rol'] ?? 'Vendedor';
         $adminIdAsignado = $input['admin_id_asignado'] ?? null;
-        $adminCode = $input['admin_code'] ?? '';
-        
-        if ($rol === 'Administrador') {
-            $stmt = $pdo->prepare("SELECT valor FROM configuracion WHERE clave = 'habilitar_usuario' LIMIT 1");
-            $stmt->execute();
-            $config = $stmt->fetch(PDO::FETCH_ASSOC);
-            
-            if ($config && !empty($adminCode) && $adminCode === $config['valor']) {
-                $adminIdAsignado = null;
-            } elseif (empty($adminCode)) {
-                $stmt = $pdo->prepare("SELECT COUNT(*) as count FROM usuarios WHERE rol = 'Administrador'");
-                $stmt->execute();
-                $result = $stmt->fetch(PDO::FETCH_ASSOC);
-                if ($result['count'] == 0) {
-                    $adminIdAsignado = null;
-                } else {
-                    sendJson(["error" => "Se requiere código de verificación"], 400);
-                }
-            } else {
-                sendJson(["error" => "No habilitado para ser administrador"], 400);
-            }
-        }
         
         $stmt = $pdo->prepare("INSERT INTO usuarios (admin_id, username, password, email, nombre, rol) VALUES (?,?,?,?,?,?)");
         $stmt->execute([$adminIdAsignado, $email, $pass, $email, $nombre, $rol]);
@@ -110,13 +84,6 @@ try {
         exit;
     }
 
-    if ($action === 'get_administradores') {
-        $stmt = $pdo->prepare("SELECT id, nombre FROM usuarios WHERE rol = 'Administrador' ORDER BY nombre");
-        $stmt->execute();
-        sendJson(["success" => true, "data" => $stmt->fetchAll()]);
-        exit;
-    }
-
     if ($action === 'test') {
         sendJson(["status" => "success", "message" => "API OK"]);
         exit;
@@ -126,6 +93,7 @@ try {
         throw new Exception("Sesión no válida.");
     }
 
+    // Lógica de sufijos
     $suffix = ($adminId == 'c2e0ab9bcd978e1560f67ec35772851dd880' || $adminId == '1') ? '_j' : '_n';
     
     $nameMap = [
@@ -139,13 +107,16 @@ try {
     $globalTables = ['usuarios', 'configuracion', 'caja', 'empresa', 'agentes', 'transportistas'];
     $isGlobal = in_array($baseTable, $globalTables);
     
-    // Lógica de detección de tabla flexible
     $baseName = $nameMap[$baseTable] ?? $baseTable;
     $tableName = $isGlobal ? $baseName : ($baseName . $suffix);
 
-    // Verificar si la tabla existe, si no, intentar sin sufijo
-    $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
-    if ($check->rowCount() == 0 && !$isGlobal) {
+    // Verificación flexible de tabla
+    try {
+        $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
+        if ($check->rowCount() == 0 && !$isGlobal) {
+            $tableName = $baseName;
+        }
+    } catch (Exception $e) {
         $tableName = $baseName;
     }
 
@@ -153,7 +124,10 @@ try {
         case 'fetch':
             $sql = "SELECT * FROM `$tableName` WHERE admin_id = ?";
             $params = [$adminId];
-            if ($baseTable === 'caja' && isset($_GET['fecha'])) { $sql .= " AND fecha = ?"; $params[] = $_GET['fecha']; }
+            if ($baseTable === 'caja' && isset($_GET['fecha'])) { 
+                $sql .= " AND fecha = ?"; 
+                $params[] = $_GET['fecha']; 
+            }
             $stmt = $pdo->prepare($sql . " ORDER BY created_at DESC");
             $stmt->execute($params);
             sendJson($stmt->fetchAll() ?: []);
@@ -167,12 +141,17 @@ try {
             
             if ($idVal) {
                 $cols = []; $vals = [];
-                foreach ($input as $k => $v) { if($k != $idField) { $cols[] = "`$k` = ?"; $vals[] = is_array($v)?json_encode($v):$v; } }
+                foreach ($input as $k => $v) { 
+                    if($k != $idField) { 
+                        $cols[] = "`$k` = ?"; 
+                        $vals[] = (is_array($v) || is_object($v)) ? json_encode($v) : $v; 
+                    } 
+                }
                 $vals[] = $idVal; $vals[] = $adminId;
                 $pdo->prepare("UPDATE `$tableName` SET " . implode(",", $cols) . " WHERE `$idField` = ? AND admin_id = ?")->execute($vals);
             } else {
                 $cols = array_keys($input);
-                $vals = array_map(function($v){return is_array($v)?json_encode($v):$v;}, array_values($input));
+                $vals = array_map(function($v){ return (is_array($v) || is_object($v)) ? json_encode($v) : $v; }, array_values($input));
                 $pdo->prepare("INSERT INTO `$tableName` (`".implode("`,`", $cols)."`) VALUES (".implode(",", array_fill(0, count($cols), "?")).")")->execute($vals);
             }
             sendJson(["status" => "success"]);
@@ -182,6 +161,10 @@ try {
             $idField = ($baseTable === 'presupuestos') ? 'presupuesto_id' : 'id';
             $pdo->prepare("DELETE FROM `$tableName` WHERE `$idField` = ? AND admin_id = ?")->execute([$_GET['id'], $adminId]);
             sendJson(["status" => "success"]);
+            break;
+            
+        default:
+            sendJson(["error" => "Acción no reconocida"], 400);
             break;
     }
 } catch (Exception $e) {
