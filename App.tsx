@@ -73,31 +73,32 @@ const App: React.FC = () => {
         const url = `${API_URL}?action=fetch&table=${t}&admin_id=${session.admin_id}`;
         try {
           const response = await fetch(url);
-          const text = await response.text();
-          try {
-            const result = JSON.parse(text);
-            if (result.error) throw new Error(result.error);
-            return result;
-          } catch (e) {
-            console.error(`Error parseando JSON de tabla ${t}:`, text);
-            return { error: "Respuesta inválida del servidor", table: t };
+          const result = await response.json();
+          if (result.error) {
+            console.error(`Error en tabla ${t}:`, result.error);
+            return { error: result.error, table: t };
           }
+          return result;
         } catch (error: any) {
-          return { error: error.message, table: t };
+          return { error: "Falla de red o JSON inválido", table: t };
         }
       }));
 
       setData((prev: any) => {
         const next = { ...prev };
+        let hasErrors = false;
         tables.forEach((t, i) => {
           if (map[t] && !results[i].error) {
             next[map[t]] = results[i];
+          } else if (results[i].error) {
+            hasErrors = true;
           }
         });
+        if (hasErrors) addToast("Algunas listas no pudieron cargarse", "error");
         return next;
       });
     } catch (e: any) { 
-      addToast("Error al sincronizar datos", "error");
+      addToast("Error crítico de sincronización", "error");
     } finally { 
       setIsSyncing(false); 
     }
@@ -230,6 +231,15 @@ const App: React.FC = () => {
           </div>
         </div>
       </main>
+      
+      {/* Toasts */}
+      <div className="fixed bottom-24 lg:bottom-8 right-4 lg:right-8 z-[1000] flex flex-col gap-2">
+        {toasts.map(t => (
+          <div key={t.id} className={`px-6 py-3 rounded-2xl shadow-2xl text-white font-black text-xs uppercase tracking-widest animate-m3-sheet ${t.type === 'error' ? 'bg-rose-600' : 'bg-emerald-600'}`}>
+            {t.message}
+          </div>
+        ))}
+      </div>
     </div>
   );
 };

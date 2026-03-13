@@ -20,7 +20,7 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
     email: '', 
     password: '', 
     nombre: '', 
-    rol: 'Vendedor',
+    rol: '',
     admin_id_asignado: '',
     isAdminCreation: false,
     admin_code: ''
