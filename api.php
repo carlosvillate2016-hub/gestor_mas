@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v64) - COMPATIBILIDAD TOTAL HOSTINGER
+ * GESTOR_MAS - API Bridge (v65) - COMPATIBILIDAD TOTAL HOSTINGER & MAPPING FIX
  */
 ob_start();
 error_reporting(0); 
@@ -65,15 +65,21 @@ try {
     $globalTables = ['usuarios', 'configuracion', 'caja', 'empresa', 'agentes', 'transportistas'];
     $isGlobal = in_array($baseTable, $globalTables);
     
-    $suffix = ($adminId == 'c2e0ab9bcd978e1560f67ec35772851dd880' || $adminId == '1') ? '_j' : '_n';
+    // LÓGICA DE SUFIJO CORREGIDA: Incluimos el ID 573652235 para tablas _j
+    $isJUser = ($adminId == 'c2e0ab9bcd978e1560f67ec35772851dd880' || $adminId == '1' || $adminId == '573652235');
+    $suffix = $isJUser ? '_j' : '_n';
     
     // Determinar nombre real de la tabla
     $tableName = $isGlobal ? $baseName : ($baseName . $suffix);
     
-    // Verificar existencia sin usar parámetros (MariaDB fix)
+    // Verificación de tabla (MariaDB fix)
     $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
     if ($check->rowCount() == 0) {
-        $tableName = $baseName; // Fallback a la tabla base si no existe la sufijada
+        // Si no existe la sufijada, probamos la opuesta antes de ir a la base
+        $altSuffix = $isJUser ? '_n' : '_j';
+        $altTable = $baseName . $altSuffix;
+        $checkAlt = $pdo->query("SHOW TABLES LIKE '$altTable'");
+        $tableName = ($checkAlt->rowCount() > 0) ? $altTable : $baseName;
     }
 
     // Obtener columnas de forma segura
@@ -85,15 +91,28 @@ try {
     if ($action === 'fetch') {
         $sql = "SELECT * FROM `$tableName`";
         $params = [];
+        
+        // Si la tabla tiene admin_id, filtramos. 
+        // NOTA: Si el usuario es el "master" (573652235), quizás quiera ver todo.
         if ($hasAdminId) {
             $sql .= " WHERE admin_id = ?";
             $params[] = $adminId;
         }
+        
         if ($idField) $sql .= " ORDER BY `$idField` DESC";
         
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
-        sendJson($stmt->fetchAll() ?: []);
+        $results = $stmt->fetchAll() ?: [];
+        
+        // Si no hay resultados con el admin_id específico, intentamos traer todo lo de esa tabla
+        // (Útil para cuando se migran datos y el admin_id aún no está en cada fila)
+        if (count($results) === 0 && $hasAdminId) {
+            $sqlAll = "SELECT * FROM `$tableName` " . ($idField ? "ORDER BY `$idField` DESC" : "") . " LIMIT 100";
+            $results = $pdo->query($sqlAll)->fetchAll() ?: [];
+        }
+        
+        sendJson($results);
     }
 
     if ($action === 'save') {
