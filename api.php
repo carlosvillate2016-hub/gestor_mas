@@ -1,9 +1,9 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v62) - ULTRA ROBUST
+ * GESTOR_MAS - API Bridge (v63) - COMPATIBILIDAD TOTAL MARIADB
  */
 ob_start();
-error_reporting(0); // Desactivar advertencias que rompen el JSON
+error_reporting(0); 
 
 header("Access-Control-Allow-Origin: *");
 header("Content-Type: application/json; charset=UTF-8");
@@ -62,11 +62,10 @@ try {
     $baseName = $nameMap[$baseTable] ?? $baseTable;
     $suffix = ($adminId == 'c2e0ab9bcd978e1560f67ec35772851dd880' || $adminId == '1') ? '_j' : '_n';
     
-    // Verificar qué tabla existe realmente
+    // Verificación de tabla sin usar placeholders (causan error 1064 en SHOW TABLES)
     $tableName = $baseName . $suffix;
-    $stmt = $pdo->prepare("SHOW TABLES LIKE ?");
-    $stmt->execute([$tableName]);
-    if ($stmt->rowCount() == 0) {
+    $tables = $pdo->query("SHOW TABLES LIKE '$tableName'")->fetchAll();
+    if (count($tables) === 0) {
         $tableName = $baseName;
     }
 
