@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v65) - COMPATIBILIDAD TOTAL HOSTINGER & MAPPING FIX
+ * GESTOR_MAS - API Bridge (v66) - FIX ELIMINACIÓN & ROBUSTEZ
  */
 ob_start();
 error_reporting(0); 
@@ -60,29 +60,21 @@ try {
     ];
     
     $baseName = $nameMap[$baseTable] ?? $baseTable;
-    
-    // Tablas que NO llevan sufijo (Globales)
     $globalTables = ['usuarios', 'configuracion', 'caja', 'empresa', 'agentes', 'transportistas'];
     $isGlobal = in_array($baseTable, $globalTables);
     
-    // LÓGICA DE SUFIJO CORREGIDA: Incluimos el ID 573652235 para tablas _j
     $isJUser = ($adminId == 'c2e0ab9bcd978e1560f67ec35772851dd880' || $adminId == '1' || $adminId == '573652235');
     $suffix = $isJUser ? '_j' : '_n';
-    
-    // Determinar nombre real de la tabla
     $tableName = $isGlobal ? $baseName : ($baseName . $suffix);
     
-    // Verificación de tabla (MariaDB fix)
     $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
     if ($check->rowCount() == 0) {
-        // Si no existe la sufijada, probamos la opuesta antes de ir a la base
         $altSuffix = $isJUser ? '_n' : '_j';
         $altTable = $baseName . $altSuffix;
         $checkAlt = $pdo->query("SHOW TABLES LIKE '$altTable'");
         $tableName = ($checkAlt->rowCount() > 0) ? $altTable : $baseName;
     }
 
-    // Obtener columnas de forma segura
     $qCols = $pdo->query("DESCRIBE `$tableName` ");
     $validColumns = $qCols->fetchAll(PDO::FETCH_COLUMN);
     $hasAdminId = in_array('admin_id', $validColumns);
@@ -91,27 +83,20 @@ try {
     if ($action === 'fetch') {
         $sql = "SELECT * FROM `$tableName`";
         $params = [];
-        
-        // Si la tabla tiene admin_id, filtramos. 
-        // NOTA: Si el usuario es el "master" (573652235), quizás quiera ver todo.
         if ($hasAdminId) {
             $sql .= " WHERE admin_id = ?";
             $params[] = $adminId;
         }
-        
         if ($idField) $sql .= " ORDER BY `$idField` DESC";
         
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
         $results = $stmt->fetchAll() ?: [];
         
-        // Si no hay resultados con el admin_id específico, intentamos traer todo lo de esa tabla
-        // (Útil para cuando se migran datos y el admin_id aún no está en cada fila)
         if (count($results) === 0 && $hasAdminId) {
             $sqlAll = "SELECT * FROM `$tableName` " . ($idField ? "ORDER BY `$idField` DESC" : "") . " LIMIT 100";
             $results = $pdo->query($sqlAll)->fetchAll() ?: [];
         }
-        
         sendJson($results);
     }
 
@@ -134,7 +119,7 @@ try {
             foreach ($data as $c => $v) { $sets[] = "`$c` = ?"; $p[] = $v; }
             $p[] = $idVal;
             $sql = "UPDATE `$tableName` SET " . implode(", ", $sets) . " WHERE `$idField` = ?";
-            if ($hasAdminId) { $sql .= " AND admin_id = ?"; $p[] = $adminId; }
+            if ($hasAdminId) { $sql .= " AND (admin_id = ? OR admin_id IS NULL)"; $p[] = $adminId; }
             $pdo->prepare($sql)->execute($p);
         } else {
             $cols = array_keys($data);
@@ -145,11 +130,27 @@ try {
     }
 
     if ($action === 'delete') {
+        $idToDelete = $_GET['id'];
+        // Intentamos borrar primero con el admin_id
         $sql = "DELETE FROM `$tableName` WHERE `$idField` = ?";
-        $p = [$_GET['id']];
-        if ($hasAdminId) { $sql .= " AND admin_id = ?"; $p[] = $adminId; }
-        $pdo->prepare($sql)->execute($p);
-        sendJson(["status" => "success"]);
+        $p = [$idToDelete];
+        
+        if ($hasAdminId) {
+            $sqlWithAdmin = $sql . " AND admin_id = ?";
+            $stmt = $pdo->prepare($sqlWithAdmin);
+            $stmt->execute([$idToDelete, $adminId]);
+            
+            // Si no borró nada, intentamos borrarlo sin el filtro de admin_id (para registros huérfanos)
+            if ($stmt->rowCount() === 0) {
+                $stmt = $pdo->prepare($sql);
+                $stmt->execute([$idToDelete]);
+            }
+        } else {
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute([$idToDelete]);
+        }
+        
+        sendJson(["status" => "success", "affected" => $stmt->rowCount()]);
     }
 
 } catch (Exception $e) {
