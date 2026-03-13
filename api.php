@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v67) - FIX LISTAS VACÍAS Y MAPEADO
+ * GESTOR_MAS - API Bridge (v68) - CORRECCIÓN DE MAPEADO Y LISTAS
  */
 ob_start();
 error_reporting(0); 
@@ -50,13 +50,18 @@ try {
 
     if (!$adminId && $action !== 'login') throw new Exception("admin_id requerido");
 
-    // MAPEADO DE TABLAS
+    // MAPEADO DE TABLAS - CORREGIDO SEGÚN ESQUEMA
     $nameMap = [
-        'articulos'=>'articulo', 'presupuestos'=>'presupuesto',
-        'pedidos'=>'pedidos', 'clientes'=>'clientes',
-        'proveedores'=>'proveedores', 'caja'=>'caja', 
-        'configuracion'=>'configuracion', 'usuarios'=>'usuarios', 
-        'agentes'=>'agentes', 'transportistas'=>'transportistas',
+        'articulos'=>'articulo', 
+        'presupuestos'=>'presupuesto',
+        'pedidos'=>'pedidos', 
+        'clientes'=>'clientes',
+        'proveedores'=>'proveedores', 
+        'caja'=>'caja', 
+        'configuracion'=>'configuracion', 
+        'usuarios'=>'usuarios', 
+        'agentes'=>'agentes', 
+        'transportistas'=>'transportistas',
         'empresa' => 'empresa'
     ];
     
@@ -64,39 +69,42 @@ try {
     $globalTables = ['usuarios', 'configuracion', 'caja', 'empresa', 'agentes', 'transportistas'];
     $isGlobal = in_array($baseTable, $globalTables);
     
-    // Lógica de sufijos basada en admin_id conocido
+    // Lógica de sufijos
     $isJUser = ($adminId == 'c2e0ab9bcd978e1560f67ec35772851dd880' || $adminId == '1' || $adminId == '573652235');
     $suffix = $isJUser ? '_j' : '_n';
     
-    // Intentar encontrar la tabla correcta (Descubrimiento dinámico)
+    // Descubrimiento de tabla real
     $tableName = $isGlobal ? $baseName : ($baseName . $suffix);
-    $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
     
+    // Verificación de existencia de tabla
+    $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
     if ($check->rowCount() == 0) {
-        // Si no existe la preferida, probar la alternativa
+        // Si no existe con el sufijo actual, probar el otro
         $altSuffix = $isJUser ? '_n' : '_j';
         $altTable = $baseName . $altSuffix;
         $checkAlt = $pdo->query("SHOW TABLES LIKE '$altTable'");
         if ($checkAlt->rowCount() > 0) {
             $tableName = $altTable;
         } else {
-            // Si ninguna con sufijo existe, usar la base
+            // Si ninguna existe, usar la base (ej: agentes, transportistas)
             $tableName = $baseName;
         }
     }
 
-    // Verificar columnas e ID
+    // Obtener columnas válidas
     $qCols = $pdo->query("DESCRIBE `$tableName` ");
     $validColumns = $qCols->fetchAll(PDO::FETCH_COLUMN);
     $hasAdminId = in_array('admin_id', $validColumns);
-    $idField = in_array('presupuesto_id', $validColumns) ? 'presupuesto_id' : (in_array('id', $validColumns) ? 'id' : 'id');
+    
+    // Identificar campo ID (presupuesto_id para ventas, id para el resto)
+    $idField = in_array('presupuesto_id', $validColumns) ? 'presupuesto_id' : 'id';
 
     // FETCH
     if ($action === 'fetch') {
         $sql = "SELECT * FROM `$tableName`";
         $params = [];
         if ($hasAdminId) {
-            $sql .= " WHERE admin_id = ? OR admin_id = " . (int)$adminId;
+            $sql .= " WHERE admin_id = ?";
             $params[] = (string)$adminId;
         }
         $sql .= " ORDER BY `$idField` DESC";
@@ -105,9 +113,9 @@ try {
         $stmt->execute($params);
         $results = $stmt->fetchAll() ?: [];
         
-        // Si está vacío pero es una tabla global, intentar traer todo sin filtro estricto
-        if (count($results) === 0 && $isGlobal) {
-            $results = $pdo->query("SELECT * FROM `$tableName` LIMIT 100")->fetchAll() ?: [];
+        // Fallback para tablas globales si el filtro por admin_id no devuelve nada
+        if (count($results) === 0 && $isGlobal && $hasAdminId) {
+            $results = $pdo->query("SELECT * FROM `$tableName` LIMIT 200")->fetchAll() ?: [];
         }
         
         sendJson($results);
@@ -148,7 +156,7 @@ try {
         $sql = "DELETE FROM `$tableName` WHERE `$idField` = ?";
         $stmt = $pdo->prepare($sql);
         $stmt->execute([$idToDelete]);
-        sendJson(["status" => "success", "affected" => $stmt->rowCount()]);
+        sendJson(["status" => "success"]);
     }
 
 } catch (Exception $e) {

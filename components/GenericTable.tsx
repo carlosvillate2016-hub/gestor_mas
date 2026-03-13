@@ -38,33 +38,50 @@ const GenericTable: React.FC<GenericTableProps> = ({
 
   const findValueByColumnName = useCallback((row: any, colName: string) => {
     if (!row) return '-';
-    const normalize = (s: string) => s.toLowerCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[\s_]/g, '');
+    
+    const normalize = (s: string) => String(s || '').toLowerCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, '');
     const normalizedCol = normalize(colName);
     
-    // Mapeos específicos por nombre de columna visual
-    if (normalizedCol === 'proveedor') return row.proveedor || row.razon_social || '-';
-    if (normalizedCol === 'nombre') return row.razon_social || row.nombre || row.empresa || '-';
-    if (normalizedCol === 'nombrecomercial') return row.nombre_comercial || row.razon_social || '-';
-    if (normalizedCol === 'fechadecreacion') return row.created_at || row.fecha_creacion || '-';
-    if (normalizedCol === 'fechademodificacion') return row.updated_at || row.created_at || '-';
-    if (normalizedCol === 'formadepago') return row.condicion_pago || row.condicion || '-';
-    if (normalizedCol === 'detalle') return row.descripcion || '-';
-    if (normalizedCol === 'costo') return row.costo || 0;
-    if (normalizedCol === 'venta') return row.precio_venta || 0;
-    if (normalizedCol === 'zona') return row.zona || '-';
-    if (normalizedCol === 'comision') return row.comision || '-';
-    if (normalizedCol === 'telefono') return row.telefono || '-';
-    if (normalizedCol === 'localidad') return row.localidad || '-';
-    if (normalizedCol === 'direccion') return row.direccion || '-';
-    if (normalizedCol === 'total') return row.total || 0;
-    if (normalizedCol === 'fecha') return row.fecha || row.created_at || '-';
-    if (normalizedCol === 'estado') return row.estado || '-';
-    if (normalizedCol === 'numero' || normalizedCol === 'nro') return row.numero || row.presupuesto_id || row.id || '-';
-    if (normalizedCol === 'cliente') return row.cliente || row.nombre_comercial || '-';
+    // 1. Mapeos manuales prioritarios
+    const manualMap: any = {
+      'proveedor': row.proveedor || row.razon_social,
+      'nombre': row.nombre || row.razon_social || row.empresa,
+      'nombrecomercial': row.nombre_comercial || row.razon_social,
+      'fechadecreacion': row.created_at || row.fecha_creacion,
+      'fechademodificacion': row.updated_at || row.created_at,
+      'formadepago': row.condicion_pago || row.condicion,
+      'detalle': row.descripcion || row.detalle,
+      'costo': row.costo,
+      'venta': row.precio_venta,
+      'total': row.total,
+      'fecha': row.fecha || row.created_at,
+      'estado': row.estado,
+      'numero': row.numero || row.presupuesto_id,
+      'cliente': row.cliente || row.nombre_comercial || row.razon_social,
+      'telefono': row.telefono,
+      'localidad': row.localidad,
+      'direccion': row.direccion,
+      'zona': row.zona,
+      'comision': row.comision,
+      'patente': row.patente,
+      'empresa': row.empresa || row.razon_social,
+      'email': row.email,
+      'rol': row.rol
+    };
 
-    // Búsqueda genérica por coincidencia de nombre de campo
-    const key = Object.keys(row).find(k => normalize(k) === normalizedCol);
-    return (key !== undefined && row[key] !== null) ? row[key] : '-';
+    if (manualMap[normalizedCol] !== undefined && manualMap[normalizedCol] !== null) {
+      return manualMap[normalizedCol];
+    }
+
+    // 2. Búsqueda dinámica por normalización de claves
+    const keys = Object.keys(row);
+    for (const key of keys) {
+      if (normalize(key) === normalizedCol) {
+        return row[key];
+      }
+    }
+
+    return '-';
   }, []);
 
   const filteredData = useMemo(() => {
@@ -83,24 +100,6 @@ const GenericTable: React.FC<GenericTableProps> = ({
     const start = (currentPage - 1) * ROWS_PER_PAGE;
     return filteredData.slice(start, start + ROWS_PER_PAGE);
   }, [filteredData, currentPage]);
-
-  const toggleSelectAll = () => {
-    if (!onSelectionChange) return;
-    if (selectedIds.length === paginatedData.length && paginatedData.length > 0) {
-      onSelectionChange([]);
-    } else {
-      onSelectionChange(paginatedData.map((row, idx) => getRowId(row, idx)));
-    }
-  };
-
-  const toggleSelectRow = (id: any) => {
-    if (!onSelectionChange) return;
-    if (selectedIds.includes(id)) {
-      onSelectionChange(selectedIds.filter(sid => sid !== id));
-    } else {
-      onSelectionChange([...selectedIds, id]);
-    }
-  };
 
   const formatCellValue = useCallback((val: any, colName: string): any => {
     const lowerCol = colName.toLowerCase();
@@ -152,15 +151,8 @@ const GenericTable: React.FC<GenericTableProps> = ({
                 placeholder="Búsqueda inteligente..."
                 className="w-full pl-11 pr-4 py-3 bg-black/10 border border-white/5 rounded-2xl font-black text-[10px] outline-none text-white placeholder:text-emerald-300/50 uppercase"
               />
-              {searchTerm && (
-                <button onClick={() => setSearchTerm("")} className="absolute right-4 top-1/2 -translate-y-1/2 text-emerald-300 hover:text-white">
-                  <X size={16} />
-                </button>
-              )}
             </div>
           )}
-
-          {extraHeaderContent}
           
           {onAdd && (
             <button onClick={onAdd} className="w-12 h-12 bg-white/10 hover:bg-white/20 text-white rounded-full flex items-center justify-center border border-white/20 transition-all active:scale-90 shadow-lg shrink-0">
@@ -171,18 +163,12 @@ const GenericTable: React.FC<GenericTableProps> = ({
       </div>
 
       <div className="bg-white rounded-[3rem] shadow-xl border border-black/5 overflow-hidden">
-        <div className="hidden lg:block overflow-x-auto scrollbar-hide">
+        <div className="overflow-x-auto scrollbar-hide">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-50">
                 <th className="w-12 px-6 py-6 text-center">
-                   {enableSelection ? (
-                     <button onClick={toggleSelectAll} className="text-slate-300 hover:text-emerald-500 transition-colors">
-                        {selectedIds.length === paginatedData.length && paginatedData.length > 0 ? <CheckSquare size={20} className="text-emerald-500" /> : <Square size={20} />}
-                     </button>
-                   ) : (
-                     <div className="w-4 h-4 border-2 border-slate-200 rounded mx-auto" />
-                   )}
+                   <div className="w-4 h-4 border-2 border-slate-200 rounded mx-auto" />
                 </th>
                 {columns.map((col, idx) => (
                   <th key={idx} className="px-6 py-6 text-[10px] font-black text-slate-300 uppercase tracking-widest">{col}</th>
@@ -193,17 +179,10 @@ const GenericTable: React.FC<GenericTableProps> = ({
             <tbody className="divide-y divide-slate-50">
               {paginatedData.map((row, rowIdx) => {
                 const rowId = getRowId(row, rowIdx);
-                const isSelected = selectedIds.includes(rowId);
                 return (
-                  <tr key={rowId} className={`hover:bg-slate-50/50 transition-colors group ${isSelected ? 'bg-emerald-50/30' : ''}`}>
+                  <tr key={rowId} className="hover:bg-slate-50/50 transition-colors group">
                     <td className="px-6 py-5 text-center">
-                      {enableSelection ? (
-                        <button onClick={() => toggleSelectRow(rowId)} className="text-slate-300 hover:text-emerald-500 transition-colors">
-                           {isSelected ? <CheckSquare size={20} className="text-emerald-500" /> : <Square size={20} />}
-                        </button>
-                      ) : (
-                        <div className="w-4 h-4 border-2 border-slate-200 rounded mx-auto group-hover:border-emerald-500 transition-colors" />
-                      )}
+                      <div className="w-4 h-4 border-2 border-slate-200 rounded mx-auto group-hover:border-emerald-500 transition-colors" />
                     </td>
                     {columns.map((col, colIdx) => (
                       <td key={colIdx} className="px-6 py-5 text-[11px]">
@@ -221,50 +200,6 @@ const GenericTable: React.FC<GenericTableProps> = ({
               })}
             </tbody>
           </table>
-        </div>
-
-        <div className="lg:hidden px-4 py-4 space-y-3">
-          {paginatedData.map((row, rowIdx) => {
-            const rowId = getRowId(row, rowIdx);
-            const isSelected = selectedIds.includes(rowId);
-            return (
-              <div key={rowId} className={`bg-gray-50 rounded-2xl p-4 border transition-all ${isSelected ? 'border-emerald-500 bg-emerald-50/20' : 'border-gray-200'}`}>
-                <div className="flex justify-between items-start mb-3">
-                  <div className="flex items-center gap-3 flex-1">
-                    {enableSelection && (
-                      <button onClick={() => toggleSelectRow(rowId)} className="text-slate-300">
-                        {isSelected ? <CheckSquare size={20} className="text-emerald-500" /> : <Square size={20} />}
-                      </button>
-                    )}
-                    <div>
-                      <h3 className="font-semibold text-sm text-gray-900">
-                        {formatCellValue(findValueByColumnName(row, columns[0]), columns[0])}
-                      </h3>
-                      {columns[1] && (
-                        <p className="text-xs text-gray-500 mt-1">
-                          {formatCellValue(findValueByColumnName(row, columns[1]), columns[1])}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex gap-2">
-                    {onEdit && <button onClick={() => onEdit(row)} className="p-2 text-blue-500 hover:bg-white rounded-lg shadow-sm border border-blue-100"><Edit size={16}/></button>}
-                    {onDelete && <button onClick={() => onDelete(row)} className="p-2 text-rose-500 hover:bg-white rounded-lg shadow-sm border border-rose-100"><Trash2 size={16}/></button>}
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  {columns.slice(2).map((col, colIdx) => (
-                    <div key={colIdx} className="flex justify-between">
-                      <span className="text-gray-400 font-medium">{col}:</span>
-                      <span className="text-gray-700 font-medium">
-                        {formatCellValue(findValueByColumnName(row, col), col)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
         </div>
 
         {filteredData.length === 0 && (

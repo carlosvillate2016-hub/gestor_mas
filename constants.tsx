@@ -143,6 +143,19 @@ CREATE TABLE IF NOT EXISTS proveedores_n (
     INDEX (admin_id)
 );
 
+CREATE TABLE IF NOT EXISTS pedidos_n (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    admin_id VARCHAR(64) NOT NULL,
+    proveedor VARCHAR(255),
+    proveedor_id BIGINT,
+    fecha DATE,
+    total DECIMAL(15,2) DEFAULT 0.00,
+    estado VARCHAR(50) DEFAULT 'A Pagar',
+    items JSON,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX (admin_id)
+);
+
 -- 3. TABLAS DINÁMICAS (VERSION _J)
 CREATE TABLE IF NOT EXISTS articulo_j (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -211,6 +224,19 @@ CREATE TABLE IF NOT EXISTS proveedores_j (
     telefono VARCHAR(50),
     direccion TEXT,
     localidad VARCHAR(255),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX (admin_id)
+);
+
+CREATE TABLE IF NOT EXISTS pedidos_j (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    admin_id VARCHAR(64) NOT NULL,
+    proveedor VARCHAR(255),
+    proveedor_id BIGINT,
+    fecha DATE,
+    total DECIMAL(15,2) DEFAULT 0.00,
+    estado VARCHAR(50) DEFAULT 'A Pagar',
+    items JSON,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX (admin_id)
 );
