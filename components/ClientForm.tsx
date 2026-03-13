@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Save, X, User, MapPin, Phone, Building, Briefcase, Truck, Loader2 } from 'lucide-react';
 
 interface ClientFormProps {
@@ -18,7 +18,8 @@ const ClientForm: React.FC<ClientFormProps> = ({ onCancel, onSave, initialData, 
     telefono: '', 
     localidad: '', 
     horario: '', 
-    agente: '',     transportista: '' 
+    agente: '',     
+    transportista: '' 
   });
   
   const [clientId, setClientId] = useState<any>(null);
@@ -59,11 +60,13 @@ const ClientForm: React.FC<ClientFormProps> = ({ onCancel, onSave, initialData, 
     }
   }, [isDragging, handleMouseMove, handleMouseUp]);
 
-  // Center the form when it mounts
+  // Centrar la ventana al montar
   useEffect(() => {
-    const centerX = (window.innerWidth - 1200) / 2; // max-w-4xl = 1200px
-    const centerY = (window.innerHeight - 700) / 2; // altura estimada
-    setPosition({ x: Math.max(0, centerX), y: Math.max(0, centerY) });
+    const width = 896; // max-w-4xl
+    const height = 700;
+    const centerX = (window.innerWidth - width) / 2;
+    const centerY = (window.innerHeight - height) / 2;
+    setPosition({ x: Math.max(20, centerX), y: Math.max(20, centerY) });
   }, []);
 
   useEffect(() => {
@@ -110,40 +113,41 @@ const ClientForm: React.FC<ClientFormProps> = ({ onCancel, onSave, initialData, 
   };
 
   return (
-    <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-md flex items-center justify-center p-0 lg:p-4 animate-m3-sheet">
-      {/* Forzado de altura máxima para laptops (90vh) */}
+    <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-md">
       <div 
-        className="w-full h-full lg:max-w-4xl lg:max-h-[92vh] bg-[#FAF3E1] lg:rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col relative border border-white/20"
+        className="w-full max-w-4xl bg-[#FAF3E1] rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col border border-white/20"
         style={{
           position: 'absolute',
-          left: position.x,
-          top: position.y,
+          left: `${position.x}px`,
+          top: `${position.y}px`,
           cursor: isDragging ? 'grabbing' : 'default'
         }}
       >
         
-        <header className="h-14 lg:h-16 py-2 px-6 lg:px-8 border-b bg-emerald-700 text-white flex justify-between items-center shrink-0 shadow-lg">
+        <header 
+          className="h-16 px-8 bg-emerald-700 text-white flex justify-between items-center shrink-0 shadow-lg cursor-move"
+          onMouseDown={handleMouseDown}
+        >
           <div className="flex items-center gap-4">
             <div className="p-2 bg-white/10 rounded-xl border border-white/10 shadow-inner">
                 <Building size={20} />
             </div>
             <div className="flex flex-col">
-              <h2 className="text-sm lg:text-base font-black uppercase tracking-tighter leading-none">
+              <h2 className="text-base font-black uppercase tracking-tighter leading-none">
                 {clientId ? 'Ficha de Cliente' : 'Nuevo Cliente'}
               </h2>
-              <p className="text-[7px] lg:text-[8px] font-black uppercase tracking-[0.2em] text-emerald-300 mt-1">
+              <p className="text-[8px] font-black uppercase tracking-[0.2em] text-emerald-300 mt-1">
                 {clientId ? `ID: ${clientId}` : 'ALTA DE CARTERA'}
               </p>
             </div>
           </div>
-          <button onClick={onCancel} disabled={isPending} className="p-1.5 hover:bg-emerald-800 rounded-full transition-colors disabled:opacity-30">
+          <button onClick={onCancel} disabled={isPending} className="p-1.5 hover:bg-emerald-800 rounded-full transition-colors">
             <X size={22}/>
           </button>
         </header>
 
-        {/* Scroll interno obligatorio para evitar que se corte el footer */}
-        <form onSubmit={handleLocalSubmit} className="flex-1 overflow-y-auto p-4 lg:p-8 space-y-6 scrollbar-hide bg-[#FAF3E1]/50">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8">
+        <form onSubmit={handleLocalSubmit} className="flex-1 overflow-y-auto p-8 space-y-6 scrollbar-hide bg-[#FAF3E1]/50 max-h-[75vh]">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
             <section className="space-y-4">
               <h3 className="text-[10px] font-black text-emerald-700 uppercase tracking-[0.2em] border-b border-emerald-200 pb-1.5 flex items-center gap-2">
                 <User size={14}/> Información Fiscal
@@ -191,7 +195,7 @@ const ClientForm: React.FC<ClientFormProps> = ({ onCancel, onSave, initialData, 
             </section>
           </div>
 
-          <section className="bg-emerald-600/5 p-6 lg:p-8 rounded-[2rem] border border-emerald-600/10 grid grid-cols-1 md:grid-cols-2 gap-6 shadow-inner">
+          <section className="bg-emerald-600/5 p-8 rounded-[2rem] border border-emerald-600/10 grid grid-cols-1 md:grid-cols-2 gap-6 shadow-inner">
              <div className="space-y-1">
                <label className="text-[8px] font-black text-emerald-800 uppercase tracking-widest ml-1">Agente de Venta</label>
                <div className="relative">
@@ -215,12 +219,13 @@ const ClientForm: React.FC<ClientFormProps> = ({ onCancel, onSave, initialData, 
           </section>
         </form>
 
-        <footer className="p-4 lg:p-6 bg-white border-t flex justify-end gap-3 shrink-0 shadow-[0_-10px_40px_rgba(0,0,0,0.05)]">
-           <button type="button" onClick={onCancel} disabled={isPending} className="px-6 py-3.5 lg:px-10 bg-slate-100 text-slate-500 rounded-xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all">Cancelar</button>
+        <footer className="p-6 bg-white border-t flex justify-end gap-3 shrink-0 shadow-[0_-10px_40px_rgba(0,0,0,0.05)]">
+           <button type="button" onClick={onCancel} disabled={isPending} className="px-10 py-4 bg-slate-100 text-slate-500 rounded-xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all">Cancelar</button>
            <button 
              type="button" 
              onClick={handleLocalSubmit} 
-             disabled={isPending}              className="px-8 py-3.5 lg:px-12 bg-emerald-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest shadow-xl shadow-emerald-100 active:scale-95 transition-all flex items-center gap-2"
+             disabled={isPending}              
+             className="px-12 py-4 bg-emerald-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest shadow-xl shadow-emerald-100 active:scale-95 transition-all flex items-center gap-2"
            >
              {isPending ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />} 
              {isPending ? 'Sincronizando...' : (clientId ? 'Guardar Cambios' : 'Registrar Cliente')}

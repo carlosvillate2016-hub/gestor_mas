@@ -45,9 +45,11 @@ const ProviderForm: React.FC<ProviderFormProps> = ({ onCancel, onSave, initialDa
   }, [isDragging, handleMouseMove, handleMouseUp]);
 
   useEffect(() => {
-    const centerX = (window.innerWidth - 900) / 2;
-    const centerY = (window.innerHeight - 700) / 2;
-    setPosition({ x: Math.max(0, centerX), y: Math.max(0, centerY) });
+    const width = 896; // max-w-4xl
+    const height = 600;
+    const centerX = (window.innerWidth - width) / 2;
+    const centerY = (window.innerHeight - height) / 2;
+    setPosition({ x: Math.max(20, centerX), y: Math.max(20, centerY) });
   }, []);
 
   const [formData, setFormData] = useState({
@@ -96,8 +98,8 @@ const ProviderForm: React.FC<ProviderFormProps> = ({ onCancel, onSave, initialDa
         className="w-full max-w-4xl bg-[#FAF3E1] rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col border border-white/20"
         style={{
           position: 'absolute',
-          left: position.x,
-          top: position.y,
+          left: `${position.x}px`,
+          top: `${position.y}px`,
           cursor: isDragging ? 'grabbing' : 'default'
         }}
       >
@@ -119,7 +121,7 @@ const ProviderForm: React.FC<ProviderFormProps> = ({ onCancel, onSave, initialDa
           <button onClick={onCancel} className="p-2 hover:bg-emerald-800 rounded-full transition-colors"><X size={24}/></button>
         </header>
 
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 md:p-10 space-y-8 scrollbar-hide bg-[#FAF3E1]/50">
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-10 space-y-8 scrollbar-hide bg-[#FAF3E1]/50 max-h-[70vh]">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
             <div className="space-y-6">
               <h3 className="text-[11px] font-black text-emerald-700 uppercase tracking-[0.2em] border-b border-emerald-200 pb-2 flex items-center gap-2">
@@ -132,6 +134,13 @@ const ProviderForm: React.FC<ProviderFormProps> = ({ onCancel, onSave, initialDa
               <div className="space-y-2">
                 <label className="text-[9px] font-black text-slate-700 bg-[#CCE5CF] px-2 py-0.5 rounded-t-lg uppercase tracking-widest ml-1 inline-block">Razón Social</label>
                 <input name="razonSocial" value={formData.razonSocial} onChange={handleChange} className="w-full px-4 py-4 bg-[#CCE5CF] border-2 border-transparent focus:border-emerald-500 rounded-2xl font-black text-sm outline-none shadow-sm" required placeholder="Nombre legal" />
+              </div>
+              <div className="space-y-2">
+                <label className="text-[9px] font-black text-slate-700 bg-[#CCE5CF] px-2 py-0.5 rounded-t-lg uppercase tracking-widest ml-1 inline-block">Forma de Pago</label>
+                <select name="condicionPago" value={formData.condicionPago} onChange={handleChange} className="w-full px-4 py-4 bg-[#CCE5CF] border-2 border-transparent focus:border-emerald-500 rounded-2xl font-black text-sm outline-none shadow-sm appearance-none">
+                  <option value="Contado">Contado</option>
+                  <option value="Cta. Cte.">Cta. Cte.</option>
+                </select>
               </div>
             </div>
 
@@ -146,6 +155,10 @@ const ProviderForm: React.FC<ProviderFormProps> = ({ onCancel, onSave, initialDa
               <div className="space-y-2">
                 <label className="text-[9px] font-black text-slate-700 bg-[#CCE5CF] px-2 py-0.5 rounded-t-lg uppercase tracking-widest ml-1 inline-block">Dirección</label>
                 <input name="direccion" value={formData.direccion} onChange={handleChange} className="w-full px-4 py-4 bg-[#CCE5CF] border-2 border-transparent focus:border-emerald-500 rounded-2xl font-black text-sm outline-none shadow-sm" placeholder="Calle y Nro" />
+              </div>
+              <div className="space-y-2">
+                <label className="text-[9px] font-black text-slate-700 bg-[#CCE5CF] px-2 py-0.5 rounded-t-lg uppercase tracking-widest ml-1 inline-block">Localidad</label>
+                <input name="localidad" value={formData.localidad} onChange={handleChange} className="w-full px-4 py-4 bg-[#CCE5CF] border-2 border-transparent focus:border-emerald-500 rounded-2xl font-black text-sm outline-none shadow-sm" placeholder="Ciudad / Provincia" />
               </div>
             </div>
           </div>
