@@ -8,6 +8,14 @@ export default defineConfig(({ mode }) => {
       server: {
         port: 3000,
         host: '0.0.0.0',
+        // PROXY: Redirige todas las peticiones a /api.php al servidor PHP
+        proxy: {
+          '/api.php': {
+            target: 'http://localhost:8000', // Cambia esto si tu PHP corre en otro puerto
+            changeOrigin: true,
+            rewrite: (path) => path
+          }
+        }
       },
       plugins: [react()],
       define: {

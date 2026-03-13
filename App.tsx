@@ -22,7 +22,27 @@ import CajaView from './components/CajaView';
 import { ViewState } from './types';
 import { Menu, RefreshCw, Loader2, LogOut } from 'lucide-react';
 
-const API_URL = './api.php'; // Cambiar a servidor PHP cuando esté configurado
+// IMPORTANTE: Cambiar esta URL según dónde esté corriendo tu servidor PHP
+// Opción 1: Si PHP corre en el mismo dominio que Vite (recomendado para desarrollo)
+// const API_URL = './api.php';
+
+// Opción 2: Si PHP corre en otro puerto (ej: PHP en puerto 8000, Vite en 3000)
+// const API_URL = 'http://localhost:8000/api.php';
+
+// Opción 3: Si usas un servidor externo
+// const API_URL = 'https://tu-dominio.com/api.php';
+
+// Para desarrollo local, detectamos automáticamente
+const getApiUrl = () => {
+  // Si estamos en localhost:3000 (Vite), asumimos que PHP está en localhost:8000
+  if (window.location.port === '3000') {
+    return 'http://localhost:8000/api.php';
+  }
+  // En producción, usar ruta relativa
+  return './api.php';
+};
+
+const API_URL = getApiUrl();
 
 const App: React.FC = () => {
   const [session, setSession] = useState<any>(null);
@@ -84,6 +104,7 @@ const App: React.FC = () => {
     console.log("🔍 Admin_id de sesión:", session.admin_id);
     console.log("🔍 Email de sesión:", session.email);
     console.log("🔍 Nombre de sesión:", session.nombre);
+    console.log("🌐 API_URL:", API_URL);
     
     const tables = targetTable ? [targetTable] : ['agentes', 'transportistas', 'clientes', 'proveedores', 'articulos', 'presupuestos', 'pedidos', 'usuarios', 'configuracion'];
     const map: any = { 
@@ -105,12 +126,25 @@ const App: React.FC = () => {
         console.log(`📡 Petición ${i+1}/${tables.length}:`, url);
         
         try {
-          const response = await fetch(url);
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 10000); // 10 segundos timeout
+          
+          const response = await fetch(url, { 
+            signal: controller.signal,
+            headers: { 'Accept': 'application/json' }
+          });
+          
+          clearTimeout(timeoutId);
+          
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+          }
+          
           const result = await response.json();
           console.log(`📥 Respuesta ${i+1}/${tables.length} (${t}):`, result);
           return result;
-        } catch (error) {
-          console.error(`💥 Error en petición ${i+1}/${tables.length} (${t}):`, error);
+        } catch (error: any) {
+          console.error(`💥 Error en petición ${i+1}/${tables.length} (${t}):`, error.message);
           return { error: error.message };
         }
       }));
@@ -133,17 +167,12 @@ const App: React.FC = () => {
           }
         });
         
-        console.log("� Data completa final:", next);
+        console.log("📊 Data completa final:", next);
         
         // Si no hay datos del servidor, intentar con admin_id = 1
         if (!hasData && session.admin_id !== 1) {
           console.log("⚠️ No hay datos con admin_id", session.admin_id, "- intentando con admin_id = 1");
-          
-          // Intentar de nuevo con admin_id = 1 - pero fuera de setData
-          // Esto se manejará en un bloque separado para evitar el error de await
           addToast("Intentando con admin_id = 1...");
-          
-          // Marcar que necesitamos reintentar
           next.needsRetryWithAdminId1 = true;
         }
         
@@ -180,20 +209,19 @@ const App: React.FC = () => {
             ]
           };
           
-          // Mezclar datos existentes con ejemplo
           Object.keys(exampleData).forEach(key => {
             if (!next[key] || (Array.isArray(next[key]) && next[key].length === 0)) {
               next[key] = exampleData[key];
             }
           });
           
-          addToast("Usando datos de ejemplo - Servidor con problemas");
+          addToast("Usando datos de ejemplo - Servidor con problemas", "error");
         }
         
         return next;
       });
       
-      // Verificar si necesitamos reintentar con admin_id = 1
+      // Reintento con admin_id = 1 si es necesario
       const currentData = data;
       if (currentData.needsRetryWithAdminId1 && session.admin_id !== 1) {
         console.log("🔄 Reintentando sincronización con admin_id = 1");
@@ -204,12 +232,25 @@ const App: React.FC = () => {
             console.log(`🔄 Reintentando ${i+1}/${tables.length} con admin_id=1:`, url);
             
             try {
-              const response = await fetch(url);
+              const controller = new AbortController();
+              const timeoutId = setTimeout(() => controller.abort(), 10000);
+              
+              const response = await fetch(url, { 
+                signal: controller.signal,
+                headers: { 'Accept': 'application/json' }
+              });
+              
+              clearTimeout(timeoutId);
+              
+              if (!response.ok) {
+                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+              }
+              
               const result = await response.json();
               console.log(`📥 Respuesta fallback ${i+1}/${tables.length} (${t}):`, result);
               return result;
-            } catch (error) {
-              console.error(`💥 Error en fallback ${i+1}/${tables.length} (${t}):`, error);
+            } catch (error: any) {
+              console.error(`💥 Error en fallback ${i+1}/${tables.length} (${t}):`, error.message);
               return { error: error.message };
             }
           }));
@@ -229,15 +270,12 @@ const App: React.FC = () => {
             console.log("🎯 Usando admin_id = 1 - se encontraron datos");
             addToast("Datos cargados con admin_id = 1");
             
-            // Actualizar sesión con admin_id correcto
             const updatedSession = { ...session, admin_id: 1 };
             setSession(updatedSession);
             localStorage.setItem('gestor_mas_session', JSON.stringify(updatedSession));
             
-            // Actualizar datos con los del fallback
             setData(prev => ({ ...prev, ...fallbackData, needsRetryWithAdminId1: false }));
           } else {
-            // Si tampoco hay datos con admin_id = 1, limpiar la bandera
             setData(prev => ({ ...prev, needsRetryWithAdminId1: false }));
           }
         } catch (error) {
@@ -250,8 +288,6 @@ const App: React.FC = () => {
     } catch (e: any) { 
       console.error("💥 Sync Error:", e);
       
-      // Si hay error de red, usar datos de ejemplo
-      console.log("⚠️ Error de red, usando datos de ejemplo");
       const fallbackData = {
         agents: [
           { id: 1, nombre: "Agente Ejemplo", zona: "Norte", comision: "10", telefono: "123456", localidad: "Capital" }
@@ -277,7 +313,7 @@ const App: React.FC = () => {
   }, [session]);
 
   useEffect(() => {
-    console.log("� Iniciando verificación de sesión inicial...");
+    console.log("🚀 Iniciando verificación de sesión inicial...");
     const existingSession = checkSession();
     
     if (existingSession && existingSession.admin_id) {
@@ -331,7 +367,6 @@ const App: React.FC = () => {
   const handleEditPresupuesto = async (item: any) => {
     if (!session) return;
     try {
-      // Cargar datos completos del presupuesto incluyendo items
       const response = await fetch(`${API_URL}?action=fetch&table=presupuestos&id=${item.presupuesto_id}&admin_id=${session.admin_id}`);
       const result = await response.json();
       
@@ -363,7 +398,6 @@ const App: React.FC = () => {
   };
 
   if (isAuthChecking) {
-    console.log("⏳ isAuthChecking = true, mostrando pantalla de carga...");
     return (
       <div className="h-screen w-full flex flex-col items-center justify-center bg-[#F3CF7A]">
         <Loader2 className="animate-spin text-emerald-700 mb-4" size={60} />
@@ -373,25 +407,19 @@ const App: React.FC = () => {
     );
   }
 
-  console.log("✅ isAuthChecking = false, continuando...");
-
   if (!session) {
     return <LoginForm onLoginSuccess={(u) => { 
       console.log("🔐 Login success recibido:", u);
-      console.log("💾 Guardando en localStorage...");
       localStorage.setItem('gestor_mas_session', JSON.stringify(u));
-      console.log("✅ Sesión guardada, estableciendo en estado...");
       setSession(u); 
     }} />;
   }
 
   return (
     <div className="h-screen w-full flex bg-[#F3CF7A] overflow-hidden">
-      {/* Sidebar con colores originales */}
       <Sidebar currentView={currentView} onChangeView={setCurrentView} isOpen={isSidebarOpen} setIsOpen={setIsSidebarOpen} onLogout={handleLogout} />
       
       <main className="flex-1 flex flex-col min-w-0 h-full relative">
-        {/* Header con colores originales y efecto 3D */}
         <header className="h-14 lg:h-16 glass px-4 flex items-center justify-between z-40 border-b border-black/5 shrink-0 pt-safe">
           <div className="flex items-center gap-3">
             <button 
@@ -414,18 +442,20 @@ const App: React.FC = () => {
             <button 
               onClick={() => syncData()} 
               className={`p-2 bg-white rounded-xl shadow-sm hover:shadow-md transition-all active:scale-95 ${isSyncing ? 'animate-spin' : ''}`}
+              title="Sincronizar datos"
             >
               <RefreshCw size={16} />
             </button>
             <button 
               onClick={handleLogout} 
               className="p-2 bg-white rounded-xl shadow-sm hover:shadow-md text-rose-600 transition-all active:scale-95"
+              title="Cerrar sesión"
             >
               <LogOut size={16} />
             </button>
           </div>
         </header>
-        {/* Área de contenido con colores originales y efecto 3D */}
+        
         <div className="flex-1 overflow-y-auto p-2 lg:p-6 pb-24 lg:pb-6 scrollbar-hide">
           <div className="max-w-7xl mx-auto">
             {isCreating || editingItem ? (
@@ -445,6 +475,7 @@ const App: React.FC = () => {
                   <p className="text-xs text-white/80">Vista actual: {currentView}</p>
                   <p className="text-xs text-white/80">Datos: agents={data.agents?.length || 0}, transporters={data.transporters?.length || 0}</p>
                   <p className="text-xs text-white/80">Sesión: {session?.nombre || 'null'}</p>
+                  <p className="text-xs text-white/80">API_URL: {API_URL}</p>
                 </div>
                 {currentView === ViewState.PANEL && <Dashboard budgets={data.budgets} orders={data.orders} userName={session.nombre} userRole={session.rol} />}
                 {currentView === ViewState.ARTICULOS && <GenericTable title="Inventario" columns={['Descripción', 'Costo', 'Venta', 'Stock']} data={data.articles} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('articulos', it.id)} />}
@@ -466,7 +497,7 @@ const App: React.FC = () => {
                 )}
                 {currentView === ViewState.USUARIOS && <GenericTable title="Usuarios de Sistema" columns={['Nombre', 'Email', 'Rol']} data={data.users} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('usuarios', it.id)} />}
                 {currentView === ViewState.CAJA && <CajaView budgets={data.budgets} />}
-                {currentView === ViewState.ESTADISTICAS && <StatisticsView budgets={data.budgets} articles={data.articles} orders={data.orders} clients={data.clients} providers={data.providers} />}
+                {currentView === ViewState.ESTADICAS && <StatisticsView budgets={data.budgets} articles={data.articles} orders={data.orders} clients={data.clients} providers={data.providers} />}
                 {currentView === ViewState.AGENTE && <AiAssistant businessData={data} />}
                 {currentView === ViewState.EMPRESA && <CompanyForm session={session} />}
                 {currentView === ViewState.SQL && <SqlView />}
