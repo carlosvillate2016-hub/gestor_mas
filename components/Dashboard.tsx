@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect, memo, useRef, useMemo } from 'react';
 import { 
   User, Calendar, Clock, CloudSun, Sun,
@@ -7,7 +6,7 @@ import {
   Activity, MapPinned, DollarSign, Radio, 
   TrendingUp, ChevronRight, ChevronLeft,
   Zap, Timer, Ruler, MousePointer2, GripVertical,
-  CalendarDays, ArrowRight, CheckCircle2, XCircle, Edit3, Save, X
+  CalendarDays, ArrowRight, CheckCircle2, XCircle, Edit3, Save, X, AlertTriangle
 } from 'lucide-react';
 
 type StopStatus = 'pending' | 'completed' | 'failed';
@@ -41,7 +40,9 @@ const Dashboard: React.FC<any> = ({
   userName = 'Administrador', 
   userRole = 'Administrador',
   budgets = [],
-  orders = []
+  orders = [],
+  clients = [],
+  onNavigateToFollowUp
 }) => {
   const [weather, setWeather] = useState<any>(null);
   const [dolarData, setDolarData] = useState<any>(null);
@@ -50,7 +51,6 @@ const Dashboard: React.FC<any> = ({
   const [isGenerating, setIsGenerating] = useState(false);
   const [selectedRouteDate, setSelectedRouteDate] = useState(getLocalDateStr());
   
-  // Estados para edición y agregado manual
   const [editingStopId, setEditingStopId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState({ name: '', address: '' });
   const [showManualAdd, setShowManualAdd] = useState(false);
@@ -59,6 +59,22 @@ const Dashboard: React.FC<any> = ({
 
   const mapRef = useRef<any>(null);
   const leafletLoaded = useRef(false);
+
+  // Lógica de Alerta de Clientes Urgentes
+  const overdueCount = useMemo(() => {
+    const today = new Date();
+    today.setHours(0,0,0,0);
+    return clients.filter(client => {
+      const clientName = client.nombre_comercial || client.razon_social;
+      const lastBudget = budgets
+        .filter(b => b.cliente === clientName && b.estado !== 'Anulado')
+        .sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime())[0];
+      
+      if (!lastBudget) return true; // Nunca compró
+      const diffTime = Math.abs(today.getTime() - new Date(lastBudget.fecha).getTime());
+      return Math.ceil(diffTime / (1000 * 60 * 60 * 24)) > 15;
+    }).length;
+  }, [clients, budgets]);
 
   const routeStats = useMemo(() => {
     if (!currentPos || routeSheet.length === 0) return { km: 0, time: 0 };
@@ -137,11 +153,9 @@ const Dashboard: React.FC<any> = ({
     routeSheet.forEach((stop, idx) => {
       const pos: [number, number] = [stop.lat, stop.lng];
       points.push(pos);
-
-      // Colores solicitados: Verde (Realizado), Azul (Por realizar), Rojo (No realizado)
-      let color = '#3b82f6'; // Azul (Por realizar)
-      if (stop.status === 'completed') color = '#10b981'; // Verde (Realizado)
-      if (stop.status === 'failed') color = '#ef4444'; // Rojo (No realizado)
+      let color = '#3b82f6';
+      if (stop.status === 'completed') color = '#10b981';
+      if (stop.status === 'failed') color = '#ef4444';
 
       L.marker(pos, {
         icon: L.divIcon({
@@ -237,16 +251,13 @@ const Dashboard: React.FC<any> = ({
 
   const optimizeRoute = () => {
     if (!currentPos || routeSheet.length < 2) return;
-    
     const unvisited = [...routeSheet];
     const optimized: Stop[] = [];
     let currLat = currentPos.lat;
     let currLng = currentPos.lng;
-
     while (unvisited.length > 0) {
       let closestIdx = 0;
       let minDistance = Infinity;
-
       for (let i = 0; i < unvisited.length; i++) {
         const dist = calculateDistance(currLat, currLng, unvisited[i].lat, unvisited[i].lng);
         if (dist < minDistance) {
@@ -254,17 +265,14 @@ const Dashboard: React.FC<any> = ({
           closestIdx = i;
         }
       }
-
       const nextStop = unvisited.splice(closestIdx, 1)[0];
       optimized.push(nextStop);
       currLat = nextStop.lat;
       currLng = nextStop.lng;
     }
-
     setRouteSheet(optimized);
   };
 
-  // Lógica de Drag & Drop
   const onDragStart = (e: React.DragEvent, index: number) => {
     setDraggedItemIndex(index);
     e.dataTransfer.effectAllowed = "move";
@@ -273,60 +281,44 @@ const Dashboard: React.FC<any> = ({
   const onDragOver = (e: React.DragEvent, index: number) => {
     e.preventDefault();
     if (draggedItemIndex === null || draggedItemIndex === index) return;
-
     const newList = [...routeSheet];
     const item = newList.splice(draggedItemIndex, 1)[0];
     newList.splice(index, 0, item);
-    
     setDraggedItemIndex(index);
     setRouteSheet(newList);
   };
 
-  const onDragEnd = () => {
-    setDraggedItemIndex(null);
-  };
-
-  const deleteStop = (id: string) => {
-    setRouteSheet(routeSheet.filter(s => s.id !== id));
-  };
-
-  const toggleStopStatus = (id: string, nextStatus: StopStatus) => {
-    setRouteSheet(prev => prev.map(s => s.id === id ? { ...s, status: nextStatus } : s));
-  };
-
-  const startEditing = (stop: Stop) => {
-    setEditingStopId(stop.id);
-    setEditForm({ name: stop.name, address: stop.address });
-  };
-
-  const saveEdit = () => {
-    if (!editingStopId) return;
-    setRouteSheet(prev => prev.map(s => s.id === editingStopId ? { ...s, name: editForm.name, address: editForm.address } : s));
-    setEditingStopId(null);
-  };
-
-  const addManualStop = () => {
-    if (!newStopForm.name || !newStopForm.address) return;
-    const coords = getCoordsFromText(newStopForm.name + newStopForm.address);
-    const newStop: Stop = {
-      id: `manual-${Date.now()}`,
-      name: newStopForm.name,
-      address: newStopForm.address,
-      type: 'extra',
-      status: 'pending',
-      ...coords
-    };
-    setRouteSheet([...routeSheet, newStop]);
-    setNewStopForm({ name: '', address: '' });
-    setShowManualAdd(false);
-  };
+  const onDragEnd = () => setDraggedItemIndex(null);
+  const deleteStop = (id: string) => setRouteSheet(routeSheet.filter(s => s.id !== id));
+  const toggleStopStatus = (id: string, nextStatus: StopStatus) => setRouteSheet(prev => prev.map(s => s.id === id ? { ...s, status: nextStatus } : s));
+  const startEditing = (stop: Stop) => { setEditingStopId(stop.id); setEditForm({ name: stop.name, address: stop.address }); };
+  const saveEdit = () => { if (!editingStopId) return; setRouteSheet(prev => prev.map(s => s.id === editingStopId ? { ...s, name: editForm.name, address: editForm.address } : s)); setEditingStopId(null); };
+  const addManualStop = () => { if (!newStopForm.name || !newStopForm.address) return; const coords = getCoordsFromText(newStopForm.name + newStopForm.address); const newStop: Stop = { id: `manual-${Date.now()}`, name: newStopForm.name, address: newStopForm.address, type: 'extra', status: 'pending', ...coords }; setRouteSheet([...routeSheet, newStop]); setNewStopForm({ name: '', address: '' }); setShowManualAdd(false); };
 
   const formattedDate = new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: '2-digit', month: 'long' }).format(new Date());
 
   return (
     <div className="flex flex-col gap-4 lg:gap-8 animate-m3-fade-in pb-32 max-w-[1600px] mx-auto w-full px-2 lg:px-4">
       
-      {/* HEADER DASHBOARD */}
+      {/* ALERTA DE CLIENTES URGENTES */}
+      {overdueCount > 0 && (
+        <div className="bg-rose-600 p-6 rounded-[2.5rem] text-white shadow-2xl flex flex-col md:flex-row items-center justify-between gap-4 animate-pulse border-b-4 border-rose-800">
+           <div className="flex items-center gap-4">
+              <div className="p-3 bg-white/20 rounded-2xl"><AlertTriangle size={28} /></div>
+              <div>
+                 <h3 className="text-lg font-black uppercase tracking-tighter">Atención: Clientes Urgentes</h3>
+                 <p className="text-[10px] font-bold opacity-80 uppercase tracking-widest">Hay {overdueCount} clientes que no compran hace más de 15 días</p>
+              </div>
+           </div>
+           <button 
+             onClick={onNavigateToFollowUp}
+             className="px-8 py-3 bg-white text-rose-600 rounded-2xl font-black text-xs uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center gap-2"
+           >
+              Revisar Seguimiento <ArrowRight size={16} />
+           </button>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-5">
         <div className="md:col-span-2 bg-gradient-to-br from-emerald-600 to-teal-800 p-6 rounded-[2.5rem] text-white shadow-xl flex flex-col justify-between border-b-4 border-teal-900 relative overflow-hidden group">
           <div className="flex items-center gap-5 z-10">
@@ -382,13 +374,9 @@ const Dashboard: React.FC<any> = ({
         </div>
       </div>
 
-      {/* RUTA INTELIGENTE */}
       <div className="bg-white rounded-[3rem] lg:rounded-[3.5rem] shadow-2xl overflow-hidden flex flex-col lg:flex-row border border-black/5 lg:h-[860px]">
-        
-        {/* MAPA */}
         <div className="w-full lg:flex-1 h-[350px] lg:h-full relative order-1 lg:order-2 bg-slate-100">
            <div id="map-container" className="w-full h-full z-0 grayscale-[0.1]" />
-           
            <div className="absolute top-6 left-6 right-6 z-[1000] pointer-events-none">
               <div className="bg-slate-900/90 backdrop-blur-xl px-6 py-4 rounded-3xl shadow-2xl border border-white/10 flex items-center justify-between pointer-events-auto">
                  <div className="flex items-center gap-4">
@@ -413,8 +401,6 @@ const Dashboard: React.FC<any> = ({
                  </div>
               </div>
            </div>
-
-           {/* LEYENDA MAPA */}
            <div className="absolute bottom-6 left-6 z-[1000] bg-white/80 backdrop-blur-md p-3 rounded-2xl border border-black/5 shadow-xl flex flex-col gap-2 pointer-events-auto">
               <div className="flex items-center gap-2">
                  <div className="w-3 h-3 bg-blue-500 rounded-full" />
@@ -431,7 +417,6 @@ const Dashboard: React.FC<any> = ({
            </div>
         </div>
 
-        {/* LISTADO Y PLANIFICADOR */}
         <div className="w-full lg:w-[500px] flex flex-col bg-slate-50 order-2 lg:order-1 h-[700px] lg:h-full border-r border-black/5">
           <div className="p-6 lg:p-8 bg-white border-b border-black/5 shrink-0 space-y-6 shadow-sm relative z-20">
             <div className="flex items-center justify-between">
@@ -441,17 +426,10 @@ const Dashboard: React.FC<any> = ({
                 </h3>
               </div>
               <div className="flex gap-2">
-                <button 
-                  onClick={() => setShowManualAdd(!showManualAdd)} 
-                  className={`p-4 rounded-2xl active:scale-90 transition-all border shadow-sm ${showManualAdd ? 'bg-rose-50 text-rose-600 border-rose-100' : 'bg-blue-50 text-blue-600 border-blue-100'}`}
-                >
+                <button onClick={() => setShowManualAdd(!showManualAdd)} className={`p-4 rounded-2xl active:scale-90 transition-all border shadow-sm ${showManualAdd ? 'bg-rose-50 text-rose-600 border-rose-100' : 'bg-blue-50 text-blue-600 border-blue-100'}`}>
                   {showManualAdd ? <X size={20} /> : <Plus size={20} />}
                 </button>
-                <button 
-                  onClick={generateFullRoute} 
-                  disabled={isGenerating} 
-                  className="p-4 bg-emerald-50 text-emerald-600 rounded-2xl active:scale-90 transition-all border border-emerald-100"
-                >
+                <button onClick={generateFullRoute} disabled={isGenerating} className="p-4 bg-emerald-50 text-emerald-600 rounded-2xl active:scale-90 transition-all border border-emerald-100">
                   <RefreshCw size={20} className={isGenerating ? 'animate-spin' : ''} />
                 </button>
               </div>
@@ -460,26 +438,9 @@ const Dashboard: React.FC<any> = ({
             {showManualAdd && (
               <div className="bg-blue-50 p-5 rounded-[2rem] border-2 border-blue-100 animate-m3-sheet space-y-3">
                  <p className="text-[9px] font-black text-blue-600 uppercase tracking-widest ml-1">Agregar Destino Manual</p>
-                 <input 
-                    type="text" 
-                    placeholder="Nombre del lugar..."
-                    value={newStopForm.name}
-                    onChange={e => setNewStopForm({...newStopForm, name: e.target.value})}
-                    className="w-full px-5 py-3.5 bg-white border-2 border-transparent focus:border-blue-400 rounded-2xl font-black text-xs outline-none"
-                 />
-                 <input 
-                    type="text" 
-                    placeholder="Dirección..."
-                    value={newStopForm.address}
-                    onChange={e => setNewStopForm({...newStopForm, address: e.target.value})}
-                    className="w-full px-5 py-3.5 bg-white border-2 border-transparent focus:border-blue-400 rounded-2xl font-black text-xs outline-none"
-                 />
-                 <button 
-                    onClick={addManualStop}
-                    className="w-full py-4 bg-blue-600 text-white rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg"
-                 >
-                    Confirmar Parada
-                 </button>
+                 <input type="text" placeholder="Nombre del lugar..." value={newStopForm.name} onChange={e => setNewStopForm({...newStopForm, name: e.target.value})} className="w-full px-5 py-3.5 bg-white border-2 border-transparent focus:border-blue-400 rounded-2xl font-black text-xs outline-none" />
+                 <input type="text" placeholder="Dirección..." value={newStopForm.address} onChange={e => setNewStopForm({...newStopForm, address: e.target.value})} className="w-full px-5 py-3.5 bg-white border-2 border-transparent focus:border-blue-400 rounded-2xl font-black text-xs outline-none" />
+                 <button onClick={addManualStop} className="w-full py-4 bg-blue-600 text-white rounded-2xl font-black text-xs uppercase tracking-widest shadow-lg">Confirmar Parada</button>
               </div>
             )}
 
@@ -487,20 +448,11 @@ const Dashboard: React.FC<any> = ({
               <label className="text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] flex items-center gap-2">
                 <CalendarDays size={14} className="text-emerald-500" /> Fecha del Recorrido
               </label>
-              <input 
-                type="date" 
-                value={selectedRouteDate}
-                onChange={(e) => setSelectedRouteDate(e.target.value)}
-                className="w-full px-5 py-4 bg-white border-2 border-transparent focus:border-emerald-500 rounded-2xl font-black text-xs outline-none shadow-sm"
-              />
+              <input type="date" value={selectedRouteDate} onChange={(e) => setSelectedRouteDate(e.target.value)} className="w-full px-5 py-4 bg-white border-2 border-transparent focus:border-emerald-500 rounded-2xl font-black text-xs outline-none shadow-sm" />
             </div>
 
             <div className="flex gap-3">
-               <button 
-                 onClick={optimizeRoute}
-                 disabled={routeSheet.length < 2}
-                 className="flex-1 py-4 bg-slate-900 text-emerald-400 rounded-2xl font-black text-xs uppercase tracking-[0.2em] flex items-center justify-center gap-3 active:scale-95 disabled:opacity-30 transition-all shadow-xl"
-               >
+               <button onClick={optimizeRoute} disabled={routeSheet.length < 2} className="flex-1 py-4 bg-slate-900 text-emerald-400 rounded-2xl font-black text-xs uppercase tracking-[0.2em] flex items-center justify-center gap-3 active:scale-95 disabled:opacity-30 transition-all shadow-xl">
                  <Zap size={16} /> Optimizar Itinerario
                </button>
                <button onClick={() => setRouteSheet([])} className="p-4 bg-rose-50 text-rose-500 rounded-2xl active:scale-95 border border-rose-100"><Trash2 size={20} /></button>
@@ -510,29 +462,11 @@ const Dashboard: React.FC<any> = ({
           <div className="flex-1 overflow-y-auto p-5 space-y-4 scrollbar-hide bg-slate-50/50">
             {routeSheet.length > 0 ? (
               routeSheet.map((stop, idx) => (
-                <div 
-                  key={stop.id} 
-                  draggable 
-                  onDragStart={(e) => onDragStart(e, idx)}
-                  onDragOver={(e) => onDragOver(e, idx)}
-                  onDragEnd={onDragEnd}
-                  className={`bg-white p-5 rounded-[2.2rem] shadow-sm border transition-all relative overflow-hidden group cursor-grab active:cursor-grabbing ${draggedItemIndex === idx ? 'opacity-40 border-emerald-500 scale-95' : 'border-black/5'} ${stop.status === 'completed' ? 'border-l-8 border-l-emerald-500' : stop.status === 'failed' ? 'border-l-8 border-l-rose-500' : 'border-l-8 border-l-blue-500'}`}
-                >
-                  
+                <div key={stop.id} draggable onDragStart={(e) => onDragStart(e, idx)} onDragOver={(e) => onDragOver(e, idx)} onDragEnd={onDragEnd} className={`bg-white p-5 rounded-[2.2rem] shadow-sm border transition-all relative overflow-hidden group cursor-grab active:cursor-grabbing ${draggedItemIndex === idx ? 'opacity-40 border-emerald-500 scale-95' : 'border-black/5'} ${stop.status === 'completed' ? 'border-l-8 border-l-emerald-500' : stop.status === 'failed' ? 'border-l-8 border-l-rose-500' : 'border-l-8 border-l-blue-500'}`}>
                   {editingStopId === stop.id ? (
                     <div className="space-y-3 animate-m3-fade-in w-full">
-                       <input 
-                          type="text" 
-                          value={editForm.name} 
-                          onChange={e => setEditForm({...editForm, name: e.target.value})}
-                          className="w-full px-4 py-2 bg-slate-50 rounded-xl font-black text-xs outline-none border border-emerald-100"
-                       />
-                       <input 
-                          type="text" 
-                          value={editForm.address} 
-                          onChange={e => setEditForm({...editForm, address: e.target.value})}
-                          className="w-full px-4 py-2 bg-slate-50 rounded-xl font-black text-xs outline-none border border-emerald-100"
-                       />
+                       <input type="text" value={editForm.name} onChange={e => setEditForm({...editForm, name: e.target.value})} className="w-full px-4 py-2 bg-slate-50 rounded-xl font-black text-xs outline-none border border-emerald-100" />
+                       <input type="text" value={editForm.address} onChange={e => setEditForm({...editForm, address: e.target.value})} className="w-full px-4 py-2 bg-slate-50 rounded-xl font-black text-xs outline-none border border-emerald-100" />
                        <div className="flex gap-2">
                           <button onClick={saveEdit} className="flex-1 py-2 bg-emerald-600 text-white rounded-xl font-black text-[10px] uppercase">Guardar</button>
                           <button onClick={() => setEditingStopId(null)} className="flex-1 py-2 bg-slate-100 text-slate-500 rounded-xl font-black text-[10px] uppercase">Cerrar</button>
@@ -546,7 +480,6 @@ const Dashboard: React.FC<any> = ({
                            {idx + 1}
                          </div>
                       </div>
-
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 mb-1">
                            <span className={`text-[7px] font-black px-2 py-0.5 rounded uppercase tracking-widest ${stop.type === 'provider' ? 'bg-blue-50 text-blue-700' : stop.type === 'client' ? 'bg-emerald-50 text-emerald-700' : 'bg-purple-50 text-purple-700'}`}>
@@ -558,34 +491,21 @@ const Dashboard: React.FC<any> = ({
                         <h4 className="text-[12px] font-black text-slate-900 uppercase truncate tracking-tight">{stop.name}</h4>
                         <p className="text-[9px] font-bold text-slate-400 uppercase tracking-tighter mt-1 line-clamp-1">{stop.address}</p>
                       </div>
-
                       <div className="flex flex-col gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-all">
                           <button onClick={() => deleteStop(stop.id)} className="p-2 text-slate-300 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all"><Trash2 size={16}/></button>
                           <button onClick={() => startEditing(stop)} className="p-2 text-slate-300 hover:text-blue-500 hover:bg-blue-50 rounded-xl transition-all"><Edit3 size={16}/></button>
                       </div>
                     </div>
                   )}
-
                   {!editingStopId && (
                     <div className="flex gap-2 mt-4 pt-4 border-t border-slate-50 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <button 
-                          onClick={() => toggleStopStatus(stop.id, 'completed')}
-                          className={`flex-1 py-2 rounded-xl text-[8px] font-black uppercase tracking-widest flex items-center justify-center gap-2 transition-all ${stop.status === 'completed' ? 'bg-emerald-600 text-white shadow-lg' : 'bg-slate-100 text-slate-500 hover:bg-emerald-50'}`}
-                        >
+                        <button onClick={() => toggleStopStatus(stop.id, 'completed')} className={`flex-1 py-2 rounded-xl text-[8px] font-black uppercase tracking-widest flex items-center justify-center gap-2 transition-all ${stop.status === 'completed' ? 'bg-emerald-600 text-white shadow-lg' : 'bg-slate-100 text-slate-500 hover:bg-emerald-50'}`}>
                            <CheckCircle2 size={14} /> Realizado
                         </button>
-                        <button 
-                          onClick={() => toggleStopStatus(stop.id, 'failed')}
-                          className={`flex-1 py-2 rounded-xl text-[8px] font-black uppercase tracking-widest flex items-center justify-center gap-2 transition-all ${stop.status === 'failed' ? 'bg-rose-600 text-white shadow-lg' : 'bg-slate-100 text-slate-500 hover:bg-rose-50'}`}
-                        >
+                        <button onClick={() => toggleStopStatus(stop.id, 'failed')} className={`flex-1 py-2 rounded-xl text-[8px] font-black uppercase tracking-widest flex items-center justify-center gap-2 transition-all ${stop.status === 'failed' ? 'bg-rose-600 text-white shadow-lg' : 'bg-slate-100 text-slate-500 hover:bg-rose-50'}`}>
                            <XCircle size={14} /> No Realizado
                         </button>
-                        <button 
-                          onClick={() => toggleStopStatus(stop.id, 'pending')}
-                          className={`px-4 py-2 rounded-xl text-[8px] font-black uppercase transition-all ${stop.status === 'pending' ? 'bg-blue-600 text-white shadow-lg' : 'bg-slate-100 text-slate-400'}`}
-                        >
-                           Reset
-                        </button>
+                        <button onClick={() => toggleStopStatus(stop.id, 'pending')} className={`px-4 py-2 rounded-xl text-[8px] font-black uppercase transition-all ${stop.status === 'pending' ? 'bg-blue-600 text-white shadow-lg' : 'bg-slate-100 text-slate-400'}`}>Reset</button>
                     </div>
                   )}
                 </div>
@@ -599,21 +519,12 @@ const Dashboard: React.FC<any> = ({
           </div>
 
           <div className="p-6 bg-white border-t border-black/5 shadow-2xl relative z-20">
-             <button 
-               onClick={() => {
-                 const dests = routeSheet.map(s => encodeURIComponent(s.address)).join('/');
-                 window.open(`https://www.google.com/maps/dir/My+Location/${dests}`, '_blank');
-               }}
-               disabled={routeSheet.length === 0}
-               className="w-full py-5 bg-emerald-600 text-white rounded-[2rem] font-black text-sm uppercase tracking-[0.2em] shadow-2xl shadow-emerald-500/20 flex items-center justify-center gap-4 active:scale-95 transition-all disabled:opacity-30"
-             >
-                <Navigation size={22} className="animate-pulse" />
-                Iniciar Ruta Google Maps
+             <button onClick={() => { const dests = routeSheet.map(s => encodeURIComponent(s.address)).join('/'); window.open(`https://www.google.com/maps/dir/My+Location/${dests}`, '_blank'); }} disabled={routeSheet.length === 0} className="w-full py-5 bg-emerald-600 text-white rounded-[2rem] font-black text-sm uppercase tracking-[0.2em] shadow-2xl shadow-emerald-500/20 flex items-center justify-center gap-4 active:scale-95 transition-all disabled:opacity-30">
+                <Navigation size={22} className="animate-pulse" /> Iniciar Ruta Google Maps
              </button>
           </div>
         </div>
       </div>
-
     </div>
   );
 };

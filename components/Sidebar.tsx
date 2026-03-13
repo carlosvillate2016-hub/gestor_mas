@@ -3,7 +3,7 @@ import {
   LayoutDashboard, Settings, Users, Truck, Package, ShoppingCart, 
   ChevronDown, ChevronRight, X, Briefcase, CreditCard, 
   Calculator, UserCog, Database, FileText, Sparkles, Building, Wallet,
-  BarChart3, List
+  BarChart3, List, UserPlus, SearchCheck
 } from 'lucide-react';
 import { ViewState } from '../types';
 
@@ -18,8 +18,9 @@ interface SidebarProps {
 const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, setIsOpen, onLogout }) => {
   const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>({
     'ADMINISTRACION': false,
-    'FACTURACION': true, // Abierto por defecto para facilitar acceso
-    'CONFIGURACION': false
+    'FACTURACION': true,
+    'CONFIGURACION': false,
+    'CLIENTES': false
   });
 
   const toggleMenu = (menu: string) => {
@@ -33,12 +34,13 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, se
     setExpandedMenus({
       'ADMINISTRACION': false,
       'FACTURACION': false,
-      'CONFIGURACION': false
+      'CONFIGURACION': false,
+      'CLIENTES': false
     });
   };
 
   const MenuItem = ({ icon: Icon, label, view, hasSub, menuKey }: any) => {
-    const isActive = view === currentView;
+    const isActive = view === currentView || (menuKey && expandedMenus[menuKey]);
     const isExpanded = menuKey ? expandedMenus[menuKey] : false;
 
     return (
@@ -54,7 +56,7 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, se
             }
           }}
           className={`w-full flex items-center justify-between px-4 py-3.5 text-sm font-medium transition-all rounded-[1.5rem] active:scale-95
-            ${isActive ? 'bg-white text-emerald-700 shadow-xl' : 'text-emerald-100 hover:bg-emerald-700/50 hover:text-white'}`}
+            ${isActive && !hasSub ? 'bg-white text-emerald-700 shadow-xl' : 'text-emerald-100 hover:bg-emerald-700/50 hover:text-white'}`}
         >
           <div className="flex items-center gap-3">
             <Icon size={22} strokeWidth={isActive ? 3 : 2} />
@@ -84,7 +86,6 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, se
     <>
       {isOpen && <div className="fixed inset-0 bg-black/60 z-20 lg:hidden backdrop-blur-md" onClick={() => setIsOpen(false)} />}
       <div className={`fixed inset-y-0 left-0 w-80 bg-emerald-600 z-30 transition-transform duration-500 ease-in-out shadow-2xl flex flex-col lg:static lg:translate-x-0 lg:shadow-none ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}>
-        {/* Header con colores originales */}
         <div className="h-20 flex items-center justify-between px-8 bg-emerald-700/50 shrink-0">
           <div className="flex items-center gap-4 text-white">
             <div className="w-10 h-10 bg-white rounded-[1rem] flex items-center justify-center text-emerald-700 font-black shadow-lg">GM</div>
@@ -96,7 +97,6 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, se
           <button className="text-white hover:bg-emerald-800 p-2 rounded-xl lg:hidden" onClick={() => setIsOpen(false)}><X size={28} /></button>
         </div>
 
-        {/* Navegación con colores originales y responsive */}
         <div className="flex-1 overflow-y-auto py-6 space-y-2 scrollbar-hide pb-20">
           <MenuItem icon={LayoutDashboard} label="PANEL CONTROL" view={ViewState.PANEL} />
           
@@ -111,7 +111,14 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, se
             </div>
           )}
           
-          <MenuItem icon={Users} label="CLIENTES" view={ViewState.CLIENTES} />
+          <MenuItem icon={Users} label="CLIENTES" hasSub menuKey="CLIENTES" />
+          {expandedMenus['CLIENTES'] && (
+            <div className="space-y-1 animate-m3-sheet">
+              <SubMenuItem label="MANTENIMIENTO" view={ViewState.CLIENTES_MANTENIMIENTO} icon={UserPlus} />
+              <SubMenuItem label="SEGUIMIENTO" view={ViewState.CLIENTES_SEGUIMIENTO} icon={SearchCheck} />
+            </div>
+          )}
+
           <MenuItem icon={Truck} label="PROVEEDORES" view={ViewState.PROVEEDORES} />
           <MenuItem icon={Package} label="INVENTARIO" view={ViewState.ARTICULOS} />
           <MenuItem icon={ShoppingCart} label="PEDIDOS COMPRA" view={ViewState.PEDIDOS} />
