@@ -1,6 +1,6 @@
 <?php
 /**
- * db_connect.php - Configuración Inteligente de Base de Datos
+ * db_connect.php - Configuración de Base de Datos Optimizada
  */
 
 $host = 'bisque-anteater-998469.hostingersite.com';
@@ -17,24 +17,22 @@ $options = [
 ];
 
 try {
-    // Si el script corre en Hostinger, 'localhost' es obligatorio
-    // Si corre fuera, usamos el host externo
-    $isLocal = ($_SERVER['REMOTE_ADDR'] === '127.0.0.1' || $_SERVER['HTTP_HOST'] === 'localhost');
-    $currentHost = $isLocal ? $host : 'localhost'; 
+    // En Hostinger, 'localhost' suele ser preferible para conexiones internas
+    $isHostinger = (strpos($_SERVER['HTTP_HOST'], 'hostingersite.com') !== false);
+    $connectionHost = $isHostinger ? 'localhost' : $host;
 
-    $dsn = "mysql:host=$currentHost;dbname=$db;charset=$charset;port=$port";
+    $dsn = "mysql:host=$connectionHost;dbname=$db;charset=$charset;port=$port";
+    $pdo = new PDO($dsn, $user, $pass, $options);
     
-    try {
-        $pdo = new PDO($dsn, $user, $pass, $options);
-    } catch (PDOException $e) {
-        // Segundo intento con el otro host si el primero falla
-        $fallbackHost = ($currentHost === 'localhost') ? $host : 'localhost';
-        $dsn = "mysql:host=$fallbackHost;dbname=$db;charset=$charset;port=$port";
-        $pdo = new PDO($dsn, $user, $pass, $options);
-    }
 } catch (PDOException $e) {
-    header('Content-Type: application/json');
-    echo json_encode(["error" => "Error de conexión: " . $e->getMessage()]);
-    exit;
+    // Si falla el primer intento, probamos con el host remoto explícito
+    try {
+        $dsn = "mysql:host=$host;dbname=$db;charset=$charset;port=$port";
+        $pdo = new PDO($dsn, $user, $pass, $options);
+    } catch (PDOException $e2) {
+        header('Content-Type: application/json');
+        echo json_encode(["error" => "Error de conexión: " . $e2->getMessage()]);
+        exit;
+    }
 }
 ?>
