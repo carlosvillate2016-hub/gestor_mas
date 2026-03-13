@@ -1,7 +1,7 @@
-import React, { useState, useMemo, memo, useCallback, useEffect } from 'react';
+import React, { useState, useMemo, memo, useCallback } from 'react';
 import { 
   Plus, Trash2, Edit, List, Calendar, FilterX, 
-  ChevronRight, ChevronLeft, Search, X, Printer
+  ChevronRight, ChevronLeft, Search, X, CheckSquare, Square
 } from 'lucide-react';
 
 interface GenericTableProps {
@@ -16,6 +16,9 @@ interface GenericTableProps {
   onDateChange?: (date: string) => void;
   showSearch?: boolean;
   extraHeaderContent?: React.ReactNode;
+  enableSelection?: boolean;
+  selectedIds?: any[];
+  onSelectionChange?: (ids: any[]) => void;
 }
 
 const ROWS_PER_PAGE = 10;
@@ -23,7 +26,8 @@ const ROWS_PER_PAGE = 10;
 const GenericTable: React.FC<GenericTableProps> = ({
   title, columns, data, onAdd, onEdit, onDelete,
   enableDateFilter = true, selectedDate, onDateChange, 
-  showSearch = true, extraHeaderContent
+  showSearch = true, extraHeaderContent,
+  enableSelection = false, selectedIds = [], onSelectionChange
 }) => {
   const [currentPage, setCurrentPage] = useState(1);
   const [searchTerm, setSearchTerm] = useState("");
@@ -37,7 +41,6 @@ const GenericTable: React.FC<GenericTableProps> = ({
     const normalize = (s: string) => s.toLowerCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[\s_]/g, '');
     const normalizedCol = normalize(colName);
     
-    // Mapeos específicos para nombres de columnas amigables
     if (normalizedCol === 'proveedor') return row.proveedor || row.razon_social || '-';
     if (normalizedCol === 'nombre') return row.razon_social || row.nombre || row.empresa || '-';
     if (normalizedCol === 'nombrecomercial') return row.nombre_comercial || row.razon_social || '-';
@@ -79,6 +82,24 @@ const GenericTable: React.FC<GenericTableProps> = ({
     return filteredData.slice(start, start + ROWS_PER_PAGE);
   }, [filteredData, currentPage]);
 
+  const toggleSelectAll = () => {
+    if (!onSelectionChange) return;
+    if (selectedIds.length === paginatedData.length && paginatedData.length > 0) {
+      onSelectionChange([]);
+    } else {
+      onSelectionChange(paginatedData.map((row, idx) => getRowId(row, idx)));
+    }
+  };
+
+  const toggleSelectRow = (id: any) => {
+    if (!onSelectionChange) return;
+    if (selectedIds.includes(id)) {
+      onSelectionChange(selectedIds.filter(sid => sid !== id));
+    } else {
+      onSelectionChange([...selectedIds, id]);
+    }
+  };
+
   const formatCellValue = useCallback((val: any, colName: string): any => {
     const lowerCol = colName.toLowerCase();
     
@@ -95,7 +116,8 @@ const GenericTable: React.FC<GenericTableProps> = ({
       const colors: any = { 
         'Pagado': 'bg-emerald-100 text-emerald-700',
         'A Pagar': 'bg-amber-100 text-amber-700',
-        'Pendiente': 'bg-slate-100 text-slate-600'
+        'Pendiente': 'bg-slate-100 text-slate-600',
+        'Anulado': 'bg-rose-100 text-rose-600'
       };
       return <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest ${colors[val] || 'bg-gray-100 text-gray-500'}`}>{val}</span>;
     }
@@ -108,7 +130,6 @@ const GenericTable: React.FC<GenericTableProps> = ({
   return (
     <div className="space-y-6 animate-m3-sheet max-w-[1200px] mx-auto w-full px-2">
       
-      {/* CABECERA PÍLDORA VERDE */}
       <div className="bg-[#417646] p-4 lg:px-10 lg:py-6 rounded-[3rem] shadow-2xl flex flex-col md:flex-row items-center justify-between text-white border border-white/10 gap-4">
         <div className="flex items-center gap-6 w-full md:w-auto">
           <div className="w-12 h-12 bg-white/10 rounded-2xl flex items-center justify-center border border-white/10 shrink-0">
@@ -161,14 +182,19 @@ const GenericTable: React.FC<GenericTableProps> = ({
         </div>
       </div>
 
-      {/* CUERPO DE TABLA */}
       <div className="bg-white rounded-[3rem] shadow-xl border border-black/5 overflow-hidden">
         <div className="hidden lg:block overflow-x-auto scrollbar-hide">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-50">
                 <th className="w-12 px-6 py-6 text-center">
-                   <div className="w-4 h-4 border-2 border-slate-200 rounded mx-auto" />
+                   {enableSelection ? (
+                     <button onClick={toggleSelectAll} className="text-slate-300 hover:text-emerald-500 transition-colors">
+                        {selectedIds.length === paginatedData.length && paginatedData.length > 0 ? <CheckSquare size={20} className="text-emerald-500" /> : <Square size={20} />}
+                     </button>
+                   ) : (
+                     <div className="w-4 h-4 border-2 border-slate-200 rounded mx-auto" />
+                   )}
                 </th>
                 {columns.map((col, idx) => (
                   <th key={idx} className="px-6 py-6 text-[10px] font-black text-slate-300 uppercase tracking-widest">{col}</th>
@@ -177,59 +203,80 @@ const GenericTable: React.FC<GenericTableProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-50">
-              {paginatedData.map((row, rowIdx) => (
-                <tr key={getRowId(row, rowIdx)} className="hover:bg-slate-50/50 transition-colors group">
-                  <td className="px-6 py-5 text-center">
-                    <div className="w-4 h-4 border-2 border-slate-200 rounded mx-auto group-hover:border-emerald-500 transition-colors" />
-                  </td>
-                  {columns.map((col, colIdx) => (
-                    <td key={colIdx} className="px-6 py-5 text-[11px]">
-                       {formatCellValue(findValueByColumnName(row, col), col)}
+              {paginatedData.map((row, rowIdx) => {
+                const rowId = getRowId(row, rowIdx);
+                const isSelected = selectedIds.includes(rowId);
+                return (
+                  <tr key={rowId} className={`hover:bg-slate-50/50 transition-colors group ${isSelected ? 'bg-emerald-50/30' : ''}`}>
+                    <td className="px-6 py-5 text-center">
+                      {enableSelection ? (
+                        <button onClick={() => toggleSelectRow(rowId)} className="text-slate-300 hover:text-emerald-500 transition-colors">
+                           {isSelected ? <CheckSquare size={20} className="text-emerald-500" /> : <Square size={20} />}
+                        </button>
+                      ) : (
+                        <div className="w-4 h-4 border-2 border-slate-200 rounded mx-auto group-hover:border-emerald-500 transition-colors" />
+                      )}
                     </td>
-                  ))}
-                  <td className="px-6 py-5 text-right">
-                    <div className="flex justify-end gap-2">
-                      {onEdit && <button onClick={() => onEdit(row)} className="p-2 text-blue-500 hover:bg-blue-50 rounded-lg shadow-sm border border-blue-100 active:scale-90 transition-transform"><Edit size={16}/></button>}
-                      {onDelete && <button onClick={() => onDelete(row)} className="p-2 text-rose-500 hover:bg-rose-50 rounded-lg shadow-sm border border-rose-100 active:scale-90 transition-transform"><Trash2 size={16}/></button>}
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                    {columns.map((col, colIdx) => (
+                      <td key={colIdx} className="px-6 py-5 text-[11px]">
+                         {formatCellValue(findValueByColumnName(row, col), col)}
+                      </td>
+                    ))}
+                    <td className="px-6 py-5 text-right">
+                      <div className="flex justify-end gap-2">
+                        {onEdit && <button onClick={() => onEdit(row)} className="p-2 text-blue-500 hover:bg-blue-50 rounded-lg shadow-sm border border-blue-100 active:scale-90 transition-transform"><Edit size={16}/></button>}
+                        {onDelete && <button onClick={() => onDelete(row)} className="p-2 text-rose-500 hover:bg-rose-50 rounded-lg shadow-sm border border-rose-100 active:scale-90 transition-transform"><Trash2 size={16}/></button>}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
 
         <div className="lg:hidden px-4 py-4 space-y-3">
-          {paginatedData.map((row, rowIdx) => (
-            <div key={getRowId(row, rowIdx)} className="bg-gray-50 rounded-2xl p-4 border border-gray-200 hover:border-emerald-300 transition-all">
-              <div className="flex justify-between items-start mb-3">
-                <div className="flex-1">
-                  <h3 className="font-semibold text-sm text-gray-900">
-                    {formatCellValue(findValueByColumnName(row, columns[0]), columns[0])}
-                  </h3>
-                  {columns[1] && (
-                    <p className="text-xs text-gray-500 mt-1">
-                      {formatCellValue(findValueByColumnName(row, columns[1]), columns[1])}
-                    </p>
-                  )}
-                </div>
-                <div className="flex gap-2">
-                  {onEdit && <button onClick={() => onEdit(row)} className="p-2 text-blue-500 hover:bg-white rounded-lg shadow-sm border border-blue-100"><Edit size={16}/></button>}
-                  {onDelete && <button onClick={() => onDelete(row)} className="p-2 text-rose-500 hover:bg-white rounded-lg shadow-sm border border-rose-100"><Trash2 size={16}/></button>}
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                {columns.slice(2).map((col, colIdx) => (
-                  <div key={colIdx} className="flex justify-between">
-                    <span className="text-gray-400 font-medium">{col}:</span>
-                    <span className="text-gray-700 font-medium">
-                      {formatCellValue(findValueByColumnName(row, col), col)}
-                    </span>
+          {paginatedData.map((row, rowIdx) => {
+            const rowId = getRowId(row, rowIdx);
+            const isSelected = selectedIds.includes(rowId);
+            return (
+              <div key={rowId} className={`bg-gray-50 rounded-2xl p-4 border transition-all ${isSelected ? 'border-emerald-500 bg-emerald-50/20' : 'border-gray-200'}`}>
+                <div className="flex justify-between items-start mb-3">
+                  <div className="flex items-center gap-3 flex-1">
+                    {enableSelection && (
+                      <button onClick={() => toggleSelectRow(rowId)} className="text-slate-300">
+                        {isSelected ? <CheckSquare size={20} className="text-emerald-500" /> : <Square size={20} />}
+                      </button>
+                    )}
+                    <div>
+                      <h3 className="font-semibold text-sm text-gray-900">
+                        {formatCellValue(findValueByColumnName(row, columns[0]), columns[0])}
+                      </h3>
+                      {columns[1] && (
+                        <p className="text-xs text-gray-500 mt-1">
+                          {formatCellValue(findValueByColumnName(row, columns[1]), columns[1])}
+                        </p>
+                      )}
+                    </div>
                   </div>
-                ))}
+                  <div className="flex gap-2">
+                    {onEdit && <button onClick={() => onEdit(row)} className="p-2 text-blue-500 hover:bg-white rounded-lg shadow-sm border border-blue-100"><Edit size={16}/></button>}
+                    {onDelete && <button onClick={() => onDelete(row)} className="p-2 text-rose-500 hover:bg-white rounded-lg shadow-sm border border-rose-100"><Trash2 size={16}/></button>}
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  {columns.slice(2).map((col, colIdx) => (
+                    <div key={colIdx} className="flex justify-between">
+                      <span className="text-gray-400 font-medium">{col}:</span>
+                      <span className="text-gray-700 font-medium">
+                        {formatCellValue(findValueByColumnName(row, col), col)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         {filteredData.length === 0 && (

@@ -23,8 +23,8 @@ import ClientFollowUpView from './components/ClientFollowUpView';
 import { ViewState } from './types';
 import { Menu, RefreshCw, Loader2, LogOut, Printer } from 'lucide-react';
 import { generateOrderPDF } from './lib/pdfGenerator';
+import { generateSalesPDF } from './lib/salesPdfGenerator';
 
-// URL relativa para mayor compatibilidad en Hostinger y entornos de preview
 const API_URL = './api.php';
 
 const App: React.FC = () => {
@@ -37,6 +37,11 @@ const App: React.FC = () => {
   const [editingItem, setEditingItem] = useState<any>(null);
   const [toasts, setToasts] = useState<any[]>([]);
   const [selectedOrderDate, setSelectedOrderDate] = useState(new Date().toISOString().split('T')[0]);
+  
+  // Estados para selección múltiple
+  const [selectedOrderIds, setSelectedOrderIds] = useState<any[]>([]);
+  const [selectedBudgetIds, setSelectedBudgetIds] = useState<any[]>([]);
+
   const [data, setData] = useState<any>({ 
     agents: [], transporters: [], clients: [], providers: [], 
     articles: [], budgets: [], orders: [], users: [] 
@@ -85,19 +90,15 @@ const App: React.FC = () => {
       usuarios: 'users' 
     };
 
-    console.log("Iniciando sincronización para admin_id:", session.admin_id);
-
     try {
       const results = await Promise.all(tables.map(async (t) => {
         const url = `${API_URL}?action=fetch&table=${t}&admin_id=${session.admin_id}`;
         try {
           const response = await fetch(url);
-          if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
           const result = await response.json();
           if (result.error) throw new Error(result.error);
           return result;
         } catch (error: any) {
-          console.error(`Error sincronizando tabla ${t}:`, error.message);
           return { error: error.message, table: t };
         }
       }));
@@ -111,10 +112,7 @@ const App: React.FC = () => {
         });
         return next;
       });
-      
-      console.log("Sincronización completada con éxito.");
     } catch (e: any) { 
-      console.error("Error general de sincronización:", e.message);
       addToast("Error al sincronizar datos", "error");
     } finally { 
       setIsSyncing(false); 
@@ -134,6 +132,12 @@ const App: React.FC = () => {
   useEffect(() => {
     if (session && session.admin_id) syncData();
   }, [session, syncData]);
+
+  // Limpiar selecciones al cambiar de vista
+  useEffect(() => {
+    setSelectedOrderIds([]);
+    setSelectedBudgetIds([]);
+  }, [currentView]);
 
   const handleSave = async (table: string, payload: any) => {
     if (!session) return;
@@ -187,16 +191,16 @@ const App: React.FC = () => {
     return (data.orders || []).filter((o: any) => (o.fecha || '').split('T')[0] === selectedOrderDate);
   }, [data.orders, selectedOrderDate]);
 
-  const totalOrdersAmount = useMemo(() => {
-    return filteredOrders.reduce((acc: number, o: any) => acc + (Number(o.total) || 0), 0);
-  }, [filteredOrders]);
-
   const handlePrintOrders = () => {
-    if (filteredOrders.length === 0) {
-      addToast("No hay pedidos para imprimir en esta fecha", "error");
-      return;
-    }
-    generateOrderPDF(filteredOrders, { printOnly: true });
+    const toPrint = filteredOrders.filter((o: any) => selectedOrderIds.includes(o.id));
+    if (toPrint.length === 0) return;
+    generateOrderPDF(toPrint, { printOnly: true });
+  };
+
+  const handlePrintSales = () => {
+    const toPrint = (data.budgets || []).filter((b: any) => selectedBudgetIds.includes(b.presupuesto_id || b.id));
+    if (toPrint.length === 0) return;
+    generateSalesPDF(toPrint, { printOnly: true });
   };
 
   if (isAuthChecking) {
@@ -259,7 +263,33 @@ const App: React.FC = () => {
               <>
                 {currentView === ViewState.PANEL && <Dashboard budgets={data.budgets} orders={data.orders} clients={data.clients} userName={session.nombre} userRole={session.rol} onNavigateToFollowUp={() => setCurrentView(ViewState.CLIENTES_SEGUIMIENTO)} />}
                 {currentView === ViewState.ARTICULOS && <GenericTable title="Inventario" columns={['Detalle', 'Costo', 'Venta', 'Fecha de Modificación']} data={data.articles} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('articulos', it.id)} enableDateFilter={false} showSearch={true} />}
-                {currentView === ViewState.VENTAS && <GenericTable title="Ventas y Facturación" columns={['Numero', 'Fecha', 'Cliente', 'Total', 'Estado']} data={data.budgets} onAdd={() => setIsCreating(true)} onEdit={handleEditPresupuesto} onDelete={(it) => handleDelete('presupuestos', it.presupuesto_id)} />}
+                
+                {currentView === ViewState.VENTAS && (
+                  <GenericTable 
+                    title="Ventas y Facturación" 
+                    columns={['Numero', 'Fecha', 'Cliente', 'Total', 'Estado']} 
+                    data={data.budgets} 
+                    onAdd={() => setIsCreating(true)} 
+                    onEdit={handleEditPresupuesto} 
+                    onDelete={(it) => handleDelete('presupuestos', it.presupuesto_id)}
+                    showSearch={false}
+                    enableSelection={true}
+                    selectedIds={selectedBudgetIds}
+                    onSelectionChange={setSelectedBudgetIds}
+                    extraHeaderContent={
+                      selectedBudgetIds.length > 0 && (
+                        <button 
+                          onClick={handlePrintSales}
+                          className="p-3 bg-white/10 hover:bg-white/20 text-white rounded-xl transition-all active:scale-90 border border-white/20 flex items-center gap-2"
+                          title="Imprimir seleccionados"
+                        >
+                          <Printer size={20} />
+                          <span className="text-[10px] font-black uppercase">Imprimir ({selectedBudgetIds.length})</span>
+                        </button>
+                      )
+                    }
+                  />
+                )}
                 
                 {currentView === ViewState.CLIENTES_MANTENIMIENTO && <GenericTable title="Mantenimiento de Clientes" columns={['Nombre Comercial', 'Dirección', 'Teléfono', 'Localidad', 'Fecha de Creación']} data={data.clients} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('clientes', it.id)} enableDateFilter={false} showSearch={true} />}
                 {currentView === ViewState.CLIENTES_SEGUIMIENTO && <ClientFollowUpView clients={data.clients} budgets={data.budgets} />}
@@ -271,23 +301,29 @@ const App: React.FC = () => {
                     title="Pedidos Compra" 
                     columns={['Proveedor', 'Total', 'Fecha', 'Estado']} 
                     data={filteredOrders} 
-                    onAdd={() => setIsCreating(true)} 
                     onEdit={setEditingItem} 
                     onDelete={(it) => handleDelete('pedidos', it.id)}
                     selectedDate={selectedOrderDate}
                     onDateChange={setSelectedOrderDate}
+                    showSearch={false}
+                    enableSelection={true}
+                    selectedIds={selectedOrderIds}
+                    onSelectionChange={setSelectedOrderIds}
                     extraHeaderContent={
                       <div className="flex items-center gap-4">
-                        <button 
-                          onClick={handlePrintOrders}
-                          className="p-3 bg-white/5 hover:bg-white/10 text-white/20 hover:text-white rounded-xl transition-all active:scale-90 border border-white/5"
-                          title="Imprimir pedidos del día"
-                        >
-                          <Printer size={20} />
-                        </button>
+                        {selectedOrderIds.length > 0 && (
+                          <button 
+                            onClick={handlePrintOrders}
+                            className="p-3 bg-white/10 hover:bg-white/20 text-white rounded-xl transition-all active:scale-90 border border-white/20 flex items-center gap-2"
+                            title="Imprimir seleccionados"
+                          >
+                            <Printer size={20} />
+                            <span className="text-[10px] font-black uppercase">Imprimir ({selectedOrderIds.length})</span>
+                          </button>
+                        )}
                         <div className="bg-black/20 px-5 py-3 rounded-2xl border border-white/5 flex flex-col items-end">
                           <span className="text-[7px] font-black text-emerald-300 uppercase tracking-widest">Total Pedidos</span>
-                          <span className="text-xs font-black text-white">$ {(totalOrdersAmount || 0).toLocaleString('es-AR', { minimumFractionDigits: 2 })}</span>
+                          <span className="text-xs font-black text-white">$ {(filteredOrders.reduce((acc: number, o: any) => acc + (Number(o.total) || 0), 0)).toLocaleString('es-AR', { minimumFractionDigits: 2 })}</span>
                         </div>
                       </div>
                     }
