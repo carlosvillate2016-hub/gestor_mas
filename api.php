@@ -73,7 +73,7 @@ try {
         $email = $input['email'] ?? '';
         $pass = password_hash($input['password'] ?? '', PASSWORD_DEFAULT);
         $nombre = $input['nombre'] ?? '';
-        $rol = $input['rol'] ?? 'Vendedor'; // Rol seleccionado por el usuario
+        $rol = $input['rol'] ?? 'Funcion'; // Rol seleccionado por el usuario
         $adminIdAsignado = $input['admin_id_asignado'] ?? null; // Administrador al que se asigna
         $adminCode = $input['admin_code'] ?? '';
         

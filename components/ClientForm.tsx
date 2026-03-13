@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import { Save, X, User, MapPin, Phone, Building, Briefcase, Truck, Loader2 } from 'lucide-react';
 
@@ -19,12 +18,53 @@ const ClientForm: React.FC<ClientFormProps> = ({ onCancel, onSave, initialData, 
     telefono: '', 
     localidad: '', 
     horario: '', 
-    agente: '', 
-    transportista: '' 
+    agente: '',     transportista: '' 
   });
   
   const [clientId, setClientId] = useState<any>(null);
   const [isPending, setIsPending] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const [position, setPosition] = useState({ x: 0, y: 0 });
+  const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+
+  const handleMouseDown = (e: React.MouseEvent) => {
+    setIsDragging(true);
+    setDragStart({
+      x: e.clientX - position.x,
+      y: e.clientY - position.y
+    });
+  };
+
+  const handleMouseMove = useCallback((e: MouseEvent) => {
+    if (isDragging) {
+      setPosition({
+        x: e.clientX - dragStart.x,
+        y: e.clientY - dragStart.y
+      });
+    }
+  }, [isDragging, dragStart]);
+
+  const handleMouseUp = useCallback(() => {
+    setIsDragging(false);
+  }, []);
+
+  useEffect(() => {
+    if (isDragging) {
+      document.addEventListener('mousemove', handleMouseMove);
+      document.addEventListener('mouseup', handleMouseUp);
+      return () => {
+        document.removeEventListener('mousemove', handleMouseMove);
+        document.removeEventListener('mouseup', handleMouseUp);
+      };
+    }
+  }, [isDragging, handleMouseMove, handleMouseUp]);
+
+  // Center the form when it mounts
+  useEffect(() => {
+    const centerX = (window.innerWidth - 1200) / 2; // max-w-4xl = 1200px
+    const centerY = (window.innerHeight - 700) / 2; // altura estimada
+    setPosition({ x: Math.max(0, centerX), y: Math.max(0, centerY) });
+  }, []);
 
   useEffect(() => {
     if (initialData) {
@@ -72,7 +112,15 @@ const ClientForm: React.FC<ClientFormProps> = ({ onCancel, onSave, initialData, 
   return (
     <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-md flex items-center justify-center p-0 lg:p-4 animate-m3-sheet">
       {/* Forzado de altura máxima para laptops (90vh) */}
-      <div className="w-full h-full lg:max-w-4xl lg:max-h-[92vh] bg-[#FAF3E1] lg:rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col relative border border-white/20">
+      <div 
+        className="w-full h-full lg:max-w-4xl lg:max-h-[92vh] bg-[#FAF3E1] lg:rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col relative border border-white/20"
+        style={{
+          position: 'absolute',
+          left: position.x,
+          top: position.y,
+          cursor: isDragging ? 'grabbing' : 'default'
+        }}
+      >
         
         <header className="h-14 lg:h-16 py-2 px-6 lg:px-8 border-b bg-emerald-700 text-white flex justify-between items-center shrink-0 shadow-lg">
           <div className="flex items-center gap-4">
@@ -167,13 +215,12 @@ const ClientForm: React.FC<ClientFormProps> = ({ onCancel, onSave, initialData, 
           </section>
         </form>
 
-        <footer className="p-4 lg:p-6 bg-white border-t flex justify-end gap-3 shrink-0 shadow-2xl">
+        <footer className="p-4 lg:p-6 bg-white border-t flex justify-end gap-3 shrink-0 shadow-[0_-10px_40px_rgba(0,0,0,0.05)]">
            <button type="button" onClick={onCancel} disabled={isPending} className="px-6 py-3.5 lg:px-10 bg-slate-100 text-slate-500 rounded-xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all">Cancelar</button>
            <button 
              type="button" 
              onClick={handleLocalSubmit} 
-             disabled={isPending} 
-             className="px-8 py-3.5 lg:px-12 bg-emerald-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest shadow-xl shadow-emerald-100 active:scale-95 transition-all flex items-center gap-2"
+             disabled={isPending}              className="px-8 py-3.5 lg:px-12 bg-emerald-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest shadow-xl shadow-emerald-100 active:scale-95 transition-all flex items-center gap-2"
            >
              {isPending ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />} 
              {isPending ? 'Sincronizando...' : (clientId ? 'Guardar Cambios' : 'Registrar Cliente')}
