@@ -1,5 +1,4 @@
-
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Save, X, Truck, Phone, FileText, Briefcase } from 'lucide-react';
 
 interface TransporterFormProps {
@@ -9,6 +8,48 @@ interface TransporterFormProps {
 }
 
 const TransporterForm: React.FC<TransporterFormProps> = ({ onCancel, onSave, initialData }) => {
+  const [isDragging, setIsDragging] = useState(false);
+  const [position, setPosition] = useState({ x: 0, y: 0 });
+  const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+
+  const handleMouseDown = (e: React.MouseEvent) => {
+    setIsDragging(true);
+    setDragStart({
+      x: e.clientX - position.x,
+      y: e.clientY - position.y
+    });
+  };
+
+  const handleMouseMove = useCallback((e: MouseEvent) => {
+    if (isDragging) {
+      setPosition({
+        x: e.clientX - dragStart.x,
+        y: e.clientY - dragStart.y
+      });
+    }
+  }, [isDragging, dragStart]);
+
+  const handleMouseUp = useCallback(() => {
+    setIsDragging(false);
+  }, []);
+
+  useEffect(() => {
+    if (isDragging) {
+      document.addEventListener('mousemove', handleMouseMove);
+      document.addEventListener('mouseup', handleMouseUp);
+      return () => {
+        document.removeEventListener('mousemove', handleMouseMove);
+        document.removeEventListener('mouseup', handleMouseUp);
+      };
+    }
+  }, [isDragging, handleMouseMove, handleMouseUp]);
+
+  useEffect(() => {
+    const centerX = (window.innerWidth - 800) / 2;
+    const centerY = (window.innerHeight - 500) / 2;
+    setPosition({ x: Math.max(0, centerX), y: Math.max(0, centerY) });
+  }, []);
+
   const [formData, setFormData] = useState({
     empresa: '',
     telefono: '',
@@ -32,14 +73,24 @@ const TransporterForm: React.FC<TransporterFormProps> = ({ onCancel, onSave, ini
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    console.log("🚚 Guardando transportista:", formData);
     onSave(formData);
   };
 
   return (
-    <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-md flex items-center justify-center p-4 lg:p-8 animate-m3-sheet">
-      <div className="w-full max-w-4xl max-h-[90vh] lg:h-auto bg-[#FAF3E1] lg:rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col relative border border-white/20">
-        <header className="h-16 px-6 bg-emerald-700 text-white flex justify-between items-center shrink-0 shadow-lg">
+    <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-md">
+      <div 
+        className="w-full max-w-3xl bg-[#FAF3E1] rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col border border-white/20"
+        style={{
+          position: 'absolute',
+          left: position.x,
+          top: position.y,
+          cursor: isDragging ? 'grabbing' : 'default'
+        }}
+      >
+        <header 
+          className="h-16 px-6 bg-emerald-700 text-white flex justify-between items-center shrink-0 shadow-lg cursor-move"
+          onMouseDown={handleMouseDown}
+        >
           <div className="flex items-center gap-3">
             <Truck size={22} />
             <h2 className="text-sm font-black uppercase tracking-widest">
@@ -55,17 +106,11 @@ const TransporterForm: React.FC<TransporterFormProps> = ({ onCancel, onSave, ini
               <h3 className="text-[10px] font-black text-emerald-700 uppercase tracking-[0.2em] border-b border-black/10 pb-2">Datos de Empresa</h3>
               <div className="space-y-2">
                 <label className="text-[9px] font-black text-slate-700 bg-[#CCE5CF] px-2 py-0.5 rounded-t-lg uppercase tracking-widest ml-1 inline-block">Empresa</label>
-                <div className="relative">
-                  <Truck size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-600" />
-                  <input type="text" name="empresa" value={formData.empresa} onChange={handleChange} className="w-full pl-11 pr-4 py-4 bg-[#CCE5CF] border-2 border-transparent focus:border-emerald-500 rounded-2xl font-bold text-sm outline-none" required />
-                </div>
+                <input type="text" name="empresa" value={formData.empresa} onChange={handleChange} className="w-full px-4 py-4 bg-[#CCE5CF] border-2 border-transparent focus:border-emerald-500 rounded-2xl font-bold text-sm outline-none" required />
               </div>
               <div className="space-y-2">
                 <label className="text-[9px] font-black text-slate-700 bg-[#CCE5CF] px-2 py-0.5 rounded-t-lg uppercase tracking-widest ml-1 inline-block">Teléfono</label>
-                <div className="relative">
-                  <Phone size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-600" />
-                  <input type="tel" name="telefono" value={formData.telefono} onChange={handleChange} className="w-full pl-11 pr-4 py-4 bg-[#CCE5CF] border-2 border-transparent focus:border-emerald-500 rounded-2xl font-bold text-sm outline-none" />
-                </div>
+                <input type="tel" name="telefono" value={formData.telefono} onChange={handleChange} className="w-full px-4 py-4 bg-[#CCE5CF] border-2 border-transparent focus:border-emerald-500 rounded-2xl font-bold text-sm outline-none" />
               </div>
             </div>
             
@@ -73,10 +118,7 @@ const TransporterForm: React.FC<TransporterFormProps> = ({ onCancel, onSave, ini
               <h3 className="text-[10px] font-black text-emerald-700 uppercase tracking-[0.2em] border-b border-black/10 pb-2">Datos del Vehículo</h3>
               <div className="space-y-2">
                 <label className="text-[9px] font-black text-slate-700 bg-[#CCE5CF] px-2 py-0.5 rounded-t-lg uppercase tracking-widest ml-1 inline-block">Patente</label>
-                <div className="relative">
-                  <FileText size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-600" />
-                  <input type="text" name="patente" value={formData.patente} onChange={handleChange} className="w-full pl-11 pr-4 py-4 bg-[#CCE5CF] border-2 border-transparent focus:border-emerald-500 rounded-2xl font-bold text-sm outline-none" />
-                </div>
+                <input type="text" name="patente" value={formData.patente} onChange={handleChange} className="w-full px-4 py-4 bg-[#CCE5CF] border-2 border-transparent focus:border-emerald-500 rounded-2xl font-bold text-sm outline-none" />
               </div>
             </div>
           </div>

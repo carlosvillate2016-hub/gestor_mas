@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { 
   X, Trash2, ShoppingCart, Loader2, Camera, Search, MapPin, 
   Package, ChevronUp, ChevronDown, DollarSign
@@ -11,6 +11,48 @@ const getLocalDate = () => {
 };
 
 const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], providers = [] }: any) => {
+  const [isDragging, setIsDragging] = useState(false);
+  const [position, setPosition] = useState({ x: 0, y: 0 });
+  const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+
+  const handleMouseDown = (e: React.MouseEvent) => {
+    setIsDragging(true);
+    setDragStart({
+      x: e.clientX - position.x,
+      y: e.clientY - position.y
+    });
+  };
+
+  const handleMouseMove = useCallback((e: MouseEvent) => {
+    if (isDragging) {
+      setPosition({
+        x: e.clientX - dragStart.x,
+        y: e.clientY - dragStart.y
+      });
+    }
+  }, [isDragging, dragStart]);
+
+  const handleMouseUp = useCallback(() => {
+    setIsDragging(false);
+  }, []);
+
+  useEffect(() => {
+    if (isDragging) {
+      document.addEventListener('mousemove', handleMouseMove);
+      document.addEventListener('mouseup', handleMouseUp);
+      return () => {
+        document.removeEventListener('mousemove', handleMouseMove);
+        document.removeEventListener('mouseup', handleMouseUp);
+      };
+    }
+  }, [isDragging, handleMouseMove, handleMouseUp]);
+
+  useEffect(() => {
+    const centerX = (window.innerWidth - 1200) / 2;
+    const centerY = (window.innerHeight - 800) / 2;
+    setPosition({ x: Math.max(0, centerX), y: Math.max(0, centerY) });
+  }, []);
+
   const [formData, setFormData] = useState({ 
     id: null as number | null, 
     proveedor: '', 
@@ -97,11 +139,21 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   };
 
   return (
-    <div className="fixed inset-0 z-[110] bg-black/40 backdrop-blur-sm flex items-center justify-center p-0 lg:p-4">
-      <div className="w-full h-full lg:max-w-6xl lg:max-h-[95vh] bg-[#FAF3E1] lg:rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col relative border border-white/20">
+    <div className="fixed inset-0 z-[110] bg-black/40 backdrop-blur-sm">
+      <div 
+        className="w-full max-w-6xl max-h-[95vh] bg-[#FAF3E1] rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col border border-white/20"
+        style={{
+          position: 'absolute',
+          left: position.x,
+          top: position.y,
+          cursor: isDragging ? 'grabbing' : 'default'
+        }}
+      >
         
-        {/* ENCABEZADO OSCURO */}
-        <header className="px-6 py-4 flex justify-between items-center bg-[#2D3132] text-white shrink-0">
+        <header 
+          className="px-6 py-4 flex justify-between items-center bg-[#2D3132] text-white shrink-0 cursor-move"
+          onMouseDown={handleMouseDown}
+        >
           <div className="flex items-center gap-3">
             <div className="p-1.5 bg-[#417646] rounded-md">
                 <ShoppingCart size={16} />
@@ -112,7 +164,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         </header>
 
         <div className="flex-1 overflow-y-auto p-4 lg:p-8 space-y-6 scrollbar-hide">
-          {/* DATOS SUPERIORES */}
+          {/* ... resto del contenido del formulario ... */}
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
             <div className="space-y-1">
               <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Tipo Doc.</label>
@@ -139,9 +191,8 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
             </div>
           </div>
 
-          {/* BUSCADOR PROVEEDOR */}
           <div className="relative" ref={providerSearchRef}>
-            <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">Seleccionar Proveedor (Razón Social)</label>
+            <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">Seleccionar Proveedor</label>
             <div className="relative">
               <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 text-[#417646]" size={16} />
               <input 
@@ -149,7 +200,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
                 value={providerSearch}
                 onChange={(e) => { setProviderSearch(e.target.value); setShowProviderResults(true); }}
                 onFocus={() => setShowProviderResults(true)}
-                placeholder="Escriba para buscar proveedor..."
+                placeholder="Buscar proveedor..."
                 className="w-full pl-11 pr-4 py-3.5 bg-white border-none rounded-xl font-black text-[10px] outline-none shadow-sm"
               />
             </div>
@@ -164,7 +215,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
             )}
           </div>
 
-          {/* PANEL VERDE DE PRODUCTOS */}
           <div className="bg-[#417646] p-6 lg:p-10 rounded-[2.5rem] shadow-xl space-y-6">
             <div className="relative" ref={productSearchRef}>
               <div className="relative flex items-center">
@@ -174,12 +224,9 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
                   value={productSearch}
                   onChange={(e) => { setProductSearch(e.target.value); setShowProductResults(true); }}
                   onFocus={() => setShowProductResults(true)}
-                  placeholder="ESCRIBA PARA BUSCAR PRODUCTOS..."
+                  placeholder="BUSCAR PRODUCTOS..."
                   className="w-full pl-11 pr-14 py-4 lg:py-5 bg-white border-none rounded-2xl font-black text-[11px] lg:text-sm outline-none"
                 />
-                <button className="absolute right-4 p-2 bg-slate-100 rounded-lg text-slate-500 hover:bg-slate-200">
-                  <Camera size={20} />
-                </button>
               </div>
               {showProductResults && (
                 <div className="absolute left-0 right-0 top-full mt-2 z-[160] bg-white rounded-2xl shadow-2xl border border-black/5 max-h-[250px] overflow-y-auto">
@@ -217,7 +264,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
             </button>
           </div>
 
-          {/* LISTADO DE ITEMS ABAJO */}
           <div className="space-y-2 pb-20">
              {items.map((it, idx) => (
                <div key={idx} className="bg-white p-3 rounded-2xl border border-black/5 flex items-center justify-between shadow-sm">
@@ -234,20 +280,10 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
           </div>
         </div>
 
-        {/* FOOTER TOTAL */}
         <footer className="shrink-0 bg-white border-t p-4 lg:px-10 lg:py-8 shadow-2xl flex items-center justify-between z-[110]">
-            <div className="flex items-center gap-10">
-              <div className="flex flex-col">
-                  <span className="text-[11px] lg:text-sm font-black text-slate-700">$ {formData.total.toLocaleString()}</span>
-                  <span className="text-[9px] font-black text-slate-300">0</span>
-              </div>
-            </div>
-
-            <div className="flex-1 flex justify-center">
-               <div className="bg-[#41DBB7]/20 border border-[#41DBB7]/30 px-8 py-3 rounded-2xl flex flex-col items-center">
-                  <span className="text-[8px] font-black text-[#417646] uppercase tracking-widest mb-0.5">Total Operación de Compra</span>
-                  <span className="text-xl lg:text-2xl font-black text-[#417646] tracking-tighter">$ {formData.total.toLocaleString()}</span>
-               </div>
+            <div className="bg-[#41DBB7]/20 border border-[#41DBB7]/30 px-8 py-3 rounded-2xl flex flex-col items-center mx-auto">
+               <span className="text-[8px] font-black text-[#417646] uppercase tracking-widest mb-0.5">Total Operación de Compra</span>
+               <span className="text-xl lg:text-2xl font-black text-[#417646] tracking-tighter">$ {formData.total.toLocaleString()}</span>
             </div>
 
             <button 
