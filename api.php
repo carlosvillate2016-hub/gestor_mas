@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v58) - PURE MYSQL EDITION
+ * GESTOR_MAS - API Bridge (v59) - PURE MYSQL EDITION
  */
 ob_start();
 error_reporting(E_ALL);
@@ -88,33 +88,23 @@ try {
     $baseName = $nameMap[$baseTable] ?? $baseTable;
     $suffix = ($adminId == 'c2e0ab9bcd978e1560f67ec35772851dd880' || $adminId == '1') ? '_j' : '_n';
     
-    // RESOLUCIÓN INTELIGENTE DE TABLA
+    // RESOLUCIÓN DE TABLA
     $tableName = $baseName . $suffix;
-    $tableExists = false;
-    
     $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
-    if ($check->rowCount() > 0) {
-        $tableExists = true;
-    } else {
+    if ($check->rowCount() == 0) {
         $tableName = $baseName;
-        $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
-        if ($check->rowCount() > 0) {
-            $tableExists = true;
-        }
     }
 
-    if (!$tableExists) {
-        sendJson([]);
-    }
-
-    // DETECCIÓN DINÁMICA DE COLUMNAS
-    $columns = $pdo->query("DESCRIBE `$tableName`")->fetchAll(PDO::FETCH_COLUMN);
-    $hasAdminId = in_array('admin_id', $columns);
+    // OBTENER ESTRUCTURA REAL DE LA TABLA
+    $stmtCols = $pdo->query("DESCRIBE `$tableName` text");
+    $tableStructure = $stmtCols->fetchAll();
+    $validColumns = array_column($tableStructure, 'Field');
+    $hasAdminId = in_array('admin_id', $validColumns);
     
-    // Identificar el campo ID para ordenamiento y operaciones
+    // Identificar el campo ID real
     $idField = null;
-    if (in_array('id', $columns)) $idField = 'id';
-    else if (in_array('presupuesto_id', $columns)) $idField = 'presupuesto_id';
+    if (in_array('id', $validColumns)) $idField = 'id';
+    else if (in_array('presupuesto_id', $validColumns)) $idField = 'presupuesto_id';
     
     $orderBy = $idField ? " ORDER BY `$idField` DESC" : "";
 
@@ -123,16 +113,13 @@ try {
             if ($hasAdminId) {
                 $sql = "SELECT * FROM `$tableName` WHERE admin_id = ?";
                 $params = [$adminId];
-                
                 if ($baseTable === 'caja' && isset($_GET['fecha'])) { 
                     $sql .= " AND fecha = ?"; 
                     $params[] = $_GET['fecha']; 
                 }
-                
                 $stmt = $pdo->prepare($sql . $orderBy);
                 $stmt->execute($params);
                 $results = $stmt->fetchAll();
-
                 if (empty($results)) {
                     $stmt = $pdo->query("SELECT * FROM `$tableName` $orderBy LIMIT 200");
                     $results = $stmt->fetchAll();
@@ -146,35 +133,52 @@ try {
 
         case 'save':
             $input = json_decode(file_get_contents("php://input"), true);
-            if ($hasAdminId) $input['admin_id'] = $adminId;
             
-            $idVal = ($idField && isset($input[$idField])) ? $input[$idField] : null;
-            
-            if ($idVal) {
-                $cols = []; $vals = [];
-                foreach ($input as $k => $v) { 
-                    if($k != $idField) { 
-                        $cols[] = "`$k` = ?"; 
-                        $vals[] = (is_array($v) || is_object($v)) ? json_encode($v) : $v; 
-                    } 
+            // 1. Extraer el valor del ID (puede venir como 'id' o como el nombre real del campo)
+            $idVal = $input[$idField] ?? $input['id'] ?? null;
+            if ($idVal === '') $idVal = null;
+
+            // 2. Filtrar solo columnas válidas y preparar datos
+            $dataToSave = [];
+            foreach ($validColumns as $col) {
+                if ($col === $idField) continue; // No incluimos el ID en el SET/VALUES
+                if ($col === 'admin_id') {
+                    $dataToSave['admin_id'] = $adminId;
+                    continue;
                 }
-                $vals[] = $idVal;
-                $sql = "UPDATE `$tableName` SET " . implode(",", $cols) . " WHERE `$idField` = ?";
+                if (isset($input[$col])) {
+                    $val = $input[$col];
+                    $dataToSave[$col] = (is_array($val) || is_object($val)) ? json_encode($val) : $val;
+                }
+            }
+
+            if ($idVal) {
+                // UPDATE
+                $sets = [];
+                $params = [];
+                foreach ($dataToSave as $col => $val) {
+                    $sets[] = "`$col` = ?";
+                    $params[] = $val;
+                }
+                $params[] = $idVal;
+                $sql = "UPDATE `$tableName` SET " . implode(", ", $sets) . " WHERE `$idField` = ?";
                 if ($hasAdminId) {
                     $sql .= " AND admin_id = ?";
-                    $vals[] = $adminId;
+                    $params[] = $adminId;
                 }
-                $pdo->prepare($sql)->execute($vals);
+                $pdo->prepare($sql)->execute($params);
             } else {
-                $cols = array_keys($input);
-                $vals = array_map(function($v){ return (is_array($v) || is_object($v)) ? json_encode($v) : $v; }, array_values($input));
-                $pdo->prepare("INSERT INTO `$tableName` (`".implode("`,`", $cols)."`) VALUES (".implode(",", array_fill(0, count($cols), "?")).")")->execute($vals);
+                // INSERT
+                $cols = array_keys($dataToSave);
+                $placeholders = array_fill(0, count($cols), "?");
+                $sql = "INSERT INTO `$tableName` (`" . implode("`, `", $cols) . "`) VALUES (" . implode(", ", $placeholders) . ")";
+                $pdo->prepare($sql)->execute(array_values($dataToSave));
             }
             sendJson(["status" => "success"]);
             break;
 
         case 'delete':
-            if (!$idField) throw new Exception("No se puede eliminar: tabla sin campo ID reconocido.");
+            if (!$idField) throw new Exception("No se puede eliminar: tabla sin campo ID.");
             $sql = "DELETE FROM `$tableName` WHERE `$idField` = ?";
             $params = [$_GET['id']];
             if ($hasAdminId) {
