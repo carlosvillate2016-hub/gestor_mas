@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v59) - PURE MYSQL EDITION
+ * GESTOR_MAS - API Bridge (v60) - PURE MYSQL EDITION
  */
 ob_start();
 error_reporting(E_ALL);
@@ -35,7 +35,7 @@ try {
     $baseTable = $_GET['table'] ?? '';
     $adminId = $_GET['admin_id'] ?? '';
 
-    // LOGIN
+    // LOGIN (No requiere admin_id previo)
     if ($action === 'login') {
         $input = json_decode(file_get_contents("php://input"), true);
         $email = $input['email'] ?? '';
@@ -66,8 +66,9 @@ try {
         exit;
     }
 
+    // A partir de aquí, admin_id es obligatorio
     if (!$adminId) {
-        throw new Exception("Sesión no válida.");
+        throw new Exception("Sesión no válida. admin_id ausente.");
     }
 
     // MAPEO DE NOMBRES BASE
@@ -88,14 +89,14 @@ try {
     $baseName = $nameMap[$baseTable] ?? $baseTable;
     $suffix = ($adminId == 'c2e0ab9bcd978e1560f67ec35772851dd880' || $adminId == '1') ? '_j' : '_n';
     
-    // RESOLUCIÓN DE TABLA
+    // RESOLUCIÓN DE TABLA (Prioriza sufijo, luego base)
     $tableName = $baseName . $suffix;
     $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
     if ($check->rowCount() == 0) {
         $tableName = $baseName;
     }
 
-    // OBTENER ESTRUCTURA REAL DE LA TABLA
+    // OBTENER ESTRUCTURA REAL DE LA TABLA PARA FILTRADO
     $stmtCols = $pdo->query("DESCRIBE `$tableName` text");
     $tableStructure = $stmtCols->fetchAll();
     $validColumns = array_column($tableStructure, 'Field');
@@ -120,8 +121,10 @@ try {
                 $stmt = $pdo->prepare($sql . $orderBy);
                 $stmt->execute($params);
                 $results = $stmt->fetchAll();
-                if (empty($results)) {
-                    $stmt = $pdo->query("SELECT * FROM `$tableName` $orderBy LIMIT 200");
+                
+                // Fallback: Si no hay datos específicos, intentar cargar globales (opcional, pero ayuda a evitar pantallas vacías)
+                if (empty($results) && $baseTable !== 'presupuestos' && $baseTable !== 'pedidos') {
+                    $stmt = $pdo->query("SELECT * FROM `$tableName` $orderBy LIMIT 100");
                     $results = $stmt->fetchAll();
                 }
             } else {
@@ -133,15 +136,12 @@ try {
 
         case 'save':
             $input = json_decode(file_get_contents("php://input"), true);
-            
-            // 1. Extraer el valor del ID (puede venir como 'id' o como el nombre real del campo)
             $idVal = $input[$idField] ?? $input['id'] ?? null;
             if ($idVal === '') $idVal = null;
 
-            // 2. Filtrar solo columnas válidas y preparar datos
             $dataToSave = [];
             foreach ($validColumns as $col) {
-                if ($col === $idField) continue; // No incluimos el ID en el SET/VALUES
+                if ($col === $idField) continue;
                 if ($col === 'admin_id') {
                     $dataToSave['admin_id'] = $adminId;
                     continue;
@@ -153,9 +153,8 @@ try {
             }
 
             if ($idVal) {
-                // UPDATE
-                $sets = [];
-                $params = [];
+                // UPDATE con filtro de admin_id para seguridad
+                $sets = []; $params = [];
                 foreach ($dataToSave as $col => $val) {
                     $sets[] = "`$col` = ?";
                     $params[] = $val;
@@ -169,6 +168,7 @@ try {
                 $pdo->prepare($sql)->execute($params);
             } else {
                 // INSERT
+                if ($hasAdminId) $dataToSave['admin_id'] = $adminId;
                 $cols = array_keys($dataToSave);
                 $placeholders = array_fill(0, count($cols), "?");
                 $sql = "INSERT INTO `$tableName` (`" . implode("`, `", $cols) . "`) VALUES (" . implode(", ", $placeholders) . ")";

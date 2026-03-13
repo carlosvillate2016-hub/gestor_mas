@@ -1,9 +1,8 @@
-
 export const SQL_SCHEMA = `-- ======================================================
 -- DATABASE: gestor_mas - ESQUEMA MYSQL COMPLETO (HOSTINGER)
 -- ======================================================
 
--- 1. TABLAS GLOBALES (SIN SUFIJO)
+-- 1. TABLAS GLOBALES (CON FILTRO POR admin_id)
 CREATE TABLE IF NOT EXISTS usuarios (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     admin_id VARCHAR(64) NOT NULL,
