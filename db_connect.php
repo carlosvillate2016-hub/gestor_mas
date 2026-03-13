@@ -1,12 +1,10 @@
 <?php
 /**
  * db_connect.php - Configuración de Base de Datos MySQL (Hostinger)
- * Versión mejorada - Conexión más confiable
  */
 
-// Configuración de conexión basada en mysql_config.json
-$host_primary = 'bisque-anteater-998469.hostingersite.com'; // Host principal desde configuración
-$host_fallback = 'localhost'; // Host de respaldo para Hostinger
+$host_primary = 'localhost'; // En Hostinger, localhost es el más rápido y seguro para scripts internos
+$host_external = 'bisque-anteater-998469.hostingersite.com';
 $db   = 'u573652235_gestor_mas';
 $user = 'u573652235_gestor';
 $pass = 'Jesus1980eduardo';
@@ -19,17 +17,17 @@ $options = [
 ];
 
 try {
-     // Intentar con el host principal primero (desde mysql_config.json)
-     $dsn = "mysql:host=$host_primary;port=3306;dbname=$db;charset=$charset";
+     // Intentar con localhost primero
+     $dsn = "mysql:host=$host_primary;dbname=$db;charset=$charset";
      $pdo = new PDO($dsn, $user, $pass, $options);
 } catch (\PDOException $e) {
-     // Si falla el host principal, intentamos el host de respaldo
      try {
-         $dsn = "mysql:host=$host_fallback;port=3306;dbname=$db;charset=$charset";
+         // Si falla localhost, intentar con el host externo
+         $dsn = "mysql:host=$host_external;port=3306;dbname=$db;charset=$charset";
          $pdo = new PDO($dsn, $user, $pass, $options);
      } catch (\PDOException $e2) {
          header('Content-Type: application/json');
-         echo json_encode(["error" => "Error crítico de conexión: " . $e2->getMessage()]);
+         echo json_encode(["error" => "Error de conexión MySQL: " . $e2->getMessage()]);
          exit;
      }
 }

@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v55) - PURE MYSQL EDITION
+ * GESTOR_MAS - API Bridge (v56) - PURE MYSQL EDITION
  */
 ob_start();
 error_reporting(E_ALL);
@@ -70,16 +70,16 @@ try {
         throw new Exception("Sesión no válida.");
     }
 
-    // Lógica de sufijos (basada en el admin_id del usuario)
+    // Lógica de sufijos
     $suffix = ($adminId == 'c2e0ab9bcd978e1560f67ec35772851dd880' || $adminId == '1') ? '_j' : '_n';
     
-    // MAPEO EXACTO SEGÚN SCHEMA REAL
+    // MAPEO EXACTO SEGÚN SCHEMA REAL (Singulares y Plurales mezclados)
     $nameMap = [
-        'articulos'=>'articulo',      // En DB es articulo_n / articulo_j
-        'presupuestos'=>'presupuesto', // En DB es presupuesto_n / presupuesto_j
-        'pedidos'=>'pedidos',         // En DB es pedidos_n / pedidos_j
-        'clientes'=>'clientes',       // En DB es clientes_n / clientes_j
-        'proveedores'=>'proveedores', // En DB es proveedores_n / proveedores_j
+        'articulos'=>'articulo',      // DB: articulo_n
+        'presupuestos'=>'presupuesto', // DB: presupuesto_n
+        'pedidos'=>'pedidos',         // DB: pedidos_n
+        'clientes'=>'clientes',       // DB: clientes_n
+        'proveedores'=>'proveedores', // DB: proveedores_n
         'caja'=>'caja', 
         'configuracion'=>'configuracion',
         'usuarios'=>'usuarios', 
@@ -94,7 +94,7 @@ try {
     $baseName = $nameMap[$baseTable] ?? $baseTable;
     $tableName = $isGlobal ? $baseName : ($baseName . $suffix);
 
-    // Verificación inteligente de tabla: Si no existe con sufijo, usar baseName
+    // Verificación inteligente de tabla
     try {
         $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
         if ($check->rowCount() == 0) {
@@ -104,9 +104,11 @@ try {
         $tableName = $baseName;
     }
 
+    // Identificar el campo ID correcto para el ORDER BY
+    $idField = ($baseTable === 'presupuestos' || $baseName === 'presupuesto') ? 'presupuesto_id' : 'id';
+
     switch ($action) {
         case 'fetch':
-            // Verificamos si la tabla tiene la columna admin_id
             $hasAdminId = false;
             try {
                 $columns = $pdo->query("DESCRIBE `$tableName`")->fetchAll(PDO::FETCH_COLUMN);
@@ -114,25 +116,22 @@ try {
             } catch(Exception $e) {}
 
             if ($hasAdminId) {
-                // Intentar primero con filtro de admin_id
                 $sql = "SELECT * FROM `$tableName` WHERE admin_id = ?";
                 $params = [$adminId];
                 if ($baseTable === 'caja' && isset($_GET['fecha'])) { 
                     $sql .= " AND fecha = ?"; 
                     $params[] = $_GET['fecha']; 
                 }
-                $stmt = $pdo->prepare($sql . " ORDER BY id DESC");
+                $stmt = $pdo->prepare($sql . " ORDER BY $idField DESC");
                 $stmt->execute($params);
                 $results = $stmt->fetchAll();
 
-                // FALLBACK: Si no hay resultados con el admin_id, traer todo para evitar lista vacía
                 if (empty($results)) {
-                    $stmt = $pdo->query("SELECT * FROM `$tableName` ORDER BY id DESC LIMIT 100");
+                    $stmt = $pdo->query("SELECT * FROM `$tableName` ORDER BY $idField DESC LIMIT 100");
                     $results = $stmt->fetchAll();
                 }
             } else {
-                // Si no tiene admin_id, traemos todo
-                $stmt = $pdo->query("SELECT * FROM `$tableName` ORDER BY id DESC");
+                $stmt = $pdo->query("SELECT * FROM `$tableName` ORDER BY $idField DESC");
                 $results = $stmt->fetchAll();
             }
             sendJson($results ?: []);
@@ -141,7 +140,6 @@ try {
         case 'save':
             $input = json_decode(file_get_contents("php://input"), true);
             $input['admin_id'] = $adminId;
-            $idField = ($baseTable === 'presupuestos') ? 'presupuesto_id' : 'id';
             $idVal = $input[$idField] ?? null;
             
             if ($idVal) {
@@ -163,7 +161,6 @@ try {
             break;
 
         case 'delete':
-            $idField = ($baseTable === 'presupuestos') ? 'presupuesto_id' : 'id';
             $pdo->prepare("DELETE FROM `$tableName` WHERE `$idField` = ? AND admin_id = ?")->execute([$_GET['id'], $adminId]);
             sendJson(["status" => "success"]);
             break;

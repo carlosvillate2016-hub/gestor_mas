@@ -139,7 +139,7 @@ const ProviderForm: React.FC<ProviderFormProps> = ({ onCancel, onSave, initialDa
                 <label className="text-[9px] font-black text-slate-700 bg-[#CCE5CF] px-2 py-0.5 rounded-t-lg uppercase tracking-widest ml-1 inline-block">Forma de Pago</label>
                 <select name="condicionPago" value={formData.condicionPago} onChange={handleChange} className="w-full px-4 py-4 bg-[#CCE5CF] border-2 border-transparent focus:border-emerald-500 rounded-2xl font-black text-sm outline-none shadow-sm appearance-none">
                   <option value="Contado">Contado</option>
-                  <option value="Cta. Cte.">Cta. Cte.</option>
+                  <option value="Boleta contra Boleta">Boleta contra Boleta</option>
                 </select>
               </div>
             </div>
