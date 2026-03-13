@@ -1,183 +1,217 @@
--- Script SQL simplificado para crear tablas básicas de GESTOR_MAS
--- Ejecutar en PHPMyAdmin
+-- ======================================================
+-- GESTOR_MAS - SCRIPT DE REPARACIÓN TOTAL (HOSTINGER)
+-- ======================================================
 
--- Tabla de usuarios (base) - ESTRUCTURA CORREGIDA
+SET FOREIGN_KEY_CHECKS = 0;
+
+-- 1. TABLAS GLOBALES
 CREATE TABLE IF NOT EXISTS usuarios (
-    id INT AUTO_INCREMENT PRIMARY KEY,           -- usuario_id único del usuario
-    admin_id INT NULL,                           -- ID del administrador al que pertenece (NULL para administradores)
-    username VARCHAR(255),
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    admin_id VARCHAR(64) NOT NULL,
+    username VARCHAR(255) NOT NULL,
     password VARCHAR(255) NOT NULL,
-    email VARCHAR(255) NOT NULL UNIQUE,
+    email VARCHAR(255),
     nombre VARCHAR(255),
-    rol VARCHAR(50) DEFAULT 'Vendedor',
+    rol VARCHAR(50),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (admin_id) REFERENCES usuarios(id) ON DELETE SET NULL
+    INDEX (admin_id)
 );
 
--- Tabla de empresa
+CREATE TABLE IF NOT EXISTS agentes (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    admin_id VARCHAR(64) NOT NULL,
+    nombre VARCHAR(255),
+    zona VARCHAR(100),
+    comision DECIMAL(10,2),
+    telefono VARCHAR(50),
+    localidad VARCHAR(255),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX (admin_id)
+);
+
+CREATE TABLE IF NOT EXISTS transportistas (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    admin_id VARCHAR(64) NOT NULL,
+    empresa VARCHAR(255),
+    telefono VARCHAR(50),
+    patente VARCHAR(20),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX (admin_id)
+);
+
 CREATE TABLE IF NOT EXISTS empresa (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    admin_id VARCHAR(255),
+    admin_id VARCHAR(64) PRIMARY KEY,
     nombre VARCHAR(255),
     direccion TEXT,
     telefono VARCHAR(50),
     localidad VARCHAR(255),
-    actividad VARCHAR(255)
+    actividad VARCHAR(255),
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
 
--- Tabla de configuración
 CREATE TABLE IF NOT EXISTS configuracion (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    admin_id VARCHAR(255),
-    clave VARCHAR(255) NOT NULL,
-    valor TEXT,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    admin_id VARCHAR(64) NOT NULL,
+    clave VARCHAR(100) NOT NULL,
+    valor JSON NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (admin_id, clave)
 );
 
--- Tabla de caja
 CREATE TABLE IF NOT EXISTS caja (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    admin_id VARCHAR(255),
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    admin_id VARCHAR(64) NOT NULL,
     fecha DATE,
-    tipo VARCHAR(20),
+    tipo VARCHAR(50),
+    categoria VARCHAR(100),
     descripcion TEXT,
-    importe DECIMAL(10,2),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
--- Tabla de agentes (compartida, asignable por usuario_id)
-CREATE TABLE IF NOT EXISTS agentes (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    usuario_id INT NULL,
-    nombre VARCHAR(255),
-    telefono VARCHAR(50),
-    email VARCHAR(255),
-    notas TEXT,
+    monto DECIMAL(15,2) DEFAULT 0.00,
+    metodo_pago VARCHAR(50) DEFAULT 'Efectivo',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE SET NULL
+    INDEX (admin_id)
 );
 
--- Tabla de transportistas (compartida, asignable por usuario_id)
-CREATE TABLE IF NOT EXISTS transportistas (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    usuario_id INT NULL,
-    nombre VARCHAR(255),
-    telefono VARCHAR(50),
-    email VARCHAR(255),
+-- 2. TABLAS DINÁMICAS (VERSION _N)
+CREATE TABLE IF NOT EXISTS articulo_n (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    admin_id VARCHAR(64) NOT NULL,
+    codigo_barras VARCHAR(100),
+    descripcion VARCHAR(255) NOT NULL,
+    categoria VARCHAR(100),
+    proveedor VARCHAR(255),
+    costo DECIMAL(15,2) DEFAULT 0.00,
+    porcentaje DECIMAL(10,2) DEFAULT 0.00,
+    precio_venta DECIMAL(15,2) DEFAULT 0.00,
+    unidades INT DEFAULT 0,
+    unidad_bulto INT DEFAULT 1,
+    cantidad_minima INT DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX (admin_id)
+);
+
+CREATE TABLE IF NOT EXISTS clientes_n (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    admin_id VARCHAR(64) NOT NULL,
+    cuit VARCHAR(20),
+    razon_social VARCHAR(255) NOT NULL,
+    nombre_comercial VARCHAR(255),
     direccion TEXT,
+    telefono VARCHAR(50),
+    localidad VARCHAR(255),
+    horario VARCHAR(255),
+    agente VARCHAR(255),
+    transportista VARCHAR(255),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE SET NULL
-);
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    admin_id VARCHAR(255),
-    nombre VARCHAR(255),
-    telefono VARCHAR(50),
-    email VARCHAR(255),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE IF NOT EXISTS proveedores_n (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    admin_id VARCHAR(255),
-    nombre VARCHAR(255),
-    telefono VARCHAR(50),
-    email VARCHAR(255),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE IF NOT EXISTS agentes_n (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    admin_id VARCHAR(255),
-    nombre VARCHAR(255),
-    telefono VARCHAR(50),
-    email VARCHAR(255),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
--- REMOVIDO: transportistas_n ya no se usa, usar tabla transportistas compartida
-
-CREATE TABLE IF NOT EXISTS pedidos_n (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    admin_id VARCHAR(255),
-    fecha TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    total DECIMAL(10,2),
-    estado VARCHAR(50) DEFAULT 'pendiente',
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    INDEX (admin_id)
 );
 
 CREATE TABLE IF NOT EXISTS presupuesto_n (
-    presupuesto_id INT AUTO_INCREMENT PRIMARY KEY,
-    admin_id VARCHAR(255),
-    fecha TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    total DECIMAL(10,2),
-    estado VARCHAR(50) DEFAULT 'borrador',
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    presupuesto_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    admin_id VARCHAR(64) NOT NULL,
+    fecha DATE,
+    cliente VARCHAR(255),
+    nombre_comercial VARCHAR(255),
+    direccion TEXT,
+    cuit VARCHAR(20),
+    tipo VARCHAR(50) DEFAULT 'Presupuesto',
+    numero VARCHAR(20),
+    condicion VARCHAR(50),
+    estado VARCHAR(50) DEFAULT 'Pendiente',
+    descuento_global DECIMAL(10,2) DEFAULT 0.00,
+    total DECIMAL(15,2) DEFAULT 0.00,
+    items JSON,
+    agente_nombre VARCHAR(255),
+    agente_tel VARCHAR(50),
+    transportista_nombre VARCHAR(255),
+    cliente_tel VARCHAR(50),
+    cliente_localidad VARCHAR(255),
+    cliente_horario VARCHAR(255),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX (admin_id)
 );
 
--- Tablas con sufijos _j
+CREATE TABLE IF NOT EXISTS proveedores_n (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    admin_id VARCHAR(64) NOT NULL,
+    cuit VARCHAR(20),
+    razon_social VARCHAR(255) NOT NULL,
+    condicion_pago VARCHAR(100),
+    telefono VARCHAR(50),
+    direccion TEXT,
+    localidad VARCHAR(255),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX (admin_id)
+);
+
+-- 3. TABLAS DINÁMICAS (VERSION _J)
 CREATE TABLE IF NOT EXISTS articulo_j (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    admin_id VARCHAR(255),
-    descripcion VARCHAR(255),
-    precio DECIMAL(10,2),
-    stock INT DEFAULT 0,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    admin_id VARCHAR(64) NOT NULL,
+    codigo_barras VARCHAR(100),
+    descripcion VARCHAR(255) NOT NULL,
+    categoria VARCHAR(100),
+    proveedor VARCHAR(255),
+    costo DECIMAL(15,2) DEFAULT 0.00,
+    porcentaje DECIMAL(10,2) DEFAULT 0.00,
+    precio_venta DECIMAL(15,2) DEFAULT 0.00,
+    unidades INT DEFAULT 0,
+    unidad_bulto INT DEFAULT 1,
+    cantidad_minima INT DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX (admin_id)
 );
 
 CREATE TABLE IF NOT EXISTS clientes_j (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    admin_id VARCHAR(255),
-    razon_social VARCHAR(255),
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    admin_id VARCHAR(64) NOT NULL,
+    cuit VARCHAR(20),
+    razon_social VARCHAR(255) NOT NULL,
+    nombre_comercial VARCHAR(255),
+    direccion TEXT,
     telefono VARCHAR(50),
-    email VARCHAR(255),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE IF NOT EXISTS proveedores_j (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    admin_id VARCHAR(255),
-    razon_social VARCHAR(255),
-    telefono VARCHAR(50),
-    email VARCHAR(255),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
-
-
-CREATE TABLE IF NOT EXISTS pedidos_j (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    admin_id VARCHAR(255),
-    fecha TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    total DECIMAL(10,2),
-    estado VARCHAR(50) DEFAULT 'pendiente',
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    localidad VARCHAR(255),
+    horario VARCHAR(255),
+    agente VARCHAR(255),
+    transportista VARCHAR(255),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX (admin_id)
 );
 
 CREATE TABLE IF NOT EXISTS presupuesto_j (
-    presupuesto_id INT AUTO_INCREMENT PRIMARY KEY,
-    admin_id VARCHAR(255),
-    fecha TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    total DECIMAL(10,2),
-    estado VARCHAR(50) DEFAULT 'borrador',
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    presupuesto_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    admin_id VARCHAR(64) NOT NULL,
+    fecha DATE,
+    cliente VARCHAR(255),
+    nombre_comercial VARCHAR(255),
+    direccion TEXT,
+    cuit VARCHAR(20),
+    tipo VARCHAR(50) DEFAULT 'Presupuesto',
+    numero VARCHAR(20),
+    condicion VARCHAR(50),
+    estado VARCHAR(50) DEFAULT 'Pendiente',
+    descuento_global DECIMAL(10,2) DEFAULT 0.00,
+    total DECIMAL(15,2) DEFAULT 0.00,
+    items JSON,
+    agente_nombre VARCHAR(255),
+    agente_tel VARCHAR(50),
+    transportista_nombre VARCHAR(255),
+    cliente_tel VARCHAR(50),
+    cliente_localidad VARCHAR(255),
+    cliente_horario VARCHAR(255),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX (admin_id)
 );
 
--- Crear índices para mejorar rendimiento
-CREATE INDEX idx_admin_id ON usuarios(admin_id);
-CREATE INDEX idx_admin_id ON empresa(admin_id);
-CREATE INDEX idx_admin_id ON configuracion(admin_id);
-CREATE INDEX idx_admin_id ON caja(admin_id);
-CREATE INDEX idx_admin_id ON articulo_n(admin_id);
-CREATE INDEX idx_admin_id ON clientes_n(admin_id);
-CREATE INDEX idx_admin_id ON proveedores_n(admin_id);
-CREATE INDEX idx_admin_id ON pedidos_n(admin_id);
-CREATE INDEX idx_admin_id ON presupuesto_n(admin_id);
-CREATE INDEX idx_admin_id ON articulo_j(admin_id);
-CREATE INDEX idx_admin_id ON clientes_j(admin_id);
-CREATE INDEX idx_admin_id ON proveedores_j(admin_id);
-CREATE INDEX idx_admin_id ON pedidos_j(admin_id);
-CREATE INDEX idx_admin_id ON presupuesto_j(admin_id);
+CREATE TABLE IF NOT EXISTS proveedores_j (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    admin_id VARCHAR(64) NOT NULL,
+    cuit VARCHAR(20),
+    razon_social VARCHAR(255) NOT NULL,
+    condicion_pago VARCHAR(100),
+    telefono VARCHAR(50),
+    direccion TEXT,
+    localidad VARCHAR(255),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX (admin_id)
+);
 
--- Índices para tablas compartidas (agentes y transportistas)
-CREATE INDEX idx_usuario_id ON agentes(usuario_id);
-CREATE INDEX idx_usuario_id ON transportistas(usuario_id);
+SET FOREIGN_KEY_CHECKS = 1;
