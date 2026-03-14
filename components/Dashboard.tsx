@@ -502,7 +502,7 @@ const Dashboard: React.FC<any> = ({
                         <button onClick={() => toggleStopStatus(stop.id, 'completed')} className={`flex-1 py-2 rounded-xl text-[8px] font-black uppercase tracking-widest flex items-center justify-center gap-2 transition-all ${stop.status === 'completed' ? 'bg-emerald-600 text-white shadow-lg' : 'bg-slate-100 text-slate-500 hover:bg-emerald-50'}`}>
                            <CheckCircle2 size={14} /> Realizado
                         </button>
-                        <button onClick={() => toggleStopStatus(stop.id, 'failed')} className={`flex-1 py-2 rounded-xl text-[8px] font-black uppercase tracking-widest flex items-center justify-center gap-2 transition-all ${stop.status === 'failed' ? 'bg-rose-600 text-white shadow-lg' : 'bg-slate-100 text-slate-500 hover:bg-rose-50'}`}>
+                        <button onClick={() => toggleStopStatus(stop.id, 'failed')} className={`flex-1 py-2 rounded-xl text-[8px] font-black uppercase tracking-widest flex items-center justify-center gap-2 transition-all ${stop.status === 'failed' ? 'bg-rose-600 text-white shadow-lg' : 'bg-slate-100 text-slate-500 hover:bg-emerald-50'}`}>
                            <XCircle size={14} /> No Realizado
                         </button>
                         <button onClick={() => toggleStopStatus(stop.id, 'pending')} className={`px-4 py-2 rounded-xl text-[8px] font-black uppercase transition-all ${stop.status === 'pending' ? 'bg-blue-600 text-white shadow-lg' : 'bg-slate-100 text-slate-400'}`}>Reset</button>
