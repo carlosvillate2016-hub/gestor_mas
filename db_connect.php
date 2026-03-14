@@ -6,7 +6,7 @@
 $host = 'bisque-anteater-998469.hostingersite.com';
 $db   = 'u573652235_gestor_mas';
 $user = 'u573652235_gestor';
-$pass = 'Gestor2026jesus';
+$pass = 'Jesus1980eduardo';
 $port = 3306;
 $charset = 'utf8mb4';
 

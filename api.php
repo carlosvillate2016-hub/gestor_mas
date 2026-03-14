@@ -2,8 +2,8 @@
 /**
  * GESTOR_MAS - API Bridge (v68) - CORRECCIÓN DE MAPEADO Y LISTAS
  */
-error_reporting(0);
-ini_set('display_errors', 0);
+ob_start();
+error_reporting(0); 
 
 header("Access-Control-Allow-Origin: *");
 header("Content-Type: application/json; charset=UTF-8");
@@ -70,7 +70,7 @@ try {
     $isGlobal = in_array($baseTable, $globalTables);
     
     // Lógica de sufijos
-    $isJUser = ($adminId == '0ca6373096fdcc9b858b2edc942e0284' || $adminId == '1' || $adminId == '573652235');
+    $isJUser = ($adminId == 'c2e0ab9bcd978e1560f67ec35772851dd880' || $adminId == '1' || $adminId == '573652235');
     $suffix = $isJUser ? '_j' : '_n';
     
     // Descubrimiento de tabla real
@@ -99,33 +99,25 @@ try {
     // Identificar campo ID (presupuesto_id para ventas, id para el resto)
     $idField = in_array('presupuesto_id', $validColumns) ? 'presupuesto_id' : 'id';
 
-    // FETCH (Obtener datos)
+    // FETCH
     if ($action === 'fetch') {
-        // 1. Limpiamos el adminId de posibles espacios o saltos de línea
-        $cleanAdminId = trim((string)$adminId);
-        
         $sql = "SELECT * FROM `$tableName`";
         $params = [];
-        
         if ($hasAdminId) {
-            // Usamos BINARY para asegurar que la comparación sea exacta 
-            // y TRIM para ignorar espacios en la base de datos
-            $sql .= " WHERE TRIM(`admin_id`) = ?";
-            $params[] = $cleanAdminId;
+            $sql .= " WHERE admin_id = ?";
+            $params[] = (string)$adminId;
         }
-        
         $sql .= " ORDER BY `$idField` DESC";
         
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
+        $results = $stmt->fetchAll() ?: [];
         
-        // PDO::FETCH_ASSOC evita que se dupliquen los datos por índice numérico
-        $results = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        // Fallback para tablas globales si el filtro por admin_id no devuelve nada
+        if (count($results) === 0 && $isGlobal && $hasAdminId) {
+            $results = $pdo->query("SELECT * FROM `$tableName` LIMIT 200")->fetchAll() ?: [];
+        }
         
-        // DEBUG TEMPORAL: Si la lista está vacía, envíanos info para saber por qué
-        // Puedes descomentar la línea de abajo para ver qué está pasando en el navegador
-        // if (empty($results)) { sendJson(["debug" => "Vacio", "tabla_usada" => $tableName, "id_buscado" => $cleanAdminId]); }
-
         sendJson($results);
     }
 
