@@ -330,7 +330,6 @@ const App: React.FC = () => {
                     title="Pedidos Compra" 
                     columns={['Nombre', 'Direccion', 'Total', 'Fecha', 'Estado']} 
                     data={filteredOrders} 
-                    onAdd={() => setIsCreating(true)}
                     onEdit={setEditingItem} 
                     onDelete={(it) => handleDelete('pedidos', it.id)} 
                     enableDateFilter={true} 
@@ -348,7 +347,7 @@ const App: React.FC = () => {
                           </button>
                         )}
                         <div className="bg-white/10 px-4 py-2 rounded-xl border border-white/20 shadow-inner text-right">
-                           <p className="text-[7px] font-black uppercase text-emerald-100 tracking-widest">TOTAL PEDIDOS</p>
+                           <p className="text-[7px] font-black uppercase text-emerald-100 tracking-widest">TOTAL DÍA</p>
                            <p className="text-sm font-black text-white tracking-tighter">$ {totalPedidosDia.toLocaleString()}</p>
                         </div>
                       </div>
