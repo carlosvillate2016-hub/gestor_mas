@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v69) - RESOLUCIÓN DINÁMICA DE ADMIN_ID
+ * GESTOR_MAS - API Bridge (v70) - RESOLUCIÓN DINÁMICA DE ADMIN_ID
  */
 ob_start();
 error_reporting(0); 
@@ -29,33 +29,25 @@ try {
 
     // Función para resolver el admin_id real desde la DB
     function resolveLatestAdminId($id, $pdo) {
-        // ID Maestro proporcionado por el usuario
         $masterId = '0ca6373096fdcc9b858b2edc942e0284';
         
-        // 1. Si no hay ID, intentamos buscar el último administrador registrado
         if (empty($id)) {
             $stmt = $pdo->query("SELECT admin_id FROM usuarios WHERE rol = 'Administrador' ORDER BY id DESC LIMIT 1");
             $res = $stmt->fetch();
             return $res ? $res['admin_id'] : $masterId;
         }
 
-        // 2. Verificamos si el ID proporcionado existe, si no, buscamos el más reciente para ese usuario (por email/username si fuera necesario)
-        // Por ahora, validamos contra la existencia en la tabla usuarios
         $stmt = $pdo->prepare("SELECT admin_id FROM usuarios WHERE admin_id = ? LIMIT 1");
         $stmt->execute([$id]);
         if ($stmt->rowCount() > 0) {
             return $id;
         }
 
-        // 3. Si el ID no existe (cambió en la DB), devolvemos el ID del primer administrador encontrado
-        $stmt = $pdo->query("SELECT admin_id FROM usuarios WHERE rol = 'Administrador' ORDER BY id ASC LIMIT 1");
-        $res = $stmt->fetch();
-        return $res ? $res['admin_id'] : $masterId;
+        return $masterId;
     }
 
     if ($action === 'test') sendJson(["status" => "success", "database" => "connected"]);
 
-    // LOGIN
     if ($action === 'login') {
         $input = json_decode(file_get_contents("php://input"), true);
         $email = $input['email'] ?? '';
@@ -74,10 +66,8 @@ try {
         sendJson(["error" => "Credenciales incorrectas"], 401);
     }
 
-    // Resolver adminId real antes de continuar
     $adminId = resolveLatestAdminId($providedAdminId, $pdo);
 
-    // MAPEADO DE TABLAS
     $nameMap = [
         'articulos'=>'articulo', 'presupuestos'=>'presupuesto',
         'pedidos'=>'pedidos', 'clientes'=>'clientes',
@@ -91,7 +81,7 @@ try {
     $globalTables = ['usuarios', 'configuracion', 'caja', 'empresa', 'agentes', 'transportistas'];
     $isGlobal = in_array($baseTable, $globalTables);
     
-    // Lógica de sufijos incluyendo el nuevo ID maestro
+    // El ID 0ca6373096fdcc9b858b2edc942e0284 es JM (Tablas _j)
     $isJUser = (
         $adminId == '0ca6373096fdcc9b858b2edc942e0284' || 
         $adminId == 'c2e0ab9bcd978e1560f67ec35772851dd880' || 
@@ -102,7 +92,6 @@ try {
     
     $tableName = $isGlobal ? $baseName : ($baseName . $suffix);
     
-    // Verificación de existencia física de la tabla
     $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
     if ($check->rowCount() == 0) {
         $altSuffix = $isJUser ? '_n' : '_j';
@@ -116,7 +105,6 @@ try {
     $hasAdminId = in_array('admin_id', $validColumns);
     $idField = in_array('presupuesto_id', $validColumns) ? 'presupuesto_id' : 'id';
 
-    // FETCH
     if ($action === 'fetch') {
         $sql = "SELECT * FROM `$tableName`";
         $params = [];
@@ -129,16 +117,9 @@ try {
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
         $results = $stmt->fetchAll() ?: [];
-        
-        // Fallback global
-        if (count($results) === 0 && $isGlobal && $hasAdminId) {
-            $results = $pdo->query("SELECT * FROM `$tableName` LIMIT 200")->fetchAll() ?: [];
-        }
-        
         sendJson($results);
     }
 
-    // SAVE
     if ($action === 'save') {
         $input = json_decode(file_get_contents("php://input"), true);
         $idVal = $input[$idField] ?? $input['id'] ?? null;
@@ -167,7 +148,6 @@ try {
         sendJson(["status" => "success", "resolved_admin_id" => $adminId]);
     }
 
-    // DELETE
     if ($action === 'delete') {
         $idToDelete = $_GET['id'];
         $sql = "DELETE FROM `$tableName` WHERE `$idField` = ?";

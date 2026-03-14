@@ -42,7 +42,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   const [items, setItems] = useState<any[]>([]);
   const [selection, setSelection] = useState({ id: '', bultos: 1, qty: 1, price: 0, disc: 0 });
 
-  // Lógica de Arrastre (Draggable)
   const [position, setPosition] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
@@ -174,7 +173,8 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       precioUnitario: 0,
       descuento: 0,
       totalLinea: 0,
-      isManual: true
+      isManual: true,
+      proveedor: 'VARIOS'
     }]);
     setShowProductResults(false);
     setProductSearch('');
@@ -223,11 +223,9 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     const bultos = Number(selection.bultos);
     const disc = Number(selection.disc);
 
-    // Lógica de suma o duplicado
     const existingIdx = items.findIndex(it => String(it.articleId) === String(art.id) && it.precioUnitario > 0);
 
     if (price > 0 && existingIdx !== -1) {
-      // Si tiene precio y ya existe, sumamos
       const newItems = [...items];
       const it = { ...newItems[existingIdx] };
       it.cantidad += qty;
@@ -236,7 +234,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       newItems[existingIdx] = it;
       setItems(newItems);
     } else {
-      // Si el precio es 0 o no existe en la lista, agregamos como nuevo (permite duplicados de precio 0)
       setItems([...items, {
         id: Date.now(),
         articleId: art.id,
@@ -245,7 +242,8 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
         bultos: bultos,
         precioUnitario: price,
         descuento: disc,
-        totalLinea: qty * price * (1 - disc / 100)
+        totalLinea: qty * price * (1 - disc / 100),
+        proveedor: art.proveedor || 'S/D' // Guardamos el proveedor para futuros pedidos
       }]);
     }
 

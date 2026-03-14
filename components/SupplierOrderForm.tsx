@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { 
   X, Trash2, ShoppingCart, Loader2, Camera, Search, MapPin, 
-  Package, ChevronUp, ChevronDown, DollarSign
+  Package, ChevronUp, ChevronDown, DollarSign, FileText, Import
 } from 'lucide-react';
 
 const getLocalDate = () => {
@@ -10,7 +10,7 @@ const getLocalDate = () => {
   }).format(new Date());
 };
 
-const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], providers = [] }: any) => {
+const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], providers = [], budgets = [] }: any) => {
   const [formData, setFormData] = useState({ 
     id: null as number | null, 
     proveedor: '', 
@@ -26,19 +26,20 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const [showProductResults, setShowProductResults] = useState(false);
   const [providerSearch, setProviderSearch] = useState('');
   const [showProviderResults, setShowProviderResults] = useState(false);
+  const [showBudgetImport, setShowBudgetImport] = useState(false);
   
   const [selection, setSelection] = useState({ id: '', bultos: 1, qty: 1, price: 0, disc: 0 });
 
   const providerSearchRef = useRef<HTMLDivElement>(null);
   const productSearchRef = useRef<HTMLDivElement>(null);
+  const budgetImportRef = useRef<HTMLDivElement>(null);
 
-  // Lógica de Arrastre (Draggable) - VOLVIENDO A POSICIÓN ABSOLUTA
   const [position, setPosition] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
 
   useEffect(() => {
-    const width = Math.min(window.innerWidth * 0.9, 1152); // max-w-6xl
+    const width = Math.min(window.innerWidth * 0.9, 1152);
     const height = Math.min(window.innerHeight * 0.9, 800);
     const centerX = (window.innerWidth - width) / 2;
     const centerY = (window.innerHeight - height) / 2;
@@ -116,14 +117,14 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const art = articles.find((a: any) => String(a.id) === String(value));
       if (art) {
         next.price = Number(art.costo) || 0;
-        const ub = Number(art.unidad_bulto) || 0;
-        next.bultos = ub > 0 ? 1 : 0;
-        next.qty = ub > 0 ? ub : 1;
+        const ub = Number(art.unidad_bulto) || 1;
+        next.bultos = 1;
+        next.qty = ub;
       }
     } else if (field === 'bultos') {
       const art = articles.find((a: any) => String(a.id) === selection.id);
-      const ub = art ? Number(art.unidad_bulto) : 0;
-      if (ub > 0) next.qty = Number(value) * ub;
+      const ub = art ? Number(art.unidad_bulto) : 1;
+      next.qty = Number(value) * ub;
     }
     setSelection(next);
   };
@@ -142,6 +143,43 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     setItems([...items, newItem]);
     setSelection({ id: '', bultos: 1, qty: 1, price: 0, disc: 0 });
     setProductSearch('');
+  };
+
+  const handleImportFromBudget = (budget: any) => {
+    if (!formData.proveedor) {
+      alert("Seleccione primero un proveedor para filtrar los artículos de la venta.");
+      return;
+    }
+
+    let budgetItems = [];
+    try {
+      budgetItems = typeof budget.items === 'string' ? JSON.parse(budget.items) : budget.items;
+    } catch (e) { budgetItems = []; }
+
+    // Filtrar solo los items que pertenecen al proveedor seleccionado
+    const importedItems = budgetItems
+      .filter((it: any) => {
+        const art = articles.find(a => String(a.id) === String(it.articleId));
+        return art && art.proveedor === formData.proveedor;
+      })
+      .map((it: any) => {
+        const art = articles.find(a => String(a.id) === String(it.articleId));
+        return {
+          articleId: it.articleId,
+          descripcion: it.descripcion,
+          bultos: it.bultos || 0,
+          cantidad: it.cantidad || 0,
+          precioUnitario: art ? Number(art.costo) : 0,
+          totalLinea: (it.cantidad || 0) * (art ? Number(art.costo) : 0)
+        };
+      });
+
+    if (importedItems.length === 0) {
+      alert("Esta venta no contiene artículos del proveedor seleccionado.");
+    } else {
+      setItems([...items, ...importedItems]);
+      setShowBudgetImport(false);
+    }
   };
 
   return (
@@ -196,28 +234,53 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
             </div>
           </div>
 
-          <div className="relative" ref={providerSearchRef}>
-            <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">Seleccionar Proveedor</label>
-            <div className="relative">
-              <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 text-[#417646]" size={16} />
-              <input 
-                type="text" 
-                value={providerSearch}
-                onChange={(e) => { setProviderSearch(e.target.value); setShowProviderResults(true); }}
-                onFocus={() => setShowProviderResults(true)}
-                placeholder="Buscar proveedor..."
-                className="w-full pl-11 pr-4 py-3.5 bg-white border-none rounded-xl font-black text-[10px] outline-none shadow-sm"
-              />
-            </div>
-            {showProviderResults && (
-              <div className="absolute left-0 right-0 top-full mt-1 z-[150] bg-white rounded-xl shadow-2xl border border-black/5 max-h-[200px] overflow-y-auto">
-                {filteredProviders.map((p: any) => (
-                  <button key={p.id} onClick={() => { setFormData({...formData, proveedor: p.razon_social, proveedor_id: p.id}); setProviderSearch(p.razon_social); setShowProviderResults(false); }} className="w-full text-left p-3 hover:bg-emerald-50 border-b border-slate-50 text-[10px] font-black uppercase">
-                    {p.razon_social}
-                  </button>
-                ))}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="relative" ref={providerSearchRef}>
+              <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">Seleccionar Proveedor</label>
+              <div className="relative">
+                <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 text-[#417646]" size={16} />
+                <input 
+                  type="text" 
+                  value={providerSearch}
+                  onChange={(e) => { setProviderSearch(e.target.value); setShowProviderResults(true); }}
+                  onFocus={() => setShowProviderResults(true)}
+                  placeholder="Buscar proveedor..."
+                  className="w-full pl-11 pr-4 py-3.5 bg-white border-none rounded-xl font-black text-[10px] outline-none shadow-sm"
+                />
               </div>
-            )}
+              {showProviderResults && (
+                <div className="absolute left-0 right-0 top-full mt-1 z-[150] bg-white rounded-xl shadow-2xl border border-black/5 max-h-[200px] overflow-y-auto">
+                  {filteredProviders.map((p: any) => (
+                    <button key={p.id} onClick={() => { setFormData({...formData, proveedor: p.razon_social, proveedor_id: p.id}); setProviderSearch(p.razon_social); setShowProviderResults(false); }} className="w-full text-left p-3 hover:bg-emerald-50 border-b border-slate-50 text-[10px] font-black uppercase">
+                      {p.razon_social}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="relative" ref={budgetImportRef}>
+              <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">Importar de Venta/Presupuesto</label>
+              <button 
+                onClick={() => setShowBudgetImport(!showBudgetImport)}
+                className="w-full px-4 py-3.5 bg-emerald-600 text-white rounded-xl font-black text-[10px] uppercase tracking-widest flex items-center justify-center gap-2 shadow-lg active:scale-95 transition-all"
+              >
+                <Import size={16} /> {showBudgetImport ? 'Cerrar Lista' : 'Seleccionar Venta'}
+              </button>
+              {showBudgetImport && (
+                <div className="absolute left-0 right-0 top-full mt-1 z-[150] bg-white rounded-xl shadow-2xl border border-black/5 max-h-[250px] overflow-y-auto">
+                  {budgets.filter((b:any) => b.estado !== 'Anulado').map((b: any) => (
+                    <button key={b.presupuesto_id} onClick={() => handleImportFromBudget(b)} className="w-full text-left p-4 hover:bg-emerald-50 border-b border-slate-50 flex justify-between items-center group">
+                      <div>
+                        <p className="text-[10px] font-black text-slate-800 uppercase">N° {b.numero || b.presupuesto_id} - {b.cliente}</p>
+                        <p className="text-[8px] font-bold text-slate-400 uppercase">{b.fecha}</p>
+                      </div>
+                      <span className="text-[10px] font-black text-emerald-600">$ {Number(b.total).toLocaleString()}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="bg-[#417646] p-6 lg:p-10 rounded-[2.5rem] shadow-xl space-y-6">
