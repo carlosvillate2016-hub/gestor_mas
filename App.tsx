@@ -101,73 +101,70 @@ const App: React.FC = () => {
 
   useEffect(() => { if (session?.admin_id) syncData(); }, [session, syncData]);
 
-  // LOGICA DE SINCRONIZACIÓN MEJORADA: Vincula artículos con sus proveedores reales
+  // VINCULACIÓN ESTRICTA ARTÍCULO -> PROVEEDOR
   const syncOrdersWithBudget = async (budget: any, budgetId: any) => {
-    if (!budgetId || !data.articles || !data.providers) return;
+    if (!budgetId || !session?.admin_id) return;
 
-    // 1. Limpiar pedidos anteriores del mismo presupuesto
-    const resOrders = await fetch(`${API_URL}?action=fetch&table=pedidos&admin_id=${session.admin_id}`);
-    const serverOrders = await resOrders.json();
-    if (Array.isArray(serverOrders)) {
-      const toDelete = serverOrders.filter(o => String(o.presupuesto_id) === String(budgetId) && o.estado !== 'Pagado');
-      for (const order of toDelete) {
-        await fetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
+    try {
+      // 1. Limpiar pedidos no pagados de este presupuesto
+      const resOrders = await fetch(`${API_URL}?action=fetch&table=pedidos&admin_id=${session.admin_id}`);
+      const serverOrders = await resOrders.json();
+      if (Array.isArray(serverOrders)) {
+        const toDelete = serverOrders.filter(o => String(o.presupuesto_id) === String(budgetId) && o.estado !== 'Pagado');
+        for (const order of toDelete) {
+          await fetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
+        }
       }
-    }
 
-    // 2. Agrupar items por PROVEEDOR REAL definido en la ficha del artículo
-    const items = Array.isArray(budget.items) ? budget.items : [];
-    const providerMap = new Map<string, any[]>();
+      // 2. Agrupar por proveedor real
+      const items = Array.isArray(budget.items) ? budget.items : [];
+      const providerMap = new Map<string, any[]>();
 
-    items.forEach(it => {
-      // Buscamos el artículo original para saber quién es su proveedor real
-      const originalArt = data.articles.find((a: any) => String(a.id) === String(it.articleId));
-      if (!originalArt || !originalArt.proveedor) return; // Si no hay proveedor asignado en el artículo, no genera pedido
-
-      const pName = originalArt.proveedor.trim().toUpperCase();
-      if (['S/D', 'VARIOS', 'MANUAL', ''].includes(pName)) return;
-      
-      if (!providerMap.has(pName)) providerMap.set(pName, []);
-      providerMap.get(pName)?.push(it);
-    });
-
-    // 3. Crear pedidos por cada grupo encontrado
-    for (const [pName, pItems] of Array.from(providerMap.entries())) {
-      const provider = data.providers.find((p: any) => (p.razon_social || "").trim().toUpperCase() === pName);
-      if (!provider) continue;
-
-      let orderTotal = 0;
-      const consolidatedItems = pItems.map(it => {
-        const art = data.articles.find((a: any) => String(a.id) === String(it.articleId));
-        const cost = art ? Number(art.costo) : Number(it.precioUnitario || 0);
-        const lineTotal = Number(it.cantidad) * cost;
-        orderTotal += lineTotal;
-        return { ...it, precioUnitario: cost, totalLinea: lineTotal, proveedor: pName };
+      items.forEach(it => {
+        const pName = (it.proveedor || 'S/D').trim().toUpperCase();
+        if (['S/D', 'VARIOS', 'MANUAL', ''].includes(pName)) return;
+        if (!providerMap.has(pName)) providerMap.set(pName, []);
+        providerMap.get(pName)?.push(it);
       });
 
-      const payload = {
-        proveedor: provider.razon_social,
-        proveedor_id: provider.id,
-        proveedor_telefono: provider.telefono || '',
-        proveedor_localidad: provider.localidad || '',
-        proveedor_direccion: provider.direccion || '',
-        fecha: budget.fecha,
-        total: Math.round(orderTotal * 100) / 100,
-        estado: 'A Pagar',
-        items: consolidatedItems,
-        presupuesto_id: budgetId
-      };
+      // 3. Generar pedidos consolidados
+      for (const [pName, pItems] of Array.from(providerMap.entries())) {
+        const provider = data.providers.find((p: any) => (p.razon_social || "").trim().toUpperCase() === pName);
+        if (!provider) continue;
 
-      await fetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
+        let orderTotal = 0;
+        const processedItems = pItems.map(it => {
+          const art = data.articles.find((a: any) => String(a.id) === String(it.articleId));
+          const cost = art ? Number(art.costo) : Number(it.precioUnitario || 0);
+          const sub = Number(it.cantidad) * cost;
+          orderTotal += sub;
+          return { ...it, precioUnitario: cost, totalLinea: sub };
+        });
+
+        await fetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            proveedor: provider.razon_social,
+            proveedor_id: provider.id,
+            proveedor_telefono: provider.telefono || '',
+            proveedor_localidad: provider.localidad || '',
+            proveedor_direccion: provider.direccion || '',
+            fecha: budget.fecha,
+            total: Math.round(orderTotal * 100) / 100,
+            estado: 'A Pagar',
+            items: processedItems,
+            presupuesto_id: budgetId
+          })
+        });
+      }
+    } catch (e) {
+      console.error("Sync error:", e);
     }
   };
 
   const handleSave = async (table: string, payload: any) => {
-    if (!session) return;
+    if (!session?.admin_id) return;
     setIsSyncing(true);
     try {
       const res = await fetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, {
@@ -178,17 +175,22 @@ const App: React.FC = () => {
       const result = await res.json();
       if (result.error) throw new Error(result.error);
 
-      if (table === 'presupuestos') {
-        const bId = payload.presupuesto_id || result.last_id;
-        await syncOrdersWithBudget(payload, bId);
-        addToast("Sincronización de pedidos exitosa");
-      } else {
-        addToast("Guardado con éxito");
-      }
-
+      // Cierre inmediato de UI para fluidez
       setIsCreating(false);
       setEditingItem(null);
-      await syncData();
+      addToast("Operación exitosa");
+
+      // Procesos secundarios (no bloquean el cierre del formulario)
+      if (table === 'presupuestos') {
+        const bId = payload.presupuesto_id || result.last_id;
+        syncOrdersWithBudget(payload, bId).then(() => {
+          addToast("Pedidos sincronizados");
+          syncData();
+        });
+      } else {
+        syncData();
+      }
+
       return result;
     } catch (e: any) { 
       addToast(e.message, "error"); 
