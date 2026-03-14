@@ -177,23 +177,6 @@ const App: React.FC = () => {
     if (toPrint.length > 0) generateSalesPDF(toPrint);
   };
 
-  const mapBudgetForForm = (budget: any) => {
-    // Normaliza los campos para que coincidan con lo que InvoiceFormSimple espera
-    return {
-      ...budget,
-      // Asegura que exista el campo id (el presupuesto_id en la tabla)
-      id: budget.presupuesto_id,
-      // Convierte items a array si viene como string
-      items: budget.items ? (typeof budget.items === 'string' ? JSON.parse(budget.items) : budget.items) : [],
-      // Asegura que los campos de fecha estén en formato YYYY-MM-DD
-      fecha: budget.fecha ? budget.fecha.split('T')[0] : new Date().toISOString().split('T')[0],
-      // Otros campos que la forma espera
-      total: budget.total,
-      estado: budget.estado,
-      // ...cualquier otro campo que InvoiceFormSimple necesite
-    };
-  };
-
   if (isAuthChecking) {
     return (
       <div className="h-screen w-full flex flex-col items-center justify-center bg-[#F3CF7A]">
@@ -243,27 +226,12 @@ const App: React.FC = () => {
               <div className="animate-m3-sheet">
                  {currentView === ViewState.ARTICULOS && <ArticleForm onCancel={() => {setIsCreating(false); setEditingItem(null);}} initialData={editingItem} onSave={(p:any) => handleSave('articulos', p)} providers={data.providers} articles={data.articles} />}
                  {(currentView === ViewState.CLIENTES || currentView === ViewState.CLIENTES_MANTENIMIENTO) && <ClientForm onCancel={() => {setIsCreating(false); setEditingItem(null);}} initialData={editingItem} onSave={(p:any) => handleSave('clientes', p)} agents={data.agents} transporters={data.transporters} />}
-                 {currentView === ViewState.VENTAS && (
-                   // Cuando se edita un presupuesto, lo convertimos al formato que InvoiceFormSimple espera
-                   editingItem && setEditingItem(prev => prev) // keep reference
-                 )}
-                 {currentView === ViewState.VENTAS && editingItem && (
-                   <InvoiceFormSimple 
-                     onCancel={() => {setIsCreating(false); setEditingItem(null);}} 
-                     initialData={editingItem} 
-                     onSave={(p:any) => handleSave('presupuestos', p)} 
-                     nextId={data.budgets.length+1} 
-                     clients={data.clients} 
-                     articles={data.articles} 
-                     agents={data.agents}
-                   />
-                 )}
+                 {currentView === ViewState.VENTAS && <InvoiceFormSimple onCancel={() => {setIsCreating(false); setEditingItem(null);}} initialData={editingItem} onSave={(p:any) => handleSave('presupuestos', p)} nextId={data.budgets.length+1} clients={data.clients} articles={data.articles} agents={data.agents} />}
                  {currentView === ViewState.PEDIDOS && <SupplierOrderForm onCancel={() => {setIsCreating(false); setEditingItem(null);}} initialData={editingItem} onSave={(p:any) => handleSave('pedidos', p)} articles={data.articles} providers={data.providers} />}
-                 {currentView === ViewState.PROVEEDORES && <ProviderForm onCancel={() => {setIsCreating(false); setEditingItem(null);}} initialData={editingItem} onSave={(p:any) => handleSave('proveedores', p)} }
-                 {currentView === ViewState.AGENTE_MANTENIMIENTO && <AgentForm onCancel={() => {setIsCreating(false); setEditingItem(null);}} initialData={editingItem} onSave={(p:any) => handleSave('agentes', p)} }
-                 {currentView === ViewState.TRANSPORTISTA && <TransporterForm onCancel={() => {setIsCreating(false); setEditingItem(null);}} initialData={editingItem} onSave={(p:any) => handleSave('transportistas', p)} }
-                 {currentView === ViewState.USUARIOS && <UserForm onCancel={() => {setIsCreating(false); setEditingItem(null);}} initialData={editingItem} onSave={(p:any) => handleSave('usuarios', p)} }
-               )}
+                 {currentView === ViewState.PROVEEDORES && <ProviderForm onCancel={() => {setIsCreating(false); setEditingItem(null);}} initialData={editingItem} onSave={(p:any) => handleSave('proveedores', p)} />}
+                 {currentView === ViewState.AGENTE_MANTENIMIENTO && <AgentForm onCancel={() => {setIsCreating(false); setEditingItem(null);}} initialData={editingItem} onSave={(p:any) => handleSave('agentes', p)} />}
+                 {currentView === ViewState.TRANSPORTISTA && <TransporterForm onCancel={() => {setIsCreating(false); setEditingItem(null);}} initialData={editingItem} onSave={(p:any) => handleSave('transportistas', p)} />}
+                 {currentView === ViewState.USUARIOS && <UserForm onCancel={() => {setIsCreating(false); setEditingItem(null);}} initialData={editingItem} onSave={(p:any) => handleSave('usuarios', p)} />}
               </div>
             ) : (
               <>
@@ -276,11 +244,7 @@ const App: React.FC = () => {
                     columns={['Numero', 'Fecha', 'Cliente', 'Total', 'Estado']} 
                     data={filteredBudgets} 
                     onAdd={() => setIsCreating(true)} 
-                    onEdit={(row: any) => {
-                      // Convertimos el presupuesto a formato esperado por InvoiceFormSimple
-                      const normalized = mapBudgetForForm(row);
-                      setEditingItem(normalized);
-                    }} 
+                    onEdit={setEditingItem} 
                     onDelete={(it) => handleDelete('presupuestos', it.presupuesto_id)} 
                     showSearch={false} 
                     enableDateFilter={true} 

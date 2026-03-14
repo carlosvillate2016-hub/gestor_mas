@@ -20,7 +20,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   const productSearchRef = useRef<HTMLDivElement>(null);
 
   const [formData, setFormData] = useState({
-    presupuesto_id: null as number | null,
     fecha: today, 
     cliente: '', 
     nombre_comercial: '',
@@ -94,7 +93,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   useEffect(() => {
     if (initialData) {
       setFormData({ 
-        presupuesto_id: initialData.presupuesto_id ? Number(initialData.presupuesto_id) : null,
         fecha: initialData.fecha || today, 
         cliente: initialData.cliente || '', 
         nombre_comercial: initialData.nombre_comercial || '',
@@ -225,9 +223,11 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     const bultos = Number(selection.bultos);
     const disc = Number(selection.disc);
 
+    // Lógica de suma o duplicado
     const existingIdx = items.findIndex(it => String(it.articleId) === String(art.id) && it.precioUnitario > 0);
 
     if (price > 0 && existingIdx !== -1) {
+      // Si tiene precio y ya existe, sumamos
       const newItems = [...items];
       const it = { ...newItems[existingIdx] };
       it.cantidad += qty;
@@ -236,6 +236,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       newItems[existingIdx] = it;
       setItems(newItems);
     } else {
+      // Si el precio es 0 o no existe en la lista, agregamos como nuevo (permite duplicados de precio 0)
       setItems([...items, {
         id: Date.now(),
         articleId: art.id,

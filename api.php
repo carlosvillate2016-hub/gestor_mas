@@ -1,10 +1,9 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v70) - MEJORA EN GUARDADO Y ERRORES
+ * GESTOR_MAS - API Bridge (v69) - RESOLUCIÓN DINÁMICA DE ADMIN_ID
  */
 ob_start();
-error_reporting(E_ALL); 
-ini_set('display_errors', 0); // No mostrar errores como HTML
+error_reporting(0); 
 
 header("Access-Control-Allow-Origin: *");
 header("Content-Type: application/json; charset=UTF-8");
@@ -20,16 +19,7 @@ function sendJson($data, $code = 200) {
     exit;
 }
 
-// Capturador de errores fatales para devolver JSON
-register_shutdown_function(function() {
-    $error = error_get_last();
-    if ($error && ($error['type'] === E_ERROR || $error['type'] === E_PARSE || $error['type'] === E_COMPILE_ERROR)) {
-        sendJson(["error" => "Error crítico del servidor: " . $error['message']], 500);
-    }
-});
-
 try {
-    if (!file_exists('db_connect.php')) throw new Exception("Archivo de conexión no encontrado.");
     require_once 'db_connect.php';
     if (!isset($pdo)) throw new Exception("Base de datos no disponible.");
 
@@ -37,15 +27,30 @@ try {
     $baseTable = $_GET['table'] ?? '';
     $providedAdminId = $_GET['admin_id'] ?? '';
 
-    // Resolución de admin_id
-    function resolveAdminId($id, $pdo) {
+    // Función para resolver el admin_id real desde la DB
+    function resolveLatestAdminId($id, $pdo) {
+        // ID Maestro proporcionado por el usuario
         $masterId = '0ca6373096fdcc9b858b2edc942e0284';
-        if (empty($id) || $id === 'undefined' || $id === 'null') {
+        
+        // 1. Si no hay ID, intentamos buscar el último administrador registrado
+        if (empty($id)) {
             $stmt = $pdo->query("SELECT admin_id FROM usuarios WHERE rol = 'Administrador' ORDER BY id DESC LIMIT 1");
             $res = $stmt->fetch();
             return $res ? $res['admin_id'] : $masterId;
         }
-        return $id;
+
+        // 2. Verificamos si el ID proporcionado existe, si no, buscamos el más reciente para ese usuario (por email/username si fuera necesario)
+        // Por ahora, validamos contra la existencia en la tabla usuarios
+        $stmt = $pdo->prepare("SELECT admin_id FROM usuarios WHERE admin_id = ? LIMIT 1");
+        $stmt->execute([$id]);
+        if ($stmt->rowCount() > 0) {
+            return $id;
+        }
+
+        // 3. Si el ID no existe (cambió en la DB), devolvemos el ID del primer administrador encontrado
+        $stmt = $pdo->query("SELECT admin_id FROM usuarios WHERE rol = 'Administrador' ORDER BY id ASC LIMIT 1");
+        $res = $stmt->fetch();
+        return $res ? $res['admin_id'] : $masterId;
     }
 
     if ($action === 'test') sendJson(["status" => "success", "database" => "connected"]);
@@ -69,7 +74,8 @@ try {
         sendJson(["error" => "Credenciales incorrectas"], 401);
     }
 
-    $adminId = resolveAdminId($providedAdminId, $pdo);
+    // Resolver adminId real antes de continuar
+    $adminId = resolveLatestAdminId($providedAdminId, $pdo);
 
     // MAPEADO DE TABLAS
     $nameMap = [
@@ -85,15 +91,24 @@ try {
     $globalTables = ['usuarios', 'configuracion', 'caja', 'empresa', 'agentes', 'transportistas'];
     $isGlobal = in_array($baseTable, $globalTables);
     
-    $isJUser = (in_array($adminId, ['0ca6373096fdcc9b858b2edc942e0284', 'c2e0ab9bcd978e1560f67ec35772851dd880', '1', '573652235']));
+    // Lógica de sufijos incluyendo el nuevo ID maestro
+    $isJUser = (
+        $adminId == '0ca6373096fdcc9b858b2edc942e0284' || 
+        $adminId == 'c2e0ab9bcd978e1560f67ec35772851dd880' || 
+        $adminId == '1' || 
+        $adminId == '573652235'
+    );
     $suffix = $isJUser ? '_j' : '_n';
     
     $tableName = $isGlobal ? $baseName : ($baseName . $suffix);
     
-    // Verificar existencia de tabla
+    // Verificación de existencia física de la tabla
     $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
     if ($check->rowCount() == 0) {
-        $tableName = $baseName; // Fallback a tabla sin sufijo
+        $altSuffix = $isJUser ? '_n' : '_j';
+        $altTable = $baseName . $altSuffix;
+        $checkAlt = $pdo->query("SHOW TABLES LIKE '$altTable'");
+        $tableName = ($checkAlt->rowCount() > 0) ? $altTable : $baseName;
     }
 
     $qCols = $pdo->query("DESCRIBE `$tableName` ");
@@ -110,16 +125,22 @@ try {
             $params[] = (string)$adminId;
         }
         $sql .= " ORDER BY `$idField` DESC";
+        
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
-        sendJson($stmt->fetchAll() ?: []);
+        $results = $stmt->fetchAll() ?: [];
+        
+        // Fallback global
+        if (count($results) === 0 && $isGlobal && $hasAdminId) {
+            $results = $pdo->query("SELECT * FROM `$tableName` LIMIT 200")->fetchAll() ?: [];
+        }
+        
+        sendJson($results);
     }
 
     // SAVE
     if ($action === 'save') {
         $input = json_decode(file_get_contents("php://input"), true);
-        if (!$input) throw new Exception("Datos de entrada inválidos o vacíos.");
-
         $idVal = $input[$idField] ?? $input['id'] ?? null;
         
         $data = [];
@@ -132,28 +153,23 @@ try {
             }
         }
 
-        if ($idVal && $idVal !== 'null' && $idVal !== '') {
-            // UPDATE
+        if ($idVal) {
             $sets = []; $p = [];
             foreach ($data as $c => $v) { $sets[] = "`$c` = ?"; $p[] = $v; }
             $p[] = $idVal;
             $sql = "UPDATE `$tableName` SET " . implode(", ", $sets) . " WHERE `$idField` = ?";
-            $stmt = $pdo->prepare($sql);
-            $stmt->execute($p);
+            $pdo->prepare($sql)->execute($p);
         } else {
-            // INSERT
             $cols = array_keys($data);
             $sql = "INSERT INTO `$tableName` (`" . implode("`, `", $cols) . "`) VALUES (" . implode(",", array_fill(0, count($cols), "?")) . ")";
-            $stmt = $pdo->prepare($sql);
-            $stmt->execute(array_values($data));
+            $pdo->prepare($sql)->execute(array_values($data));
         }
         sendJson(["status" => "success", "resolved_admin_id" => $adminId]);
     }
 
     // DELETE
     if ($action === 'delete') {
-        $idToDelete = $_GET['id'] ?? null;
-        if (!$idToDelete) throw new Exception("ID no proporcionado para eliminar.");
+        $idToDelete = $_GET['id'];
         $sql = "DELETE FROM `$tableName` WHERE `$idField` = ?";
         $stmt = $pdo->prepare($sql);
         $stmt->execute([$idToDelete]);
