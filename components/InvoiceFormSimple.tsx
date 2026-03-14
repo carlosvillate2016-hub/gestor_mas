@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { 
   X, Trash2, Package, Camera, Search, MapPin, 
-  Loader2, DollarSign, PlusCircle
+  Loader2, DollarSign, PlusCircle, UserPlus
 } from 'lucide-react';
 
 const getLocalDateISO = () => {
@@ -122,27 +122,36 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   const discountAmount = useMemo(() => subtotal * (formData.descuento_global / 100), [subtotal, formData.descuento_global]);
   const totalFinal = useMemo(() => subtotal - discountAmount, [subtotal, discountAmount]);
 
+  // FILTRADO Y ORDEN ALFABÉTICO DE CLIENTES
   const filteredClients = useMemo(() => {
     const term = clientSearch.toLowerCase().trim();
-    if (!term) return clients.slice(0, 10);
-    return clients
-      .filter((c: any) => 
-        (c.direccion && c.direccion.toLowerCase().includes(term)) ||
-        (c.razon_social && c.razon_social.toLowerCase().includes(term)) ||
-        (c.nombre_comercial && c.nombre_comercial.toLowerCase().includes(term))
-      )
-      .slice(0, 20);
+    const filtered = clients.filter((c: any) => 
+      (c.direccion && c.direccion.toLowerCase().includes(term)) ||
+      (c.razon_social && c.razon_social.toLowerCase().includes(term)) ||
+      (c.nombre_comercial && c.nombre_comercial.toLowerCase().includes(term))
+    );
+    
+    // Ordenar alfabéticamente por Razón Social
+    return filtered.sort((a: any, b: any) => {
+      const nameA = (a.razon_social || "").toUpperCase();
+      const nameB = (b.razon_social || "").toUpperCase();
+      return nameA.localeCompare(nameB);
+    }).slice(0, 25);
   }, [clients, clientSearch]);
 
   const filteredArticles = useMemo(() => {
     const term = productSearch.toLowerCase().trim();
-    if (!term) return articles.slice(0, 10);
-    return articles
-      .filter((a: any) => 
-        (a.descripcion && a.descripcion.toLowerCase().includes(term)) ||
-        (a.categoria && a.categoria.toLowerCase().includes(term))
-      )
-      .slice(0, 20);
+    const filtered = articles.filter((a: any) => 
+      (a.descripcion && a.descripcion.toLowerCase().includes(term)) ||
+      (a.categoria && a.categoria.toLowerCase().includes(term))
+    );
+    
+    // Ordenar alfabéticamente por Descripción
+    return filtered.sort((a: any, b: any) => {
+      const descA = (a.descripcion || "").toUpperCase();
+      const descB = (b.descripcion || "").toUpperCase();
+      return descA.localeCompare(descB);
+    }).slice(0, 25);
   }, [articles, productSearch]);
 
   const selectClient = (c: any) => {
@@ -160,6 +169,16 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       cliente_horario: c.horario || ''
     }));
     setClientSearch(c.direccion || c.razon_social);
+    setShowClientResults(false);
+  };
+
+  const handleManualClient = () => {
+    setFormData(prev => ({
+      ...prev,
+      direccion: clientSearch,
+      cliente: clientSearch,
+      cliente_id: null
+    }));
     setShowClientResults(false);
   };
 
@@ -258,27 +277,41 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
 
           <div className="bg-white p-4 rounded-xl shadow-sm space-y-4">
             <div className="relative" ref={clientSearchRef}>
-              <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-2 block">Dirección de Entrega / Cliente</label>
+              <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-2 block">Dirección de Entrega / Cliente (Editable)</label>
               <div className="relative">
                 <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 text-[#417646]" size={16} />
                 <input 
                   type="text" 
                   value={clientSearch}
-                  onChange={(e) => { setClientSearch(e.target.value); setShowClientResults(true); }}
+                  onChange={(e) => { 
+                    setClientSearch(e.target.value); 
+                    setShowClientResults(true);
+                    // Actualizar dirección en tiempo real para permitir edición manual sobre lo cargado
+                    setFormData(prev => ({ ...prev, direccion: e.target.value }));
+                  }}
                   onFocus={() => setShowClientResults(true)}
                   placeholder="Escriba dirección o nombre..."
                   className="w-full pl-11 pr-4 py-3 bg-white border border-slate-200 rounded-xl font-black text-[10px] outline-none"
                 />
               </div>
               {showClientResults && (
-                <div className="absolute left-0 right-0 top-full mt-1 z-[150] bg-white rounded-xl shadow-2xl border border-black/5 max-h-[200px] overflow-y-auto">
+                <div className="absolute left-0 right-0 top-full mt-1 z-[150] bg-white rounded-xl shadow-2xl border border-black/5 max-h-[250px] overflow-y-auto">
+                  {clientSearch && (
+                    <button 
+                      onClick={handleManualClient}
+                      className="w-full text-left p-4 bg-blue-50 hover:bg-blue-100 border-b border-blue-200 flex items-center gap-3 text-blue-700"
+                    >
+                      <UserPlus size={18} />
+                      <span className="text-[10px] font-black uppercase tracking-widest">+ USAR DIRECCIÓN MANUAL</span>
+                    </button>
+                  )}
                   {filteredClients.map((c: any) => (
                     <button key={c.id} onClick={() => selectClient(c)} className="w-full text-left p-3 hover:bg-emerald-50 border-b border-slate-50 text-[10px] font-black uppercase">
-                      <span className="text-emerald-700">{c.direccion || 'S/D'}</span> - {c.razon_social}
+                      <span className="text-emerald-700">{c.razon_social}</span> - {c.direccion || 'S/D'}
                     </button>
                   ))}
                   {filteredClients.length === 0 && clientSearch && (
-                    <div className="p-4 text-center text-[10px] font-black text-slate-400 uppercase">No se encontraron clientes</div>
+                    <div className="p-4 text-center text-[10px] font-black text-slate-400 uppercase">No se encontraron coincidencias</div>
                   )}
                 </div>
               )}
