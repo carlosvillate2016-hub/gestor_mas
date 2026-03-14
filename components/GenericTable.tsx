@@ -152,45 +152,50 @@ const GenericTable: React.FC<GenericTableProps> = ({
   return (
     <div className="space-y-6 animate-m3-sheet max-w-[1200px] mx-auto w-full px-2 pb-20">
       
-      <div className="bg-[#417646] p-6 lg:px-8 lg:py-6 rounded-[3rem] shadow-2xl flex flex-col gap-6 border border-white/10 text-white">
-        <div className="flex flex-wrap items-center gap-4">
+      <div className="bg-[#417646] p-6 lg:px-10 lg:py-8 rounded-[3rem] shadow-2xl flex flex-col gap-6 border border-white/10 text-white">
+        <div className="flex flex-col md:flex-row items-center justify-between gap-6">
           
-          {/* 1. TÍTULO */}
-          {title && (
-            <h2 className="text-lg font-black uppercase tracking-tight whitespace-nowrap">{title}</h2>
-          )}
-
-          {/* 2. BUSQUEDA POR FECHA */}
-          {enableDateFilter && onDateChange && (
-            <div className="relative flex-1 min-w-[150px] max-w-[200px]">
-              <Calendar className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-300" size={18} />
-              <input 
-                type="date" 
-                value={selectedDate || ""} 
-                onChange={(e) => onDateChange(e.target.value)}
-                className="w-full pl-11 pr-4 py-3 bg-black/20 border border-white/10 rounded-2xl font-black text-xs outline-none text-white uppercase shadow-inner focus:bg-black/30 transition-all"
-              />
+          {/* TÍTULO (IZQUIERDA) */}
+          <div className="flex items-center gap-4 shrink-0">
+            <div className="w-12 h-12 bg-white/10 rounded-2xl flex items-center justify-center border border-white/10">
+              <List size={24} />
             </div>
-          )}
+            <h2 className="text-lg font-black uppercase tracking-tight whitespace-nowrap">{title}</h2>
+          </div>
 
-          {/* 3. BOTÓN + */}
-          {onAdd && (
-            <button 
-              onClick={onAdd} 
-              className="w-12 h-12 bg-white text-[#417646] rounded-xl flex items-center justify-center shadow-xl active:scale-90 transition-all shrink-0"
-              title={addButtonLabel || "Agregar"}
-            >
-              <Plus size={24} strokeWidth={3} />
-            </button>
-          )}
+          {/* CONTROLES (DERECHA) */}
+          <div className="flex flex-wrap items-center justify-center md:justify-end gap-4 flex-1">
+            
+            {/* BUSQUEDA POR FECHA */}
+            {enableDateFilter && onDateChange && (
+              <div className="relative w-full md:w-48">
+                <Calendar className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-300" size={18} />
+                <input 
+                  type="date" 
+                  value={selectedDate || ""} 
+                  onChange={(e) => onDateChange(e.target.value)}
+                  className="w-full pl-11 pr-4 py-3 bg-black/20 border border-white/10 rounded-2xl font-black text-xs outline-none text-white uppercase shadow-inner focus:bg-black/30 transition-all"
+                />
+              </div>
+            )}
 
-          {/* 4. BOTÓN IMPRIMIR Y 5. TOTAL DEL DIA (Vía extraHeaderContent) */}
-          <div className="flex items-center gap-4 ml-auto">
+            {/* BOTÓN AGREGAR */}
+            {onAdd && (
+              <button 
+                onClick={onAdd} 
+                className="h-12 px-6 bg-white text-[#417646] rounded-2xl flex items-center justify-center gap-2 shadow-xl active:scale-90 transition-all font-black text-[10px] uppercase tracking-widest"
+              >
+                <Plus size={18} strokeWidth={3} />
+                {addButtonLabel && <span className="hidden sm:inline">{addButtonLabel}</span>}
+              </button>
+            )}
+
+            {/* CONTENIDO EXTRA (IMPRIMIR Y TOTAL) */}
             {extraHeaderContent}
           </div>
         </div>
 
-        {/* BUSCADOR GENERAL (Debajo de la línea principal) */}
+        {/* BUSCADOR GENERAL (CONDICIONAL) */}
         {showSearch && (
           <div className="relative w-full">
             <Search className="absolute left-5 top-1/2 -translate-y-1/2 text-emerald-300" size={20} />
