@@ -36,7 +36,9 @@ const App: React.FC = () => {
   const [isSyncing, setIsSyncing] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
   const [toasts, setToasts] = useState<any[]>([]);
+  
   const [selectedOrderDate, setSelectedOrderDate] = useState(new Date().toISOString().split('T')[0]);
+  const [selectedVentaDate, setSelectedVentaDate] = useState(new Date().toISOString().split('T')[0]);
   
   const [selectedOrderIds, setSelectedOrderIds] = useState<any[]>([]);
   const [selectedBudgetIds, setSelectedBudgetIds] = useState<any[]>([]);
@@ -152,6 +154,16 @@ const App: React.FC = () => {
     finally { setIsSyncing(false); }
   };
 
+  const filteredBudgets = useMemo(() => {
+    if (!selectedVentaDate) return data.budgets;
+    return data.budgets.filter((b: any) => b.fecha === selectedVentaDate);
+  }, [data.budgets, selectedVentaDate]);
+
+  const filteredOrders = useMemo(() => {
+    if (!selectedOrderDate) return data.orders;
+    return data.orders.filter((o: any) => o.fecha === selectedOrderDate);
+  }, [data.orders, selectedOrderDate]);
+
   if (isAuthChecking) {
     return (
       <div className="h-screen w-full flex flex-col items-center justify-center bg-[#F3CF7A]">
@@ -212,11 +224,11 @@ const App: React.FC = () => {
               <>
                 {currentView === ViewState.PANEL && <Dashboard budgets={data.budgets} orders={data.orders} clients={data.clients} userName={session.nombre} userRole={session.rol} onNavigateToFollowUp={() => setCurrentView(ViewState.CLIENTES_SEGUIMIENTO)} />}
                 {currentView === ViewState.ARTICULOS && <GenericTable title="Inventario" columns={['Detalle', 'Costo', 'Venta', 'Fecha de Modificación']} data={data.articles} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('articulos', it.id)} enableDateFilter={false} showSearch={true} />}
-                {currentView === ViewState.VENTAS && <GenericTable title="Ventas y Facturación" columns={['Numero', 'Fecha', 'Cliente', 'Total', 'Estado']} data={data.budgets} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('presupuestos', it.presupuesto_id)} showSearch={false} enableSelection={true} selectedIds={selectedBudgetIds} onSelectionChange={setSelectedBudgetIds} />}
+                {currentView === ViewState.VENTAS && <GenericTable title="Ventas y Facturación" columns={['Numero', 'Fecha', 'Cliente', 'Total', 'Estado']} data={filteredBudgets} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('presupuestos', it.presupuesto_id)} showSearch={true} enableDateFilter={true} selectedDate={selectedVentaDate} onDateChange={setSelectedVentaDate} />}
                 {currentView === ViewState.CLIENTES_MANTENIMIENTO && <GenericTable title="Mantenimiento de Clientes" columns={['Nombre Comercial', 'Dirección', 'Teléfono', 'Localidad', 'Fecha de Creación']} data={data.clients} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('clientes', it.id)} enableDateFilter={false} showSearch={true} />}
                 {currentView === ViewState.CLIENTES_SEGUIMIENTO && <ClientFollowUpView clients={data.clients} budgets={data.budgets} />}
                 {currentView === ViewState.PROVEEDORES && <GenericTable title="Proveedores" columns={['Nombre', 'Dirección', 'Teléfono', 'Localidad', 'Forma de Pago']} data={data.providers} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('proveedores', it.id)} enableDateFilter={false} showSearch={true} />}
-                {currentView === ViewState.PEDIDOS && <GenericTable title="Pedidos Compra" columns={['Proveedor', 'Total', 'Fecha', 'Estado']} data={data.orders} onEdit={setEditingItem} onDelete={(it) => handleDelete('pedidos', it.id)} selectedDate={selectedOrderDate} onDateChange={setSelectedOrderDate} showSearch={false} enableSelection={true} selectedIds={selectedOrderIds} onSelectionChange={setSelectedOrderIds} />}
+                {currentView === ViewState.PEDIDOS && <GenericTable title="Pedidos Compra" columns={['Proveedor', 'Total', 'Fecha', 'Estado']} data={filteredOrders} onEdit={setEditingItem} onDelete={(it) => handleDelete('pedidos', it.id)} enableDateFilter={true} selectedDate={selectedOrderDate} onDateChange={setSelectedOrderDate} showSearch={true} />}
                 {currentView === ViewState.AGENTE_MANTENIMIENTO && <GenericTable title="Agentes" columns={['Nombre', 'Zona', 'Comision']} data={data.agents} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('agentes', it.id)} enableDateFilter={false} showSearch={true} />}
                 {currentView === ViewState.TRANSPORTISTA && <GenericTable title="Transportistas" columns={['Empresa', 'Telefono', 'Patente']} data={data.transporters} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('transportistas', it.id)} enableDateFilter={false} showSearch={true} />}
                 {currentView === ViewState.USUARIOS && <GenericTable title="Usuarios de Sistema" columns={['Nombre', 'Email', 'Rol']} data={data.users} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('usuarios', it.id)} enableDateFilter={false} showSearch={true} />}

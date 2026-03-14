@@ -42,7 +42,6 @@ const GenericTable: React.FC<GenericTableProps> = ({
     const normalize = (s: string) => String(s || '').toLowerCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, '');
     const normalizedCol = normalize(colName);
     
-    // 1. Mapeos manuales prioritarios
     const manualMap: any = {
       'proveedor': row.proveedor || row.razon_social,
       'nombre': row.nombre || row.razon_social || row.empresa,
@@ -73,7 +72,6 @@ const GenericTable: React.FC<GenericTableProps> = ({
       return manualMap[normalizedCol];
     }
 
-    // 2. Búsqueda dinámica por normalización de claves
     const keys = Object.keys(row);
     for (const key of keys) {
       if (normalize(key) === normalizedCol) {
@@ -118,7 +116,9 @@ const GenericTable: React.FC<GenericTableProps> = ({
         'Pagado': 'bg-emerald-100 text-emerald-700',
         'A Pagar': 'bg-amber-100 text-amber-700',
         'Pendiente': 'bg-slate-100 text-slate-600',
-        'Anulado': 'bg-rose-100 text-rose-600'
+        'Anulado': 'bg-rose-100 text-rose-600',
+        'Cobrado': 'bg-blue-100 text-blue-700',
+        'Firmado': 'bg-purple-100 text-purple-700'
       };
       return <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest ${colors[val] || 'bg-gray-100 text-gray-500'}`}>{val}</span>;
     }
@@ -141,6 +141,18 @@ const GenericTable: React.FC<GenericTableProps> = ({
         </div>
 
         <div className="flex flex-1 items-center gap-4 w-full md:w-auto justify-end">
+          {enableDateFilter && onDateChange && (
+            <div className="relative">
+              <Calendar className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-300" size={16} />
+              <input 
+                type="date" 
+                value={selectedDate || ""} 
+                onChange={(e) => onDateChange(e.target.value)}
+                className="pl-11 pr-4 py-3 bg-black/10 border border-white/5 rounded-2xl font-black text-[10px] outline-none text-white uppercase"
+              />
+            </div>
+          )}
+
           {showSearch && (
             <div className="relative flex-1 max-w-md">
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-300" size={18} />
