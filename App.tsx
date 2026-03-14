@@ -306,14 +306,14 @@ const App: React.FC = () => {
                     selectedIds={selectedBudgetIds}
                     onSelectionChange={setSelectedBudgetIds}
                     extraHeaderContent={
-                      <div className="flex items-center gap-4">
-                        <div className="bg-black/20 px-4 py-2 rounded-xl border border-white/10">
-                           <p className="text-[7px] font-black uppercase text-emerald-300">Total del Día</p>
-                           <p className="text-xs font-black">$ {totalVentasDia.toLocaleString()}</p>
+                      <div className="flex items-center gap-6">
+                        <div className="bg-emerald-600 px-8 py-4 rounded-[2rem] border-2 border-white/20 shadow-2xl">
+                           <p className="text-[9px] font-black uppercase text-emerald-100 tracking-widest mb-1">Total Facturado Hoy</p>
+                           <p className="text-2xl font-black text-white tracking-tighter">$ {totalVentasDia.toLocaleString()}</p>
                         </div>
                         {selectedBudgetIds.length > 0 && (
-                          <button onClick={handlePrintSelectedBudgets} className="w-12 h-12 bg-white text-emerald-700 rounded-full shadow-lg active:scale-90 transition-all flex items-center justify-center">
-                             <Printer size={20} />
+                          <button onClick={handlePrintSelectedBudgets} className="w-16 h-16 bg-white text-emerald-700 rounded-full shadow-2xl active:scale-90 transition-all flex items-center justify-center border-4 border-emerald-500/20">
+                             <Printer size={28} />
                           </button>
                         )}
                       </div>
@@ -340,14 +340,14 @@ const App: React.FC = () => {
                     selectedIds={selectedOrderIds}
                     onSelectionChange={setSelectedOrderIds}
                     extraHeaderContent={
-                      <div className="flex items-center gap-4">
-                        <div className="bg-black/20 px-4 py-2 rounded-xl border border-white/10">
-                           <p className="text-[7px] font-black uppercase text-emerald-300">Total del Día</p>
-                           <p className="text-xs font-black">$ {totalPedidosDia.toLocaleString()}</p>
+                      <div className="flex items-center gap-6">
+                        <div className="bg-emerald-600 px-8 py-4 rounded-[2rem] border-2 border-white/20 shadow-2xl">
+                           <p className="text-[9px] font-black uppercase text-emerald-100 tracking-widest mb-1">Total Pedidos Hoy</p>
+                           <p className="text-2xl font-black text-white tracking-tighter">$ {totalPedidosDia.toLocaleString()}</p>
                         </div>
                         {selectedOrderIds.length > 0 && (
-                          <button onClick={handlePrintSelectedOrders} className="w-12 h-12 bg-white text-emerald-700 rounded-full shadow-lg active:scale-90 transition-all flex items-center justify-center">
-                             <Printer size={20} />
+                          <button onClick={handlePrintSelectedOrders} className="w-16 h-16 bg-white text-emerald-700 rounded-full shadow-2xl active:scale-90 transition-all flex items-center justify-center border-4 border-emerald-500/20">
+                             <Printer size={28} />
                           </button>
                         )}
                       </div>

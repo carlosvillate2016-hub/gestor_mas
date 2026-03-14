@@ -177,6 +177,19 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     return { profitData, volumeData };
   }, [budgets, articles]);
 
+  const providerStats = useMemo(() => {
+    const map = new Map();
+    const safeOrders = Array.isArray(orders) ? orders : [];
+    safeOrders.filter(o => o.estado !== 'Anulado').forEach(o => {
+      const prov = o.proveedor || 'S/D';
+      map.set(prov, (map.get(prov) || 0) + Number(o.total || 0));
+    });
+    return Array.from(map.entries())
+      .map(([name, value]) => ({ name, value }))
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 8);
+  }, [orders]);
+
   return (
     <div className="space-y-8 animate-m3-sheet max-w-7xl mx-auto px-1 sm:px-4 pb-32">
       
@@ -276,7 +289,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8">
         <div className="premium-card p-6 lg:p-10 bg-white shadow-xl border border-black/5">
           <SectionHeader title="Rentabilidad por Producto" icon={Target} color="orange" />
           <div className="h-[380px]">
@@ -301,6 +314,21 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
                   {articleStats.volumeData.map((_, i) => <Cell key={`v-${i}`} fill={PROVIDER_COLORS[i % PROVIDER_COLORS.length]} />)}
                 </Pie>
                 <Tooltip formatter={(val: any) => `${val} Unid.`} isAnimationActive={true} />
+                <Legend verticalAlign="bottom" wrapperStyle={{fontSize: 8, fontWeight: 900, textTransform: 'uppercase', paddingTop: 20}} />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        <div className="premium-card p-6 lg:p-10 bg-white shadow-xl border border-black/5">
+          <SectionHeader title="Compras por Proveedor" icon={Truck} color="blue" />
+          <div className="h-[380px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie data={providerStats} cx="50%" cy="50%" innerRadius="40%" outerRadius="70%" dataKey="value" stroke="none" isAnimationActive={true} label={({name, percent}) => `${name.split(' ')[0]} (${(percent * 100).toFixed(0)}%)`}>
+                  {providerStats.map((_, i) => <Cell key={`p-${i}`} fill={PROVIDER_COLORS[i % PROVIDER_COLORS.length]} />)}
+                </Pie>
+                <Tooltip formatter={(val: any) => `$${val.toLocaleString()}`} isAnimationActive={true} />
                 <Legend verticalAlign="bottom" wrapperStyle={{fontSize: 8, fontWeight: 900, textTransform: 'uppercase', paddingTop: 20}} />
               </PieChart>
             </ResponsiveContainer>

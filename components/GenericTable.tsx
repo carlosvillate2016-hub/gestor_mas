@@ -147,26 +147,26 @@ const GenericTable: React.FC<GenericTableProps> = ({
   return (
     <div className="space-y-6 animate-m3-sheet max-w-[1200px] mx-auto w-full px-2">
       
-      <div className="bg-[#417646] p-4 lg:px-10 lg:py-6 rounded-[3rem] shadow-2xl flex flex-col md:flex-row items-center justify-between text-white border border-white/10 gap-4">
+      <div className="bg-[#417646] p-6 lg:px-10 lg:py-8 rounded-[3rem] shadow-2xl flex flex-col md:flex-row items-center justify-between text-white border border-white/10 gap-6">
         <div className="flex items-center gap-6 w-full md:w-auto">
-          <div className="w-12 h-12 bg-white/10 rounded-2xl flex items-center justify-center border border-white/10 shrink-0">
-            <List size={24} />
+          <div className="w-14 h-14 bg-white/10 rounded-2xl flex items-center justify-center border border-white/10 shrink-0">
+            <List size={28} />
           </div>
           <div>
-            <h2 className="text-sm lg:text-base font-black uppercase tracking-[0.1em] text-emerald-300">{title}</h2>
-            <p className="text-[8px] font-black text-emerald-300/80 uppercase tracking-[0.2em] mt-0.5">{filteredData.length} REGISTROS</p>
+            <h2 className="text-base lg:text-lg font-black uppercase tracking-[0.1em] text-emerald-300">{title}</h2>
+            <p className="text-[9px] font-black text-emerald-300/80 uppercase tracking-[0.2em] mt-0.5">{filteredData.length} REGISTROS</p>
           </div>
         </div>
 
-        <div className="flex flex-1 items-center gap-4 w-full md:w-auto justify-end">
+        <div className="flex flex-1 items-center gap-6 w-full md:w-auto justify-end">
           {enableDateFilter && onDateChange && (
-            <div className="relative">
-              <Calendar className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-300" size={16} />
+            <div className="relative flex-1 md:flex-none">
+              <Calendar className="absolute left-5 top-1/2 -translate-y-1/2 text-emerald-300" size={20} />
               <input 
                 type="date" 
                 value={selectedDate || ""} 
                 onChange={(e) => onDateChange(e.target.value)}
-                className="pl-11 pr-4 py-3 bg-black/10 border border-white/5 rounded-2xl font-black text-[10px] outline-none text-white uppercase"
+                className="w-full md:w-56 pl-14 pr-6 py-4 bg-black/20 border border-white/10 rounded-2xl font-black text-xs outline-none text-white uppercase shadow-inner focus:bg-black/30 transition-all"
               />
             </div>
           )}
@@ -175,20 +175,20 @@ const GenericTable: React.FC<GenericTableProps> = ({
 
           {showSearch && (
             <div className="relative flex-1 max-w-md">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-300" size={18} />
+              <Search className="absolute left-5 top-1/2 -translate-y-1/2 text-emerald-300" size={22} />
               <input 
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Búsqueda inteligente..."
-                className="w-full pl-11 pr-4 py-3 bg-black/10 border border-white/5 rounded-2xl font-black text-[10px] outline-none text-white placeholder:text-emerald-300/50 uppercase"
+                placeholder="BUSCAR..."
+                className="w-full pl-14 pr-6 py-4 bg-black/20 border border-white/10 rounded-2xl font-black text-xs outline-none text-white placeholder:text-emerald-300/50 uppercase shadow-inner focus:bg-black/30 transition-all"
               />
             </div>
           )}
           
           {onAdd && (
-            <button onClick={onAdd} className="w-12 h-12 bg-white/10 hover:bg-white/20 text-white rounded-full flex items-center justify-center border border-white/20 transition-all active:scale-90 shadow-lg shrink-0">
-                <Plus size={24} strokeWidth={3} />
+            <button onClick={onAdd} className="w-14 h-14 bg-white/10 hover:bg-white/20 text-white rounded-full flex items-center justify-center border border-white/20 transition-all active:scale-90 shadow-lg shrink-0">
+                <Plus size={28} strokeWidth={3} />
             </button>
           )}
         </div>
