@@ -101,36 +101,37 @@ const App: React.FC = () => {
 
   useEffect(() => { if (session?.admin_id) syncData(); }, [session, syncData]);
 
-  // CONSOLIDACIÓN POR PROVEEDOR (EVITA DUPLICADOS)
+  // LOGICA DE SINCRONIZACIÓN MEJORADA: Vincula artículos con sus proveedores reales
   const syncOrdersWithBudget = async (budget: any, budgetId: any) => {
-    if (!budgetId) return;
+    if (!budgetId || !data.articles || !data.providers) return;
 
-    // 1. Borrar pedidos previos del mismo presupuesto (que no estén pagados)
+    // 1. Limpiar pedidos anteriores del mismo presupuesto
     const resOrders = await fetch(`${API_URL}?action=fetch&table=pedidos&admin_id=${session.admin_id}`);
     const serverOrders = await resOrders.json();
-    
     if (Array.isArray(serverOrders)) {
-      const toDelete = serverOrders.filter(o => 
-        String(o.presupuesto_id) === String(budgetId) && o.estado !== 'Pagado'
-      );
+      const toDelete = serverOrders.filter(o => String(o.presupuesto_id) === String(budgetId) && o.estado !== 'Pagado');
       for (const order of toDelete) {
         await fetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
       }
     }
 
-    // 2. Agrupar items por PROVEEDOR ÚNICO
+    // 2. Agrupar items por PROVEEDOR REAL definido en la ficha del artículo
     const items = Array.isArray(budget.items) ? budget.items : [];
     const providerMap = new Map<string, any[]>();
 
     items.forEach(it => {
-      const pName = (it.proveedor || 'S/D').trim().toUpperCase();
+      // Buscamos el artículo original para saber quién es su proveedor real
+      const originalArt = data.articles.find((a: any) => String(a.id) === String(it.articleId));
+      if (!originalArt || !originalArt.proveedor) return; // Si no hay proveedor asignado en el artículo, no genera pedido
+
+      const pName = originalArt.proveedor.trim().toUpperCase();
       if (['S/D', 'VARIOS', 'MANUAL', ''].includes(pName)) return;
       
       if (!providerMap.has(pName)) providerMap.set(pName, []);
       providerMap.get(pName)?.push(it);
     });
 
-    // 3. Crear UN SOLO pedido por cada proveedor encontrado
+    // 3. Crear pedidos por cada grupo encontrado
     for (const [pName, pItems] of Array.from(providerMap.entries())) {
       const provider = data.providers.find((p: any) => (p.razon_social || "").trim().toUpperCase() === pName);
       if (!provider) continue;
@@ -139,8 +140,9 @@ const App: React.FC = () => {
       const consolidatedItems = pItems.map(it => {
         const art = data.articles.find((a: any) => String(a.id) === String(it.articleId));
         const cost = art ? Number(art.costo) : Number(it.precioUnitario || 0);
-        orderTotal += (Number(it.cantidad) * cost);
-        return { ...it, precioUnitario: cost, totalLinea: Number(it.cantidad) * cost };
+        const lineTotal = Number(it.cantidad) * cost;
+        orderTotal += lineTotal;
+        return { ...it, precioUnitario: cost, totalLinea: lineTotal, proveedor: pName };
       });
 
       const payload = {
@@ -179,7 +181,7 @@ const App: React.FC = () => {
       if (table === 'presupuestos') {
         const bId = payload.presupuesto_id || result.last_id;
         await syncOrdersWithBudget(payload, bId);
-        addToast("Consolidación completada");
+        addToast("Sincronización de pedidos exitosa");
       } else {
         addToast("Guardado con éxito");
       }
