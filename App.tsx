@@ -113,12 +113,10 @@ const App: React.FC = () => {
     if (session && session.admin_id) syncData();
   }, [session, syncData]);
 
-  // Función auxiliar para generar pedidos automáticos desde una venta
-  const generateOrdersFromBudget = async (budget: any) => {
+  const generateOrdersFromBudget = async (budget: any, realPresupuestoId: any) => {
     const items = Array.isArray(budget.items) ? budget.items : [];
     if (items.length === 0) return;
 
-    // Agrupar items por nombre de proveedor
     const groups: Record<string, any[]> = {};
     items.forEach(it => {
       const provName = it.proveedor || 'S/D';
@@ -127,26 +125,19 @@ const App: React.FC = () => {
     });
 
     for (const provName of Object.keys(groups)) {
-      // Ignorar items sin proveedor asignado o genéricos
       if (provName === 'S/D' || provName === 'VARIOS' || provName === 'SIN PROVEEDOR') continue;
 
       const provItems = groups[provName];
       const provider = data.providers.find((p: any) => p.razon_social === provName);
-      
       if (!provider) continue;
 
-      // Calcular total de costo para este pedido específico
       let orderTotal = 0;
       const orderItems = provItems.map(it => {
         const art = data.articles.find((a: any) => String(a.id) === String(it.articleId));
         const cost = art ? Number(art.costo) : 0;
         const totalItemCost = Number(it.cantidad) * cost;
         orderTotal += totalItemCost;
-        return {
-          ...it,
-          precioUnitario: cost,
-          totalLinea: totalItemCost
-        };
+        return { ...it, precioUnitario: cost, totalLinea: totalItemCost };
       });
 
       const orderPayload = {
@@ -159,10 +150,9 @@ const App: React.FC = () => {
         total: orderTotal,
         estado: 'A Pagar',
         items: orderItems,
-        presupuesto_id: budget.presupuesto_id || null
+        presupuesto_id: realPresupuestoId
       };
 
-      // Guardar el pedido generado
       await fetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -183,9 +173,8 @@ const App: React.FC = () => {
       const result = await res.json();
       if (result.error) throw new Error(result.error);
 
-      // Lógica especial: Si es una venta nueva, generar pedidos automáticos
       if (table === 'presupuestos' && !payload.presupuesto_id) {
-        await generateOrdersFromBudget(payload);
+        await generateOrdersFromBudget(payload, result.last_id);
         addToast("Venta y Pedidos generados");
       } else {
         addToast("Guardado con éxito");
@@ -194,8 +183,13 @@ const App: React.FC = () => {
       setIsCreating(false);
       setEditingItem(null);
       syncData();
-    } catch (e: any) { addToast(e.message, "error"); }
-    finally { setIsSyncing(false); }
+      return result;
+    } catch (e: any) { 
+      addToast(e.message, "error"); 
+      return { error: e.message };
+    } finally { 
+      setIsSyncing(false); 
+    }
   };
 
   const handleDelete = async (table: string, id: any) => {

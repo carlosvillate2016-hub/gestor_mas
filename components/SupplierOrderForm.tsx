@@ -88,7 +88,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   useEffect(() => {
     if (initialData) {
       setFormData({ 
-        id: initialData.id, 
+        id: initialData.id ? Number(initialData.id) : null, 
         proveedor: initialData.proveedor || '', 
         proveedor_id: initialData.proveedor_id ? Number(initialData.proveedor_id) : null,
         proveedor_telefono: initialData.proveedor_telefono || '',
@@ -100,7 +100,12 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         presupuesto_id: initialData.presupuesto_id ? Number(initialData.presupuesto_id) : null
       });
       setProviderSearch(initialData.proveedor || '');
-      setItems(Array.isArray(initialData.items) ? initialData.items : []);
+      
+      let loadedItems = [];
+      try {
+        loadedItems = typeof initialData.items === 'string' ? JSON.parse(initialData.items) : (Array.isArray(initialData.items) ? initialData.items : []);
+      } catch(e) { loadedItems = []; }
+      setItems(loadedItems);
     }
   }, [initialData]);
 
@@ -123,7 +128,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     setFormData(prev => ({
       ...prev,
       proveedor: p.razon_social,
-      proveedor_id: p.id,
+      proveedor_id: p.id ? Number(p.id) : null,
       proveedor_telefono: p.telefono || '',
       proveedor_direccion: p.direccion || '',
       proveedor_localidad: p.localidad || ''
@@ -159,7 +164,8 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       bultos: Number(selection.bultos),
       cantidad: Number(selection.qty),
       precioUnitario: Number(selection.price),
-      totalLinea: Math.round(Number(selection.qty) * Number(selection.price) * 100) / 100
+      totalLinea: Math.round(Number(selection.qty) * Number(selection.price) * 100) / 100,
+      proveedor: art?.proveedor || 'S/D'
     };
     setItems([...items, newItem]);
     setSelection({ id: '', bultos: 1, qty: 1, price: 0, disc: 0 });
@@ -190,7 +196,8 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
           bultos: it.bultos || 0,
           cantidad: it.cantidad || 0,
           precioUnitario: art ? Number(art.costo) : 0,
-          totalLinea: (it.cantidad || 0) * (art ? Number(art.costo) : 0)
+          totalLinea: (it.cantidad || 0) * (art ? Number(art.costo) : 0),
+          proveedor: formData.proveedor
         };
       });
 
@@ -198,7 +205,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       alert("Esta venta no contiene artículos del proveedor seleccionado.");
     } else {
       setItems([...items, ...importedItems]);
-      setFormData(prev => ({ ...prev, presupuesto_id: budget.presupuesto_id }));
+      setFormData(prev => ({ ...prev, presupuesto_id: Number(budget.presupuesto_id) }));
       setShowBudgetImport(false);
     }
   };
@@ -362,7 +369,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
                  </div>
                  <div className="flex items-center gap-4">
                     <span className="text-[11px] font-black text-emerald-700">$ {it.totalLinea.toLocaleString()}</span>
-                    <button onClick={() => setItems(items.filter((_, i) => i !== idx))} className="text-rose-400 p-1.5 hover:bg-rose-50 rounded-lg"><Trash2 size={14} /></button>
+                    <button onClick={() => setItems(items.filter((_, i) => i !== idx))} className="text-rose-400 p-1 hover:bg-rose-50 rounded-lg"><Trash2 size={14} /></button>
                  </div>
                </div>
              ))}
