@@ -122,7 +122,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   const discountAmount = useMemo(() => subtotal * (formData.descuento_global / 100), [subtotal, formData.descuento_global]);
   const totalFinal = useMemo(() => subtotal - discountAmount, [subtotal, discountAmount]);
 
-  // FILTRADO Y ORDEN ALFABÉTICO DE CLIENTES
   const filteredClients = useMemo(() => {
     const term = clientSearch.toLowerCase().trim();
     const filtered = clients.filter((c: any) => 
@@ -130,13 +129,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       (c.razon_social && c.razon_social.toLowerCase().includes(term)) ||
       (c.nombre_comercial && c.nombre_comercial.toLowerCase().includes(term))
     );
-    
-    // Ordenar alfabéticamente por Razón Social
-    return filtered.sort((a: any, b: any) => {
-      const nameA = (a.razon_social || "").toUpperCase();
-      const nameB = (b.razon_social || "").toUpperCase();
-      return nameA.localeCompare(nameB);
-    }).slice(0, 25);
+    return filtered.sort((a: any, b: any) => (a.razon_social || "").localeCompare(b.razon_social || "")).slice(0, 25);
   }, [clients, clientSearch]);
 
   const filteredArticles = useMemo(() => {
@@ -145,13 +138,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       (a.descripcion && a.descripcion.toLowerCase().includes(term)) ||
       (a.categoria && a.categoria.toLowerCase().includes(term))
     );
-    
-    // Ordenar alfabéticamente por Descripción
-    return filtered.sort((a: any, b: any) => {
-      const descA = (a.descripcion || "").toUpperCase();
-      const descB = (b.descripcion || "").toUpperCase();
-      return descA.localeCompare(descB);
-    }).slice(0, 25);
+    return filtered.sort((a: any, b: any) => (a.descripcion || "").localeCompare(b.descripcion || "")).slice(0, 25);
   }, [articles, productSearch]);
 
   const selectClient = (c: any) => {
@@ -173,12 +160,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   };
 
   const handleManualClient = () => {
-    setFormData(prev => ({
-      ...prev,
-      direccion: clientSearch,
-      cliente: clientSearch,
-      cliente_id: null
-    }));
+    setFormData(prev => ({ ...prev, direccion: clientSearch, cliente: clientSearch, cliente_id: null }));
     setShowClientResults(false);
   };
 
@@ -202,11 +184,25 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     const newItems = [...items];
     const it = { ...newItems[idx], [field]: value };
     
-    if (field === 'cantidad' || field === 'precioUnitario' || field === 'descuento') {
-      const qty = field === 'cantidad' ? Number(value) : Number(it.cantidad);
+    const art = articles.find((a: any) => String(a.id) === String(it.articleId));
+    const ub = art?.unidad_bulto || 1;
+
+    if (field === 'cantidad') {
+      const qty = Number(value);
+      const isMultiple = qty > 0 && qty % ub === 0;
+      it.bultos = isMultiple ? qty / ub : 0;
+      it.totalLinea = qty * Number(it.precioUnitario) * (1 - Number(it.descuento) / 100);
+    } else if (field === 'bultos') {
+      const bultos = Number(value);
+      it.cantidad = bultos * ub;
+      it.totalLinea = it.cantidad * Number(it.precioUnitario) * (1 - Number(it.descuento) / 100);
+    } else if (field === 'precioUnitario' || field === 'descuento') {
+      const qty = Number(it.cantidad);
       const price = field === 'precioUnitario' ? Number(value) : Number(it.precioUnitario);
       const disc = field === 'descuento' ? Number(value) : Number(it.descuento);
       it.totalLinea = qty * price * (1 - disc / 100);
+    } else if (field === 'descripcion') {
+      it.descripcion = value;
     }
     
     newItems[idx] = it;
@@ -283,12 +279,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                 <input 
                   type="text" 
                   value={clientSearch}
-                  onChange={(e) => { 
-                    setClientSearch(e.target.value); 
-                    setShowClientResults(true);
-                    // Actualizar dirección en tiempo real para permitir edición manual sobre lo cargado
-                    setFormData(prev => ({ ...prev, direccion: e.target.value }));
-                  }}
+                  onChange={(e) => { setClientSearch(e.target.value); setShowClientResults(true); setFormData(prev => ({ ...prev, direccion: e.target.value })); }}
                   onFocus={() => setShowClientResults(true)}
                   placeholder="Escriba dirección o nombre..."
                   className="w-full pl-11 pr-4 py-3 bg-white border border-slate-200 rounded-xl font-black text-[10px] outline-none"
@@ -297,10 +288,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
               {showClientResults && (
                 <div className="absolute left-0 right-0 top-full mt-1 z-[150] bg-white rounded-xl shadow-2xl border border-black/5 max-h-[250px] overflow-y-auto">
                   {clientSearch && (
-                    <button 
-                      onClick={handleManualClient}
-                      className="w-full text-left p-4 bg-blue-50 hover:bg-blue-100 border-b border-blue-200 flex items-center gap-3 text-blue-700"
-                    >
+                    <button onClick={handleManualClient} className="w-full text-left p-4 bg-blue-50 hover:bg-blue-100 border-b border-blue-200 flex items-center gap-3 text-blue-700">
                       <UserPlus size={18} />
                       <span className="text-[10px] font-black uppercase tracking-widest">+ USAR DIRECCIÓN MANUAL</span>
                     </button>
@@ -310,9 +298,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                       <span className="text-emerald-700">{c.razon_social}</span> - {c.direccion || 'S/D'}
                     </button>
                   ))}
-                  {filteredClients.length === 0 && clientSearch && (
-                    <div className="p-4 text-center text-[10px] font-black text-slate-400 uppercase">No se encontraron coincidencias</div>
-                  )}
                 </div>
               )}
             </div>
@@ -331,10 +316,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
               />
               {showProductResults && (
                 <div className="absolute left-0 right-0 top-full mt-2 z-[99999] bg-white rounded-xl shadow-2xl border border-black/5 max-h-[300px] overflow-y-auto">
-                   <button 
-                     onClick={addManualItem}
-                     className="w-full text-left p-4 bg-blue-50 hover:bg-blue-100 border-b border-blue-200 flex items-center gap-3 text-blue-700"
-                   >
+                   <button onClick={addManualItem} className="w-full text-left p-4 bg-blue-50 hover:bg-blue-100 border-b border-blue-200 flex items-center gap-3 text-blue-700">
                       <PlusCircle size={18} />
                       <span className="text-[11px] font-black uppercase tracking-widest">+ AGREGAR ÍTEM MANUAL</span>
                    </button>
@@ -343,13 +325,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                        key={a.id} 
                        onClick={() => { 
                          setProductSearch(a.descripcion); 
-                         setSelection({
-                           id: String(a.id), 
-                           price: Number(a.precio_venta) || 0,
-                           qty: Number(a.unidad_bulto) || 1,
-                           bultos: 1,
-                           disc: 0
-                         });
+                         setSelection({ id: String(a.id), price: Number(a.precio_venta) || 0, qty: Number(a.unidad_bulto) || 1, bultos: 1, disc: 0 });
                          setShowProductResults(false); 
                        }} 
                        className="w-full text-left p-4 hover:bg-emerald-50 border-b border-slate-50 flex justify-between items-center"
@@ -376,10 +352,17 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                       value={inp.val} 
                       onChange={e => {
                         const val = Number(e.target.value);
-                        if (inp.field === 'bultos' && selection.id) {
+                        if (selection.id) {
                           const art = articles.find(a => String(a.id) === selection.id);
                           const ub = art?.unidad_bulto || 1;
-                          setSelection({...selection, bultos: val, qty: val * ub});
+                          if (inp.field === 'bultos') {
+                            setSelection({...selection, bultos: val, qty: val * ub});
+                          } else if (inp.field === 'qty') {
+                            const isMultiple = val > 0 && val % ub === 0;
+                            setSelection({...selection, qty: val, bultos: isMultiple ? val / ub : 0});
+                          } else {
+                            setSelection({...selection, [inp.field]: val});
+                          }
                         } else {
                           setSelection({...selection, [inp.field]: val});
                         }
@@ -432,35 +415,16 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                  {items.map((it, idx) => (
                    <tr key={idx} className="border-b">
                      <td className="p-2">
-                        <input 
-                          value={it.descripcion} 
-                          onChange={e => updateItemField(idx, 'descripcion', e.target.value)}
-                          className="w-full font-black uppercase outline-none bg-transparent border-b border-transparent focus:border-emerald-500"
-                        />
+                        <input value={it.descripcion} onChange={e => updateItemField(idx, 'descripcion', e.target.value)} className="w-full font-black uppercase outline-none bg-transparent border-b border-transparent focus:border-emerald-500" />
                      </td>
                      <td className="p-2 text-center">
-                        <input 
-                          type="number"
-                          value={it.bultos} 
-                          onChange={e => updateItemField(idx, 'bultos', e.target.value)}
-                          className="w-12 text-center outline-none bg-transparent"
-                        />
+                        <input type="number" value={it.bultos} onChange={e => updateItemField(idx, 'bultos', e.target.value)} className="w-12 text-center outline-none bg-transparent" />
                      </td>
                      <td className="p-2 text-center">
-                        <input 
-                          type="number"
-                          value={it.cantidad} 
-                          onChange={e => updateItemField(idx, 'cantidad', e.target.value)}
-                          className="w-12 text-center outline-none bg-transparent"
-                        />
+                        <input type="number" value={it.cantidad} onChange={e => updateItemField(idx, 'cantidad', e.target.value)} className="w-12 text-center outline-none bg-transparent" />
                      </td>
                      <td className="p-2 text-center">
-                        <input 
-                          type="number"
-                          value={it.precioUnitario} 
-                          onChange={e => updateItemField(idx, 'precioUnitario', e.target.value)}
-                          className="w-20 text-center outline-none bg-transparent"
-                        />
+                        <input type="number" value={it.precioUnitario} onChange={e => updateItemField(idx, 'precioUnitario', e.target.value)} className="w-20 text-center outline-none bg-transparent" />
                      </td>
                      <td className="p-2 text-center font-black text-emerald-700">$ {formatCurrency(it.totalLinea)}</td>
                      <td className="p-2 text-center">
