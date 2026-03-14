@@ -61,6 +61,7 @@ const Dashboard: React.FC<any> = ({
   const leafletLoaded = useRef(false);
 
   const overdueCount = useMemo(() => {
+    if (!Array.isArray(clients) || !Array.isArray(budgets)) return 0;
     const today = new Date();
     today.setHours(0,0,0,0);
     return clients.filter(client => {
@@ -69,14 +70,17 @@ const Dashboard: React.FC<any> = ({
 
       const lastBudget = budgets
         .filter(b => {
-          const bCliente = (b.cliente || "").trim().toUpperCase();
-          return (bCliente === rSocial || bCliente === nComercial) && b.estado !== 'Anulado';
+          if (!b.cliente || b.estado === 'Anulado') return false;
+          const bCliente = String(b.cliente).trim().toUpperCase();
+          return bCliente === rSocial || bCliente === nComercial;
         })
         .sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime())[0];
       
-      if (!lastBudget) return false; // Excluir si nunca compró
+      if (!lastBudget || !lastBudget.fecha) return false;
       
       const lastDate = new Date(lastBudget.fecha + 'T00:00:00');
+      if (isNaN(lastDate.getTime())) return false;
+
       const diffTime = today.getTime() - lastDate.getTime();
       const daysSince = Math.floor(diffTime / (1000 * 60 * 60 * 24));
       

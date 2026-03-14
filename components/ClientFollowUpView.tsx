@@ -11,24 +11,26 @@ const ClientFollowUpView: React.FC<ClientFollowUpViewProps> = ({ clients = [], b
   today.setHours(0, 0, 0, 0);
 
   const overdueClients = useMemo(() => {
+    if (!Array.isArray(clients) || !Array.isArray(budgets)) return [];
+
     return clients.map(client => {
-      // Normalización estricta para cruce de datos
       const rSocial = (client.razon_social || "").trim().toUpperCase();
       const nComercial = (client.nombre_comercial || "").trim().toUpperCase();
 
-      // Buscamos el último presupuesto válido que coincida con este cliente
       const clientBudgets = budgets
         .filter(b => {
-          const bCliente = (b.cliente || "").trim().toUpperCase();
-          return (bCliente === rSocial || bCliente === nComercial) && b.estado !== 'Anulado';
+          if (!b.cliente || b.estado === 'Anulado') return false;
+          const bCliente = String(b.cliente).trim().toUpperCase();
+          return bCliente === rSocial || bCliente === nComercial;
         })
         .sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime());
 
       const lastBudget = clientBudgets[0];
-      
-      if (!lastBudget) return null; // Si no hay presupuesto, no hay "actividad pasada" para evaluar inactividad
+      if (!lastBudget || !lastBudget.fecha) return null;
 
       const lastDate = new Date(lastBudget.fecha + 'T00:00:00');
+      if (isNaN(lastDate.getTime())) return null;
+
       const diffTime = today.getTime() - lastDate.getTime();
       const daysSince = Math.floor(diffTime / (1000 * 60 * 60 * 24));
 
@@ -39,11 +41,12 @@ const ClientFollowUpView: React.FC<ClientFollowUpViewProps> = ({ clients = [], b
         daysSince
       };
     })
-    .filter((c): c is any => c !== null && c.daysSince > 15) // Solo clientes con presupuestos de más de 15 días
+    .filter((c): c is any => c !== null && c.daysSince > 15)
     .sort((a, b) => b.daysSince - a.daysSince);
-  }, [clients, budgets, today]);
+  }, [clients, budgets]);
 
   const formatDate = (dateStr: string) => {
+    if (!dateStr) return '-';
     const parts = dateStr.split('-');
     return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : dateStr;
   };
@@ -92,7 +95,7 @@ const ClientFollowUpView: React.FC<ClientFollowUpViewProps> = ({ clients = [], b
                      <p className="text-lg font-black text-slate-700">$ {Number(c.lastAmount).toLocaleString('es-AR', { minimumFractionDigits: 2 })}</p>
                   </div>
                   <div className="text-right">
-                     <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Fecha de Operación</p>
+                     <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Fecha</p>
                      <p className="text-sm font-black text-slate-500">{formatDate(c.lastDate)}</p>
                   </div>
                   <div className="p-3 bg-slate-50 text-slate-300 rounded-2xl group-hover:bg-rose-50 group-hover:text-rose-500 transition-all">
