@@ -101,57 +101,49 @@ const App: React.FC = () => {
 
   useEffect(() => { if (session?.admin_id) syncData(); }, [session, syncData]);
 
-  // SOLUCIÓN DEFINITIVA A DUPLICADOS Y CONSOLIDACIÓN POR PROVEEDOR
-  const generateOrdersFromBudget = async (budget: any, budgetId: any) => {
+  // CONSOLIDACIÓN POR PROVEEDOR (EVITA DUPLICADOS)
+  const syncOrdersWithBudget = async (budget: any, budgetId: any) => {
     if (!budgetId) return;
 
-    // 1. LIMPIEZA ABSOLUTA DE PEDIDOS PREVIOS (No pagados)
+    // 1. Borrar pedidos previos del mismo presupuesto (que no estén pagados)
     const resOrders = await fetch(`${API_URL}?action=fetch&table=pedidos&admin_id=${session.admin_id}`);
     const serverOrders = await resOrders.json();
     
     if (Array.isArray(serverOrders)) {
-      const toDelete = serverOrders.filter(o => String(o.presupuesto_id) === String(budgetId) && o.estado !== 'Pagado');
+      const toDelete = serverOrders.filter(o => 
+        String(o.presupuesto_id) === String(budgetId) && o.estado !== 'Pagado'
+      );
       for (const order of toDelete) {
         await fetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
       }
     }
 
-    // 2. CONSOLIDACIÓN: Agrupar artículos por proveedor exacto
+    // 2. Agrupar items por PROVEEDOR ÚNICO
     const items = Array.isArray(budget.items) ? budget.items : [];
-    if (items.length === 0) return;
+    const providerMap = new Map<string, any[]>();
 
-    const consolidatedGroups: Record<string, any[]> = {};
-    
     items.forEach(it => {
-      const provName = (it.proveedor || 'S/D').trim().toUpperCase();
-      if (['S/D', 'VARIOS', 'SIN PROVEEDOR', 'MANUAL', ''].includes(provName)) return;
-
-      if (!consolidatedGroups[provName]) {
-        consolidatedGroups[provName] = [];
-      }
-      consolidatedGroups[provName].push(it);
+      const pName = (it.proveedor || 'S/D').trim().toUpperCase();
+      if (['S/D', 'VARIOS', 'MANUAL', ''].includes(pName)) return;
+      
+      if (!providerMap.has(pName)) providerMap.set(pName, []);
+      providerMap.get(pName)?.push(it);
     });
 
-    // 3. CREACIÓN: Un solo pedido por cada proveedor único encontrado
-    for (const provKey of Object.keys(consolidatedGroups)) {
-      const provider = data.providers.find((p: any) => (p.razon_social || "").trim().toUpperCase() === provKey);
+    // 3. Crear UN SOLO pedido por cada proveedor encontrado
+    for (const [pName, pItems] of Array.from(providerMap.entries())) {
+      const provider = data.providers.find((p: any) => (p.razon_social || "").trim().toUpperCase() === pName);
       if (!provider) continue;
 
-      const groupItems = consolidatedGroups[provKey];
       let orderTotal = 0;
-      
-      const orderItems = groupItems.map(it => {
+      const consolidatedItems = pItems.map(it => {
         const art = data.articles.find((a: any) => String(a.id) === String(it.articleId));
         const cost = art ? Number(art.costo) : Number(it.precioUnitario || 0);
         orderTotal += (Number(it.cantidad) * cost);
-        return { 
-          ...it, 
-          precioUnitario: cost, 
-          totalLinea: Number(it.cantidad) * cost 
-        };
+        return { ...it, precioUnitario: cost, totalLinea: Number(it.cantidad) * cost };
       });
 
-      const orderPayload = {
+      const payload = {
         proveedor: provider.razon_social,
         proveedor_id: provider.id,
         proveedor_telefono: provider.telefono || '',
@@ -160,15 +152,14 @@ const App: React.FC = () => {
         fecha: budget.fecha,
         total: Math.round(orderTotal * 100) / 100,
         estado: 'A Pagar',
-        items: orderItems,
+        items: consolidatedItems,
         presupuesto_id: budgetId
       };
 
-      // Guardado secuencial para evitar colisiones en DB
       await fetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(orderPayload)
+        body: JSON.stringify(payload)
       });
     }
   };
@@ -186,9 +177,9 @@ const App: React.FC = () => {
       if (result.error) throw new Error(result.error);
 
       if (table === 'presupuestos') {
-        const pId = payload.presupuesto_id || result.last_id;
-        await generateOrdersFromBudget(payload, pId);
-        addToast("Venta y pedidos consolidados");
+        const bId = payload.presupuesto_id || result.last_id;
+        await syncOrdersWithBudget(payload, bId);
+        addToast("Consolidación completada");
       } else {
         addToast("Guardado con éxito");
       }
@@ -235,7 +226,7 @@ const App: React.FC = () => {
   const openDeleteConfirm = (table: string, id: any, name?: string) => {
     setDeleteConfirm({ 
       isOpen: true, table, id, title: 'Eliminar Registro', 
-      message: `¿Confirma la eliminación de "${name || 'este registro'}"? Esto limpiará también los pedidos asociados.` 
+      message: `¿Confirma la eliminación de "${name || 'este registro'}"? Esto limpiará los pedidos consolidados.` 
     });
   };
 
