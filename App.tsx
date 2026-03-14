@@ -293,7 +293,7 @@ const App: React.FC = () => {
                 {currentView === ViewState.VENTAS && (
                   <GenericTable 
                     title="Ventas y Facturación" 
-                    columns={['Numero', 'Fecha', 'Cliente', 'Total', 'Estado']} 
+                    columns={['Nombre Comercial', 'Direccion', 'Telefono', 'Localidad', 'Importe Total', 'Fecha']} 
                     data={filteredBudgets} 
                     onAdd={() => setIsCreating(true)} 
                     onEdit={setEditingItem} 
