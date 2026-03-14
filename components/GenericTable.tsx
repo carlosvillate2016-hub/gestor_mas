@@ -2,7 +2,7 @@ import React, { useState, useMemo, memo, useCallback, useEffect } from 'react';
 import { 
   Plus, Trash2, Edit, List, Calendar, FilterX, 
   ChevronRight, ChevronLeft, Search, X, CheckSquare, Square,
-  MoreVertical, Tag
+  MoreVertical, Tag, CheckCircle2
 } from 'lucide-react';
 
 interface GenericTableProps {
@@ -120,7 +120,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
 
     if (lowerCol === 'estado') {
       const colors: any = { 
-        'Pagado': 'bg-emerald-100 text-emerald-700',
+        'Pagado': 'bg-emerald-600 text-white',
         'A Pagar': 'bg-amber-100 text-amber-700',
         'Pendiente': 'bg-slate-100 text-slate-600',
         'Anulado': 'bg-rose-100 text-rose-600',
@@ -144,7 +144,6 @@ const GenericTable: React.FC<GenericTableProps> = ({
       <div className="bg-[#417646] p-6 lg:px-8 lg:py-6 rounded-[2.5rem] shadow-2xl flex flex-col gap-4 border border-white/10 text-white">
         <div className="flex flex-col md:flex-row items-center justify-between gap-4">
           
-          {/* TÍTULO E ICONO */}
           <div className="flex items-center gap-3 shrink-0">
             <div className="w-10 h-10 bg-white/10 rounded-xl flex items-center justify-center border border-white/10">
               <List size={20} />
@@ -152,7 +151,6 @@ const GenericTable: React.FC<GenericTableProps> = ({
             <h2 className="text-base font-black uppercase tracking-tight whitespace-nowrap">{title}</h2>
           </div>
 
-          {/* BUSCADOR INTEGRADO (Si está habilitado) */}
           {showSearch && (
             <div className="relative flex-1 max-w-md w-full">
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-300" size={18} />
@@ -166,7 +164,6 @@ const GenericTable: React.FC<GenericTableProps> = ({
             </div>
           )}
 
-          {/* CONTROLES DERECHA */}
           <div className="flex items-center justify-end gap-3 shrink-0">
             {enableDateFilter && onDateChange && (
               <div className="relative w-40">
@@ -195,12 +192,12 @@ const GenericTable: React.FC<GenericTableProps> = ({
         </div>
       </div>
 
-      {/* LIST CONTENT */}
       {isMobile ? (
         <div className="space-y-4">
           {paginatedData.map((row, idx) => {
             const rowId = getRowId(row, idx);
             const isSelected = selectedIds?.includes(rowId);
+            const isPagado = row.estado === 'Pagado';
             return (
               <div key={rowId} className={`bg-white p-6 rounded-[2rem] shadow-md border-2 transition-all ${isSelected ? 'border-emerald-500 bg-emerald-50/30' : 'border-transparent'}`}>
                 <div className="flex justify-between items-start mb-4">
@@ -215,8 +212,17 @@ const GenericTable: React.FC<GenericTableProps> = ({
                     </h3>
                   </div>
                   <div className="flex gap-2">
-                    {onEdit && <button onClick={() => onEdit(row)} className="p-3 bg-blue-50 text-blue-600 rounded-xl"><Edit size={18}/></button>}
-                    {onDelete && <button onClick={() => onDelete(row)} className="p-3 bg-rose-50 text-rose-600 rounded-xl"><Trash2 size={18}/></button>}
+                    {isPagado ? (
+                      <div className="px-4 py-2 bg-emerald-50 text-emerald-600 rounded-xl flex items-center gap-2 border border-emerald-100">
+                        <CheckCircle2 size={14} />
+                        <span className="text-[9px] font-black uppercase tracking-widest">FINALIZADO</span>
+                      </div>
+                    ) : (
+                      <>
+                        {onEdit && <button onClick={() => onEdit(row)} className="p-3 bg-blue-50 text-blue-600 rounded-xl"><Edit size={18}/></button>}
+                        {onDelete && <button onClick={() => onDelete(row)} className="p-3 bg-rose-50 text-rose-600 rounded-xl"><Trash2 size={18}/></button>}
+                      </>
+                    )}
                   </div>
                 </div>
                 
@@ -252,6 +258,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
               {paginatedData.map((row, rowIdx) => {
                 const rowId = getRowId(row, rowIdx);
                 const isSelected = selectedIds?.includes(rowId);
+                const isPagado = row.estado === 'Pagado';
                 return (
                   <tr key={rowId} className={`hover:bg-slate-50/50 transition-colors ${isSelected ? 'bg-emerald-50/30' : ''}`}>
                     <td className="px-6 py-5 text-center">
@@ -268,8 +275,17 @@ const GenericTable: React.FC<GenericTableProps> = ({
                     ))}
                     <td className="px-6 py-5 text-right">
                       <div className="flex justify-end gap-2">
-                        {onEdit && <button onClick={() => onEdit(row)} className="p-2 text-blue-500 hover:bg-blue-50 rounded-lg transition-all"><Edit size={16}/></button>}
-                        {onDelete && <button onClick={() => onDelete(row)} className="p-2 text-rose-500 hover:bg-rose-50 rounded-lg transition-all"><Trash2 size={16}/></button>}
+                        {isPagado ? (
+                          <div className="px-4 py-2 bg-emerald-50 text-emerald-600 rounded-xl flex items-center gap-2 border border-emerald-100">
+                            <CheckCircle2 size={14} />
+                            <span className="text-[9px] font-black uppercase tracking-widest">FINALIZADO</span>
+                          </div>
+                        ) : (
+                          <>
+                            {onEdit && <button onClick={() => onEdit(row)} className="p-2 text-blue-500 hover:bg-blue-50 rounded-lg transition-all"><Edit size={16}/></button>}
+                            {onDelete && <button onClick={() => onDelete(row)} className="p-2 text-rose-500 hover:bg-rose-50 rounded-lg transition-all"><Trash2 size={16}/></button>}
+                          </>
+                        )}
                       </div>
                     </td>
                   </tr>
