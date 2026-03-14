@@ -91,7 +91,7 @@ const App: React.FC = () => {
         return next;
       });
     } catch (e: any) { 
-      addToast("Fallo de red", "error");
+      addToast("Error de conexión", "error");
     } finally { 
       setIsSyncing(false); 
     }
@@ -105,39 +105,43 @@ const App: React.FC = () => {
 
   useEffect(() => { if (session?.admin_id) syncData(); }, [session, syncData]);
 
-  // FUNCIÓN CRÍTICA DE SINCRONIZACIÓN PEDIDOS-VENTAS
-  const syncOrdersWithBudget = async (budget: any, pId: any) => {
-    if (!pId) return;
+  // FUNCIÓN MAESTRA DE SINCRONIZACIÓN DE PEDIDOS
+  const generateOrdersFromBudget = async (budget: any, realPresupuestoId: any) => {
+    if (!realPresupuestoId) return;
 
-    // 1. LIMPIEZA PREVIA: Obtener estado fresco del servidor para evitar duplicados
-    const resOrders = await fetch(`${API_URL}?action=fetch&table=pedidos&admin_id=${session.admin_id}`);
-    const currentOrders = await resOrders.json();
-    
-    if (Array.isArray(currentOrders)) {
-      // Filtramos pedidos que pertenezcan a este presupuesto y que NO estén pagados
-      const associated = currentOrders.filter(o => String(o.presupuesto_id) === String(pId) && o.estado !== 'Pagado');
-      for (const order of associated) {
-        await fetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
+    // 1. LIMPIEZA ATÓMICA: Borrar pedidos anteriores vinculados que NO estén pagados
+    // Consultamos la base de datos directamente para obtener el estado real
+    try {
+      const resOrders = await fetch(`${API_URL}?action=fetch&table=pedidos&admin_id=${session.admin_id}`);
+      const serverOrders = await resOrders.json();
+      
+      if (Array.isArray(serverOrders)) {
+        const associated = serverOrders.filter(o => 
+          o.presupuesto_id && String(o.presupuesto_id) === String(realPresupuestoId) && o.estado !== 'Pagado'
+        );
+        
+        // Esperamos a que cada borrado se complete antes de seguir
+        for (const order of associated) {
+          await fetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
+        }
       }
+    } catch (err) {
+      console.error("Error en limpieza de pedidos:", err);
     }
 
-    // 2. SI EL PRESUPUESTO NO TIENE ITEMS, SALIR (ya se borró lo anterior)
+    // 2. AGRUPACIÓN Y CREACIÓN: Generar pedidos nuevos basados en el contenido actual de la venta
     const items = Array.isArray(budget.items) ? budget.items : [];
     if (items.length === 0) return;
 
-    // 3. AGRUPACIÓN POR PROVEEDOR (Normalización estricta)
     const groups: Record<string, any[]> = {};
     items.forEach(it => {
-      const provRaw = it.proveedor || 'S/D';
-      const provKey = provRaw.trim().toUpperCase();
-      
-      if (['S/D', 'VARIOS', 'SIN PROVEEDOR', 'MANUAL', ''].includes(provKey)) return;
+      const provName = (it.proveedor || 'S/D').trim().toUpperCase();
+      if (['S/D', 'VARIOS', 'SIN PROVEEDOR', 'MANUAL', ''].includes(provName)) return;
 
-      if (!groups[provKey]) groups[provKey] = [];
-      groups[provKey].push(it);
+      if (!groups[provName]) groups[provName] = [];
+      groups[provName].push(it);
     });
 
-    // 4. CREACIÓN DE NUEVOS PEDIDOS ÚNICOS
     for (const provKey of Object.keys(groups)) {
       const provider = data.providers.find((p: any) => (p.razon_social || "").trim().toUpperCase() === provKey);
       if (!provider) continue;
@@ -161,7 +165,7 @@ const App: React.FC = () => {
         total: Math.round(orderTotal * 100) / 100,
         estado: 'A Pagar',
         items: orderItems,
-        presupuesto_id: pId
+        presupuesto_id: realPresupuestoId
       };
 
       await fetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
@@ -185,9 +189,9 @@ const App: React.FC = () => {
       if (result.error) throw new Error(result.error);
 
       if (table === 'presupuestos') {
-        const presupuestoId = payload.presupuesto_id || result.last_id;
-        await syncOrdersWithBudget(payload, presupuestoId);
-        addToast("Venta y Abastecimiento sincronizados");
+        const pId = payload.presupuesto_id || result.last_id;
+        await generateOrdersFromBudget(payload, pId);
+        addToast("Venta y pedidos sincronizados");
       } else {
         addToast("Guardado con éxito");
       }
@@ -211,25 +215,35 @@ const App: React.FC = () => {
     setDeleteConfirm(prev => ({ ...prev, isOpen: false }));
     
     try {
+      // Si se borra un presupuesto, borrar pedidos vinculados no pagados
       if (table === 'presupuestos') {
-        // Al borrar presupuesto, forzamos limpieza de pedidos asociados no pagados
         const resOrders = await fetch(`${API_URL}?action=fetch&table=pedidos&admin_id=${session.admin_id}`);
-        const currentOrders = await resOrders.json();
-        if (Array.isArray(currentOrders)) {
-          const associated = currentOrders.filter(o => String(o.presupuesto_id) === String(id) && o.estado !== 'Pagado');
+        const serverOrders = await resOrders.json();
+        if (Array.isArray(serverOrders)) {
+          const associated = serverOrders.filter(o => String(o.presupuesto_id) === String(id) && o.estado !== 'Pagado');
           for (const order of associated) {
             await fetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
           }
         }
       }
       await fetch(`${API_URL}?action=delete&table=${table}&id=${id}&admin_id=${session.admin_id}`);
-      addToast("Eliminado correctamente");
+      addToast("Registro eliminado");
       await syncData();
-    } catch (e: any) { addToast(e.message, "error"); } finally { setIsSyncing(false); }
+    } catch (e: any) { 
+      addToast(e.message, "error"); 
+    } finally { 
+      setIsSyncing(false); 
+    }
   };
 
   const openDeleteConfirm = (table: string, id: any, name?: string) => {
-    setDeleteConfirm({ isOpen: true, table, id, title: 'Confirmar Eliminación', message: `¿Desea eliminar definitivamente ${name ? `a "${name}"` : 'este registro'}? Se eliminarán también los pedidos vinculados.` });
+    setDeleteConfirm({ 
+      isOpen: true, 
+      table, 
+      id, 
+      title: 'Confirmar Eliminación', 
+      message: `¿Desea eliminar definitivamente ${name ? `a "${name}"` : 'este registro'}? Al borrar una venta se cancelarán los pedidos de compra vinculados.` 
+    });
   };
 
   const filteredBudgets = useMemo(() => !selectedVentaDate ? data.budgets : data.budgets.filter((b: any) => b.fecha === selectedVentaDate), [data.budgets, selectedVentaDate]);
@@ -237,7 +251,7 @@ const App: React.FC = () => {
   const totalVentasDia = useMemo(() => filteredBudgets.reduce((acc: number, b: any) => acc + (Number(b.total) || 0), 0), [filteredBudgets]);
   const totalPedidosDia = useMemo(() => filteredOrders.reduce((acc: number, o: any) => acc + (Number(o.total) || 0), 0), [filteredOrders]);
 
-  if (isAuthChecking) return (<div className="h-screen w-full flex flex-col items-center justify-center bg-[#F3CF7A]"><Loader2 className="animate-spin text-emerald-700 mb-4" size={60} /><p className="text-[10px] font-black uppercase tracking-widest text-emerald-800">Cargando...</p></div>);
+  if (isAuthChecking) return (<div className="h-screen w-full flex flex-col items-center justify-center bg-[#F3CF7A]"><Loader2 className="animate-spin text-emerald-700 mb-4" size={60} /><p className="text-[10px] font-black uppercase tracking-widest text-emerald-800">Iniciando Gestor...</p></div>);
   if (!session) return <LoginForm onLoginSuccess={(u) => { localStorage.setItem('gestor_mas_session', JSON.stringify(u)); setSession(u); }} />;
 
   return (
