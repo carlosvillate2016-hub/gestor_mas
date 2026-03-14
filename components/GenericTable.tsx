@@ -126,6 +126,24 @@ const GenericTable: React.FC<GenericTableProps> = ({
     return <span className="font-bold text-slate-700 uppercase">{String(val)}</span>;
   }, []);
 
+  const toggleSelectAll = () => {
+    if (!onSelectionChange) return;
+    if (selectedIds.length === filteredData.length) {
+      onSelectionChange([]);
+    } else {
+      onSelectionChange(filteredData.map((row, idx) => getRowId(row, idx)));
+    }
+  };
+
+  const toggleSelectRow = (id: any) => {
+    if (!onSelectionChange) return;
+    if (selectedIds.includes(id)) {
+      onSelectionChange(selectedIds.filter(sid => sid !== id));
+    } else {
+      onSelectionChange([...selectedIds, id]);
+    }
+  };
+
   return (
     <div className="space-y-6 animate-m3-sheet max-w-[1200px] mx-auto w-full px-2">
       
@@ -152,6 +170,8 @@ const GenericTable: React.FC<GenericTableProps> = ({
               />
             </div>
           )}
+
+          {extraHeaderContent}
 
           {showSearch && (
             <div className="relative flex-1 max-w-md">
@@ -180,7 +200,13 @@ const GenericTable: React.FC<GenericTableProps> = ({
             <thead>
               <tr className="border-b border-slate-50">
                 <th className="w-12 px-6 py-6 text-center">
-                   <div className="w-4 h-4 border-2 border-slate-200 rounded mx-auto" />
+                   {enableSelection ? (
+                     <button onClick={toggleSelectAll} className="text-emerald-600">
+                        {selectedIds.length > 0 && selectedIds.length === filteredData.length ? <CheckSquare size={20}/> : <Square size={20} className="text-slate-200"/>}
+                     </button>
+                   ) : (
+                     <div className="w-4 h-4 border-2 border-slate-200 rounded mx-auto" />
+                   )}
                 </th>
                 {columns.map((col, idx) => (
                   <th key={idx} className="px-6 py-6 text-[10px] font-black text-slate-300 uppercase tracking-widest">{col}</th>
@@ -191,10 +217,17 @@ const GenericTable: React.FC<GenericTableProps> = ({
             <tbody className="divide-y divide-slate-50">
               {paginatedData.map((row, rowIdx) => {
                 const rowId = getRowId(row, rowIdx);
+                const isSelected = selectedIds.includes(rowId);
                 return (
-                  <tr key={rowId} className="hover:bg-slate-50/50 transition-colors group">
+                  <tr key={rowId} className={`hover:bg-slate-50/50 transition-colors group ${isSelected ? 'bg-emerald-50/30' : ''}`}>
                     <td className="px-6 py-5 text-center">
-                      <div className="w-4 h-4 border-2 border-slate-200 rounded mx-auto group-hover:border-emerald-500 transition-colors" />
+                      {enableSelection ? (
+                        <button onClick={() => toggleSelectRow(rowId)} className="text-emerald-600">
+                           {isSelected ? <CheckSquare size={20}/> : <Square size={20} className="text-slate-200 group-hover:text-emerald-200"/>}
+                        </button>
+                      ) : (
+                        <div className="w-4 h-4 border-2 border-slate-200 rounded mx-auto group-hover:border-emerald-500 transition-colors" />
+                      )}
                     </td>
                     {columns.map((col, colIdx) => (
                       <td key={colIdx} className="px-6 py-5 text-[11px]">
