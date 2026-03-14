@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { 
   X, Trash2, ShoppingCart, Loader2, Camera, Search, MapPin, 
-  Package, ChevronUp, ChevronDown, DollarSign, FileText, Import
+  Package, ChevronUp, ChevronDown, DollarSign, FileText, PlusCircle
 } from 'lucide-react';
 
 const getLocalDate = () => {
@@ -10,7 +10,7 @@ const getLocalDate = () => {
   }).format(new Date());
 };
 
-const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], providers = [], budgets = [] }: any) => {
+const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], providers = [] }: any) => {
   const [formData, setFormData] = useState({ 
     id: null as number | null, 
     proveedor: '', 
@@ -30,13 +30,11 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const [showProductResults, setShowProductResults] = useState(false);
   const [providerSearch, setProviderSearch] = useState('');
   const [showProviderResults, setShowProviderResults] = useState(false);
-  const [showBudgetImport, setShowBudgetImport] = useState(false);
   
   const [selection, setSelection] = useState({ id: '', bultos: 1, qty: 1, price: 0, disc: 0 });
 
   const providerSearchRef = useRef<HTMLDivElement>(null);
   const productSearchRef = useRef<HTMLDivElement>(null);
-  const budgetImportRef = useRef<HTMLDivElement>(null);
 
   const [position, setPosition] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
@@ -120,8 +118,11 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   }, [providers, providerSearch]);
 
   const filteredArticles = useMemo(() => {
-    const term = productSearch.toLowerCase();
-    return articles.filter((a: any) => (a.descripcion || "").toLowerCase().includes(term)).slice(0, 20);
+    const term = productSearch.toLowerCase().trim();
+    return articles.filter((a: any) => 
+      (a.descripcion || "").toLowerCase().includes(term) ||
+      (a.categoria || "").toLowerCase().includes(term)
+    ).slice(0, 20);
   }, [articles, productSearch]);
 
   const selectProvider = (p: any) => {
@@ -172,42 +173,30 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     setProductSearch('');
   };
 
-  const handleImportFromBudget = (budget: any) => {
-    if (!formData.proveedor) {
-      alert("Seleccione primero un proveedor para filtrar los artículos de la venta.");
-      return;
+  const addManualItem = () => {
+    setItems([...items, {
+      articleId: null,
+      descripcion: 'NUEVO ÍTEM MANUAL...',
+      bultos: 0,
+      cantidad: 1,
+      precioUnitario: 0,
+      totalLinea: 0,
+      proveedor: formData.proveedor || 'VARIOS'
+    }]);
+    setShowProductResults(false);
+    setProductSearch('');
+  };
+
+  const updateItemField = (idx: number, field: string, value: any) => {
+    const newItems = [...items];
+    const it = { ...newItems[idx], [field]: value };
+    
+    if (field === 'cantidad' || field === 'precioUnitario') {
+      it.totalLinea = Number(it.cantidad) * Number(it.precioUnitario);
     }
-
-    let budgetItems = [];
-    try {
-      budgetItems = typeof budget.items === 'string' ? JSON.parse(budget.items) : budget.items;
-    } catch (e) { budgetItems = []; }
-
-    const importedItems = budgetItems
-      .filter((it: any) => {
-        const art = articles.find(a => String(a.id) === String(it.articleId));
-        return art && art.proveedor === formData.proveedor;
-      })
-      .map((it: any) => {
-        const art = articles.find(a => String(a.id) === String(it.articleId));
-        return {
-          articleId: it.articleId,
-          descripcion: it.descripcion,
-          bultos: it.bultos || 0,
-          cantidad: it.cantidad || 0,
-          precioUnitario: art ? Number(art.costo) : 0,
-          totalLinea: (it.cantidad || 0) * (art ? Number(art.costo) : 0),
-          proveedor: formData.proveedor
-        };
-      });
-
-    if (importedItems.length === 0) {
-      alert("Esta venta no contiene artículos del proveedor seleccionado.");
-    } else {
-      setItems([...items, ...importedItems]);
-      setFormData(prev => ({ ...prev, presupuesto_id: Number(budget.presupuesto_id) }));
-      setShowBudgetImport(false);
-    }
+    
+    newItems[idx] = it;
+    setItems(newItems);
   };
 
   return (
@@ -262,53 +251,28 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="relative" ref={providerSearchRef}>
-              <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">Seleccionar Proveedor</label>
-              <div className="relative">
-                <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 text-[#417646]" size={16} />
-                <input 
-                  type="text" 
-                  value={providerSearch}
-                  onChange={(e) => { setProviderSearch(e.target.value); setShowProviderResults(true); }}
-                  onFocus={() => setShowProviderResults(true)}
-                  placeholder="Buscar proveedor..."
-                  className="w-full pl-11 pr-4 py-3.5 bg-white border-none rounded-xl font-black text-[10px] outline-none shadow-sm"
-                />
+          <div className="relative" ref={providerSearchRef}>
+            <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">Seleccionar Proveedor</label>
+            <div className="relative">
+              <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 text-[#417646]" size={16} />
+              <input 
+                type="text" 
+                value={providerSearch}
+                onChange={(e) => { setProviderSearch(e.target.value); setShowProviderResults(true); }}
+                onFocus={() => setShowProviderResults(true)}
+                placeholder="Buscar proveedor..."
+                className="w-full pl-11 pr-4 py-3.5 bg-white border-none rounded-xl font-black text-[10px] outline-none shadow-sm"
+              />
+            </div>
+            {showProviderResults && (
+              <div className="absolute left-0 right-0 top-full mt-1 z-[150] bg-white rounded-xl shadow-2xl border border-black/5 max-h-[200px] overflow-y-auto">
+                {filteredProviders.map((p: any) => (
+                  <button key={p.id} onClick={() => selectProvider(p)} className="w-full text-left p-3 hover:bg-emerald-50 border-b border-slate-50 text-[10px] font-black uppercase">
+                    {p.razon_social}
+                  </button>
+                ))}
               </div>
-              {showProviderResults && (
-                <div className="absolute left-0 right-0 top-full mt-1 z-[150] bg-white rounded-xl shadow-2xl border border-black/5 max-h-[200px] overflow-y-auto">
-                  {filteredProviders.map((p: any) => (
-                    <button key={p.id} onClick={() => selectProvider(p)} className="w-full text-left p-3 hover:bg-emerald-50 border-b border-slate-50 text-[10px] font-black uppercase">
-                      {p.razon_social}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="relative" ref={budgetImportRef}>
-              <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">Importar de Venta/Presupuesto</label>
-              <button 
-                onClick={() => setShowBudgetImport(!showBudgetImport)}
-                className="w-full px-4 py-3.5 bg-emerald-600 text-white rounded-xl font-black text-[10px] uppercase tracking-widest flex items-center justify-center gap-2 shadow-lg active:scale-95 transition-all"
-              >
-                <Import size={16} /> {showBudgetImport ? 'Cerrar Lista' : 'Seleccionar Venta'}
-              </button>
-              {showBudgetImport && (
-                <div className="absolute left-0 right-0 top-full mt-1 z-[150] bg-white rounded-xl shadow-2xl border border-black/5 max-h-[250px] overflow-y-auto">
-                  {budgets.filter((b:any) => b.estado !== 'Anulado').map((b: any) => (
-                    <button key={b.presupuesto_id} onClick={() => handleImportFromBudget(b)} className="w-full text-left p-4 hover:bg-emerald-50 border-b border-slate-50 flex justify-between items-center group">
-                      <div>
-                        <p className="text-[10px] font-black text-slate-800 uppercase">N° {b.numero || b.presupuesto_id} - {b.cliente}</p>
-                        <p className="text-[8px] font-bold text-slate-400 uppercase">{b.fecha}</p>
-                      </div>
-                      <span className="text-[10px] font-black text-emerald-600">$ {Number(b.total).toLocaleString()}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+            )}
           </div>
 
           <div className="bg-[#417646] p-6 lg:p-10 rounded-[2.5rem] shadow-xl space-y-6">
@@ -326,6 +290,10 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
               </div>
               {showProductResults && (
                 <div className="absolute left-0 right-0 top-full mt-2 z-[160] bg-white rounded-2xl shadow-2xl border border-black/5 max-h-[250px] overflow-y-auto">
+                   <button onClick={addManualItem} className="w-full text-left p-4 bg-blue-50 hover:bg-blue-100 border-b border-blue-200 flex items-center gap-3 text-blue-700">
+                      <PlusCircle size={18} />
+                      <span className="text-[11px] font-black uppercase tracking-widest">+ AGREGAR ÍTEM MANUAL</span>
+                   </button>
                    {filteredArticles.map((a: any) => (
                      <button key={a.id} onClick={() => { updateSelection('id', String(a.id)); setProductSearch(a.descripcion); setShowProductResults(false); }} className="w-full text-left p-4 hover:bg-emerald-50 border-b border-slate-50 flex justify-between items-center group">
                         <span className="text-[11px] font-black text-slate-700 uppercase">{a.descripcion}</span>
@@ -364,11 +332,24 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
              {items.map((it, idx) => (
                <div key={idx} className="bg-white p-3 rounded-2xl border border-black/5 flex items-center justify-between shadow-sm">
                  <div className="flex-1 min-w-0">
-                    <h4 className="text-[10px] font-black text-slate-800 uppercase truncate">{it.descripcion}</h4>
-                    <p className="text-[8px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">{it.cantidad} UNID. x ${it.precioUnitario}</p>
+                    <input 
+                      value={it.descripcion} 
+                      onChange={e => updateItemField(idx, 'descripcion', e.target.value)}
+                      className="w-full font-black text-[10px] uppercase outline-none bg-transparent border-b border-transparent focus:border-emerald-500"
+                    />
+                    <div className="flex gap-4 mt-1">
+                      <div className="flex items-center gap-1">
+                        <span className="text-[7px] font-black text-slate-400 uppercase">Cant:</span>
+                        <input type="number" value={it.cantidad} onChange={e => updateItemField(idx, 'cantidad', e.target.value)} className="w-12 font-bold text-[9px] outline-none bg-slate-50 rounded px-1" />
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <span className="text-[7px] font-black text-slate-400 uppercase">Costo:</span>
+                        <input type="number" value={it.precioUnitario} onChange={e => updateItemField(idx, 'precioUnitario', e.target.value)} className="w-16 font-bold text-[9px] outline-none bg-slate-50 rounded px-1" />
+                      </div>
+                    </div>
                  </div>
                  <div className="flex items-center gap-4">
-                    <span className="text-[11px] font-black text-emerald-700">$ {it.totalLinea.toLocaleString()}</span>
+                    <span className="text-[11px] font-black text-emerald-700">$ {Number(it.totalLinea).toLocaleString()}</span>
                     <button onClick={() => setItems(items.filter((_, i) => i !== idx))} className="text-rose-400 p-1 hover:bg-rose-50 rounded-lg"><Trash2 size={14} /></button>
                  </div>
                </div>

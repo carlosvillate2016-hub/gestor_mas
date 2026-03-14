@@ -197,10 +197,18 @@ const App: React.FC = () => {
     if (!confirm("¿Eliminar este registro?")) return;
     setIsSyncing(true);
     try {
+      // Si borramos un presupuesto, primero borramos sus pedidos asociados
+      if (table === 'presupuestos') {
+        const associatedOrders = data.orders.filter((o: any) => Number(o.presupuesto_id) === Number(id));
+        for (const order of associatedOrders) {
+          await fetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
+        }
+      }
+
       const res = await fetch(`${API_URL}?action=delete&table=${table}&id=${id}&admin_id=${session.admin_id}`);
       const result = await res.json();
       if (result.error) throw new Error(result.error);
-      addToast("Eliminado");
+      addToast(table === 'presupuestos' ? "Venta y Pedidos asociados eliminados" : "Eliminado");
       syncData();
     } catch (e: any) { addToast(e.message, "error"); }
     finally { setIsSyncing(false); }
