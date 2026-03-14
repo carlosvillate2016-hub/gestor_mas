@@ -221,12 +221,12 @@ const App: React.FC = () => {
 
   const handlePrintSelectedOrders = () => {
     const toPrint = data.orders.filter((o: any) => selectedOrderIds.includes(o.id));
-    if (toPrint.length > 0) generateOrderPDF(toPrint);
+    if (toPrint.length > 0) generateOrderPDF(toPrint, { printOnly: true });
   };
 
   const handlePrintSelectedBudgets = () => {
     const toPrint = data.budgets.filter((b: any) => selectedBudgetIds.includes(b.presupuesto_id));
-    if (toPrint.length > 0) generateSalesPDF(toPrint);
+    if (toPrint.length > 0) generateSalesPDF(toPrint, { printOnly: true });
   };
 
   if (isAuthChecking) {
@@ -312,9 +312,8 @@ const App: React.FC = () => {
                            <p className="text-xs font-black">$ {totalVentasDia.toLocaleString()}</p>
                         </div>
                         {selectedBudgetIds.length > 0 && (
-                          <button onClick={handlePrintSelectedBudgets} className="p-3 bg-white text-emerald-700 rounded-xl shadow-lg active:scale-90 transition-all flex items-center gap-2">
-                             <Printer size={18} />
-                             <span className="text-[10px] font-black uppercase">Imprimir ({selectedBudgetIds.length})</span>
+                          <button onClick={handlePrintSelectedBudgets} className="w-12 h-12 bg-white text-emerald-700 rounded-full shadow-lg active:scale-90 transition-all flex items-center justify-center">
+                             <Printer size={20} />
                           </button>
                         )}
                       </div>
@@ -347,9 +346,8 @@ const App: React.FC = () => {
                            <p className="text-xs font-black">$ {totalPedidosDia.toLocaleString()}</p>
                         </div>
                         {selectedOrderIds.length > 0 && (
-                          <button onClick={handlePrintSelectedOrders} className="p-3 bg-white text-emerald-700 rounded-xl shadow-lg active:scale-90 transition-all flex items-center gap-2">
-                             <Printer size={18} />
-                             <span className="text-[10px] font-black uppercase">Imprimir ({selectedOrderIds.length})</span>
+                          <button onClick={handlePrintSelectedOrders} className="w-12 h-12 bg-white text-emerald-700 rounded-full shadow-lg active:scale-90 transition-all flex items-center justify-center">
+                             <Printer size={20} />
                           </button>
                         )}
                       </div>
