@@ -101,12 +101,12 @@ const App: React.FC = () => {
 
   useEffect(() => { if (session?.admin_id) syncData(); }, [session, syncData]);
 
-  // VINCULACIÓN ESTRICTA ARTÍCULO -> PROVEEDOR
+  // LOGICA DE DISCRIMINACIÓN ESTRICTA POR PROVEEDOR
   const syncOrdersWithBudget = async (budget: any, budgetId: any) => {
     if (!budgetId || !session?.admin_id) return;
 
     try {
-      // 1. Limpiar pedidos no pagados de este presupuesto
+      // 1. Borrar pedidos previos (excepto los ya pagados)
       const resOrders = await fetch(`${API_URL}?action=fetch&table=pedidos&admin_id=${session.admin_id}`);
       const serverOrders = await resOrders.json();
       if (Array.isArray(serverOrders)) {
@@ -116,19 +116,22 @@ const App: React.FC = () => {
         }
       }
 
-      // 2. Agrupar por proveedor real
+      // 2. Agrupar por el nombre de proveedor que viene en cada ítem (inyectado desde el formulario)
       const items = Array.isArray(budget.items) ? budget.items : [];
       const providerMap = new Map<string, any[]>();
 
       items.forEach(it => {
+        // Obtenemos el nombre del proveedor normalizado directamente del ítem
         const pName = (it.proveedor || 'S/D').trim().toUpperCase();
         if (['S/D', 'VARIOS', 'MANUAL', ''].includes(pName)) return;
+        
         if (!providerMap.has(pName)) providerMap.set(pName, []);
         providerMap.get(pName)?.push(it);
       });
 
-      // 3. Generar pedidos consolidados
+      // 3. Crear un pedido INDEPENDIENTE por cada proveedor identificado
       for (const [pName, pItems] of Array.from(providerMap.entries())) {
+        // Buscamos la ficha del proveedor para obtener sus datos de contacto
         const provider = data.providers.find((p: any) => (p.razon_social || "").trim().toUpperCase() === pName);
         if (!provider) continue;
 
@@ -138,7 +141,7 @@ const App: React.FC = () => {
           const cost = art ? Number(art.costo) : Number(it.precioUnitario || 0);
           const sub = Number(it.cantidad) * cost;
           orderTotal += sub;
-          return { ...it, precioUnitario: cost, totalLinea: sub };
+          return { ...it, precioUnitario: cost, totalLinea: sub, proveedor: pName };
         });
 
         await fetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
@@ -159,7 +162,7 @@ const App: React.FC = () => {
         });
       }
     } catch (e) {
-      console.error("Sync error:", e);
+      console.error("Critical error in provider split:", e);
     }
   };
 
@@ -175,16 +178,14 @@ const App: React.FC = () => {
       const result = await res.json();
       if (result.error) throw new Error(result.error);
 
-      // Cierre inmediato de UI para fluidez
       setIsCreating(false);
       setEditingItem(null);
-      addToast("Operación exitosa");
+      addToast("Venta confirmada");
 
-      // Procesos secundarios (no bloquean el cierre del formulario)
       if (table === 'presupuestos') {
         const bId = payload.presupuesto_id || result.last_id;
         syncOrdersWithBudget(payload, bId).then(() => {
-          addToast("Pedidos sincronizados");
+          addToast("Pedidos discriminados por proveedor");
           syncData();
         });
       } else {
@@ -218,7 +219,7 @@ const App: React.FC = () => {
         }
       }
       await fetch(`${API_URL}?action=delete&table=${table}&id=${id}&admin_id=${session.admin_id}`);
-      addToast("Eliminado correctamente");
+      addToast("Registro eliminado");
       await syncData();
     } catch (e: any) { 
       addToast(e.message, "error"); 
@@ -230,7 +231,7 @@ const App: React.FC = () => {
   const openDeleteConfirm = (table: string, id: any, name?: string) => {
     setDeleteConfirm({ 
       isOpen: true, table, id, title: 'Eliminar Registro', 
-      message: `¿Confirma la eliminación de "${name || 'este registro'}"? Esto limpiará los pedidos consolidados.` 
+      message: `¿Confirma la eliminación de "${name || 'este registro'}"?` 
     });
   };
 

@@ -148,11 +148,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     setShowClientResults(false);
   };
 
-  const handleManualClient = () => {
-    setFormData(prev => ({ ...prev, direccion: clientSearch, cliente: clientSearch, cliente_id: null }));
-    setShowClientResults(false);
-  };
-
   const updateItemField = (idx: number, field: string, value: any) => {
     const newItems = [...items];
     const it = { ...newItems[idx], [field]: value };
@@ -173,6 +168,8 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     if (!selection.id) return;
     const art = articles.find(a => String(a.id) === selection.id);
     if (!art) return;
+    
+    // IMPORTANTE: Se guarda el proveedor directamente en el item para que App.tsx no tenga que buscarlo
     const newItem = {
       id: Date.now(),
       articleId: art.id,
@@ -184,6 +181,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       totalLinea: Number(selection.qty) * Number(selection.price) * (1 - Number(selection.disc) / 100),
       proveedor: art.proveedor || 'S/D'
     };
+    
     setItems([...items, newItem]);
     setSelection({ id: '', bultos: 1, qty: 1, price: 0, disc: 0 });
     setProductSearch('');
@@ -253,12 +251,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
               </div>
               {showClientResults && (
                 <div className="absolute left-0 right-0 top-full mt-1 z-[150] bg-white rounded-xl shadow-2xl border border-black/5 max-h-[250px] overflow-y-auto">
-                  {clientSearch && (
-                    <button onClick={handleManualClient} className="w-full text-left p-4 bg-blue-50 hover:bg-blue-100 border-b border-blue-200 flex items-center gap-3 text-blue-700">
-                      <UserPlus size={18} />
-                      <span className="text-[10px] font-black uppercase tracking-widest">+ USAR DIRECCIÓN MANUAL</span>
-                    </button>
-                  )}
                   {filteredClients.map((c: any) => (
                     <button key={c.id} onClick={() => selectClient(c)} className="w-full text-left p-3 hover:bg-emerald-50 border-b border-slate-50 text-[10px] font-black uppercase">
                       <span className="text-emerald-700">{c.razon_social}</span> - {c.direccion || 'S/D'}
