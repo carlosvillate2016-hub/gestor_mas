@@ -76,37 +76,22 @@ const App: React.FC = () => {
   const syncData = useCallback(async (targetTable?: string) => {
     if (!session || !session.admin_id) return;
     setIsSyncing(true);
-    
     const tables = targetTable ? [targetTable] : ['agentes', 'transportistas', 'clientes', 'proveedores', 'articulos', 'presupuestos', 'pedidos', 'usuarios'];
-    const map: any = { 
-      agentes: 'agents', transportistas: 'transporters', clientes: 'clients', 
-      proveedores: 'providers', articulos: 'articles', presupuestos: 'budgets', 
-      pedidos: 'orders', usuarios: 'users' 
-    };
+    const map: any = { agentes: 'agents', transportistas: 'transporters', clientes: 'clients', proveedores: 'providers', articulos: 'articles', presupuestos: 'budgets', pedidos: 'orders', usuarios: 'users' };
 
     try {
       const results = await Promise.all(tables.map(async (t) => {
-        const url = `${API_URL}?action=fetch&table=${t}&admin_id=${session.admin_id}`;
-        try {
-          const response = await fetch(url);
-          const result = await response.json();
-          return result;
-        } catch (error: any) {
-          return { error: "Falla de red", table: t };
-        }
+        const res = await fetch(`${API_URL}?action=fetch&table=${t}&admin_id=${session.admin_id}`);
+        return await res.json();
       }));
 
       setData((prev: any) => {
         const next = { ...prev };
-        tables.forEach((t, i) => {
-          if (map[t] && !results[i].error) {
-            next[map[t]] = results[i];
-          }
-        });
+        tables.forEach((t, i) => { if (map[t] && !results[i].error) next[map[t]] = results[i]; });
         return next;
       });
     } catch (e: any) { 
-      addToast("Error de sincronización", "error");
+      addToast("Fallo de red", "error");
     } finally { 
       setIsSyncing(false); 
     }
@@ -114,72 +99,51 @@ const App: React.FC = () => {
 
   useEffect(() => {
     const saved = localStorage.getItem('gestor_mas_session');
-    if (saved) {
-      try {
-        const u = JSON.parse(saved);
-        if (u && u.admin_id) setSession(u);
-      } catch (e) { localStorage.removeItem('gestor_mas_session'); }
-    }
+    if (saved) { try { const u = JSON.parse(saved); if (u?.admin_id) setSession(u); } catch (e) { localStorage.removeItem('gestor_mas_session'); } }
     setIsAuthChecking(false);
   }, []);
 
-  useEffect(() => {
-    if (session && session.admin_id) syncData();
-  }, [session, syncData]);
+  useEffect(() => { if (session?.admin_id) syncData(); }, [session, syncData]);
 
   const generateOrdersFromBudget = async (budget: any, realPresupuestoId: any) => {
     if (!realPresupuestoId) return;
 
-    // 1. LIMPIEZA PROFUNDA: Eliminamos TODOS los pedidos asociados que no estén pagados
-    // Usamos el estado actual de 'data.orders' para identificar qué borrar
-    const ordersToDelete = data.orders.filter((o: any) => 
-      o.presupuesto_id && String(o.presupuesto_id) === String(realPresupuestoId) && o.estado !== 'Pagado'
-    );
-
-    for (const order of ordersToDelete) {
-      await fetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
+    // 1. LIMPIEZA ATÓMICA: Borramos todos los pedidos existentes que NO estén pagados para este presupuesto
+    // Hacemos un fetch directo de la base para no depender del estado local desactualizado
+    const fetchOrders = await fetch(`${API_URL}?action=fetch&table=pedidos&admin_id=${session.admin_id}`);
+    const allOrders = await fetchOrders.json();
+    
+    if (Array.isArray(allOrders)) {
+      const associated = allOrders.filter(o => String(o.presupuesto_id) === String(realPresupuestoId) && o.estado !== 'Pagado');
+      for (const order of associated) {
+        await fetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
+      }
     }
 
-    // 2. AGRUPACIÓN POR PROVEEDOR (Normalizada)
+    // 2. AGRUPACIÓN: Solo procesamos si hay items
     const items = Array.isArray(budget.items) ? budget.items : [];
     if (items.length === 0) return;
 
     const groups: Record<string, any[]> = {};
     items.forEach(it => {
-      const rawProv = it.proveedor || 'S/D';
-      const provKey = rawProv.trim().toUpperCase();
-      
-      // Ignoramos ítems sin proveedor válido
-      if (provKey === 'S/D' || provKey === 'VARIOS' || provKey === 'SIN PROVEEDOR' || provKey === 'MANUAL') return;
-
-      if (!groups[provKey]) groups[provKey] = [];
-      groups[provKey].push(it);
+      const provName = (it.proveedor || 'S/D').trim().toUpperCase();
+      if (provName === 'S/D' || provName === 'VARIOS' || provName === 'SIN PROVEEDOR' || provName === 'MANUAL') return;
+      if (!groups[provName]) groups[provName] = [];
+      groups[provName].push(it);
     });
 
-    // 3. CREACIÓN DE PEDIDOS ÚNICOS POR PROVEEDOR
+    // 3. CREACIÓN: Un pedido por proveedor único
     for (const provKey of Object.keys(groups)) {
-      const provItems = groups[provKey];
-      
-      // Buscamos los datos del proveedor para completar el pedido
-      const provider = data.providers.find((p: any) => 
-        (p.razon_social || "").trim().toUpperCase() === provKey
-      );
-
+      const provider = data.providers.find((p: any) => (p.razon_social || "").trim().toUpperCase() === provKey);
       if (!provider) continue;
 
+      const provItems = groups[provKey];
       let orderTotal = 0;
       const orderItems = provItems.map(it => {
-        // Obtenemos el costo real del artículo desde el inventario
         const art = data.articles.find((a: any) => String(a.id) === String(it.articleId));
         const cost = art ? Number(art.costo) : Number(it.precioUnitario || 0);
-        const totalItemCost = Number(it.cantidad) * cost;
-        orderTotal += totalItemCost;
-        
-        return { 
-          ...it, 
-          precioUnitario: cost, 
-          totalLinea: Math.round(totalItemCost * 100) / 100 
-        };
+        orderTotal += (Number(it.cantidad) * cost);
+        return { ...it, precioUnitario: cost, totalLinea: Number(it.cantidad) * cost };
       });
 
       const orderPayload = {
@@ -215,11 +179,10 @@ const App: React.FC = () => {
       const result = await res.json();
       if (result.error) throw new Error(result.error);
 
-      // Si es un presupuesto, sincronizamos los pedidos de compra
       if (table === 'presupuestos') {
         const pId = payload.presupuesto_id || result.last_id;
         await generateOrdersFromBudget(payload, pId);
-        addToast("Venta y Pedidos actualizados");
+        addToast("Sincronización completa");
       } else {
         addToast("Guardado con éxito");
       }
@@ -236,113 +199,55 @@ const App: React.FC = () => {
     }
   };
 
-  const openDeleteConfirm = (table: string, id: any, name?: string) => {
-    setDeleteConfirm({
-      isOpen: true,
-      table,
-      id,
-      title: 'Confirmar Eliminación',
-      message: `¿Desea eliminar definitivamente ${name ? `a "${name}"` : 'este registro'}? Al borrar una venta, también se eliminarán sus pedidos de compra asociados.`
-    });
-  };
-
   const processDelete = async () => {
     const { table, id } = deleteConfirm;
     if (!session || !id) return;
-    
     setIsSyncing(true);
     setDeleteConfirm(prev => ({ ...prev, isOpen: false }));
     
     try {
-      // Si borramos un presupuesto, borramos sus pedidos asociados no pagados
       if (table === 'presupuestos') {
-        const associatedOrders = data.orders.filter((o: any) => o.presupuesto_id && String(o.presupuesto_id) === String(id));
-        for (const order of associatedOrders) {
-          if (order.estado !== 'Pagado') {
+        const fetchOrders = await fetch(`${API_URL}?action=fetch&table=pedidos&admin_id=${session.admin_id}`);
+        const allOrders = await fetchOrders.json();
+        if (Array.isArray(allOrders)) {
+          const associated = allOrders.filter(o => String(o.presupuesto_id) === String(id) && o.estado !== 'Pagado');
+          for (const order of associated) {
             await fetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
           }
         }
       }
-      
-      const res = await fetch(`${API_URL}?action=delete&table=${table}&id=${id}&admin_id=${session.admin_id}`);
-      const result = await res.json();
-      if (result.error) throw new Error(result.error);
-      
-      addToast("Registro y vinculaciones eliminados");
+      await fetch(`${API_URL}?action=delete&table=${table}&id=${id}&admin_id=${session.admin_id}`);
+      addToast("Registro eliminado");
       await syncData();
-    } catch (e: any) { 
-      addToast(e.message, "error"); 
-    } finally { 
-      setIsSyncing(false); 
-    }
+    } catch (e: any) { addToast(e.message, "error"); } finally { setIsSyncing(false); }
   };
 
-  const filteredBudgets = useMemo(() => {
-    if (!selectedVentaDate) return data.budgets;
-    return data.budgets.filter((b: any) => b.fecha === selectedVentaDate);
-  }, [data.budgets, selectedVentaDate]);
+  const openDeleteConfirm = (table: string, id: any, name?: string) => {
+    setDeleteConfirm({ isOpen: true, table, id, title: 'Confirmar Baja', message: `¿Desea eliminar definitivamente ${name ? `a "${name}"` : 'este registro'}?` });
+  };
 
-  const filteredOrders = useMemo(() => {
-    if (!selectedOrderDate) return data.orders;
-    return data.orders.filter((o: any) => o.fecha === selectedOrderDate);
-  }, [data.orders, selectedOrderDate]);
-
+  const filteredBudgets = useMemo(() => !selectedVentaDate ? data.budgets : data.budgets.filter((b: any) => b.fecha === selectedVentaDate), [data.budgets, selectedVentaDate]);
+  const filteredOrders = useMemo(() => !selectedOrderDate ? data.orders : data.orders.filter((o: any) => o.fecha === selectedOrderDate), [data.orders, selectedOrderDate]);
   const totalVentasDia = useMemo(() => filteredBudgets.reduce((acc: number, b: any) => acc + (Number(b.total) || 0), 0), [filteredBudgets]);
   const totalPedidosDia = useMemo(() => filteredOrders.reduce((acc: number, o: any) => acc + (Number(o.total) || 0), 0), [filteredOrders]);
 
-  const handlePrintSelectedOrders = () => {
-    const toPrint = data.orders.filter((o: any) => selectedOrderIds.includes(o.id));
-    if (toPrint.length > 0) generateOrderPDF(toPrint, { printOnly: true });
-  };
-
-  const handlePrintSelectedBudgets = () => {
-    const toPrint = data.budgets.filter((b: any) => selectedBudgetIds.includes(b.presupuesto_id));
-    if (toPrint.length > 0) generateSalesPDF(toPrint, { printOnly: true });
-  };
-
-  if (isAuthChecking) {
-    return (
-      <div className="h-screen w-full flex flex-col items-center justify-center bg-[#F3CF7A]">
-        <Loader2 className="animate-spin text-emerald-700 mb-4" size={60} />
-        <p className="text-[10px] font-black uppercase tracking-widest text-emerald-800">Cargando Sistema...</p>
-      </div>
-    );
-  }
-
-  if (!session) {
-    return <LoginForm onLoginSuccess={(u) => { 
-      localStorage.setItem('gestor_mas_session', JSON.stringify(u));
-      setSession(u); 
-    }} />;
-  }
+  if (isAuthChecking) return (<div className="h-screen w-full flex flex-col items-center justify-center bg-[#F3CF7A]"><Loader2 className="animate-spin text-emerald-700 mb-4" size={60} /><p className="text-[10px] font-black uppercase tracking-widest text-emerald-800">Cargando...</p></div>);
+  if (!session) return <LoginForm onLoginSuccess={(u) => { localStorage.setItem('gestor_mas_session', JSON.stringify(u)); setSession(u); }} />;
 
   return (
     <div className="h-screen w-full flex bg-[#F3CF7A] overflow-hidden">
       <Sidebar currentView={currentView} onChangeView={setCurrentView} isOpen={isSidebarOpen} setIsOpen={setIsSidebarOpen} onLogout={handleLogout} />
-      
       <main className="flex-1 flex flex-col min-w-0 h-full relative">
         <header className="h-14 lg:h-16 glass px-4 flex items-center justify-between z-40 border-b border-black/5 shrink-0 pt-safe">
           <div className="flex items-center gap-3">
-            <button onClick={() => setIsSidebarOpen(true)} className="lg:hidden p-2 text-emerald-700 hover:bg-emerald-600/20 rounded-xl transition-all active:scale-95">
-              <Menu size={20} />
-            </button>
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 bg-emerald-600 rounded-xl flex items-center justify-center shadow-lg">
-                <span className="text-white font-black text-sm">GM</span>
-              </div>
-              <h1 className="text-sm lg:text-base font-black text-slate-900 tracking-tighter uppercase italic">GESTOR_MAS</h1>
-            </div>
+            <button onClick={() => setIsSidebarOpen(true)} className="lg:hidden p-2 text-emerald-700 hover:bg-emerald-600/20 rounded-xl transition-all active:scale-95"><Menu size={20} /></button>
+            <div className="flex items-center gap-2"><div className="w-8 h-8 bg-emerald-600 rounded-xl flex items-center justify-center shadow-lg"><span className="text-white font-black text-sm">GM</span></div><h1 className="text-sm lg:text-base font-black text-slate-900 tracking-tighter uppercase italic">GESTOR_MAS</h1></div>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={() => syncData()} className={`p-2 bg-white rounded-xl shadow-sm hover:shadow-md transition-all active:scale-95 ${isSyncing ? 'animate-spin' : ''}`}>
-              <RefreshCw size={16} />
-            </button>
-            <button onClick={handleLogout} className="p-2 bg-white rounded-xl shadow-sm hover:shadow-md text-rose-600 transition-all active:scale-95">
-              <LogOut size={16} />
-            </button>
+            <button onClick={() => syncData()} className={`p-2 bg-white rounded-xl shadow-sm hover:shadow-md transition-all active:scale-95 ${isSyncing ? 'animate-spin' : ''}`}><RefreshCw size={16} /></button>
+            <button onClick={handleLogout} className="p-2 bg-white rounded-xl shadow-sm hover:shadow-md text-rose-600 transition-all active:scale-95"><LogOut size={16} /></button>
           </div>
         </header>
-        
         <div className="flex-1 overflow-y-auto p-2 lg:p-6 pb-24 lg:pb-6 scrollbar-hide">
           <div className="max-w-7xl mx-auto">
             {isCreating || editingItem ? (
@@ -360,76 +265,14 @@ const App: React.FC = () => {
               <>
                 {currentView === ViewState.PANEL && <Dashboard budgets={data.budgets} orders={data.orders} clients={data.clients} userName={session.nombre} userRole={session.rol} onNavigateToFollowUp={() => setCurrentView(ViewState.CLIENTES_SEGUIMIENTO)} />}
                 {currentView === ViewState.ARTICULOS && <GenericTable title="Inventario" columns={['Detalle', 'Costo', 'Venta', 'Porcentaje', 'Fecha']} data={data.articles} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('articulos', it.id, it.descripcion)} enableDateFilter={false} showSearch={true} />}
-                
-                {currentView === ViewState.VENTAS && (
-                  <GenericTable 
-                    title="Ventas y Facturación" 
-                    columns={['Nombre Comercial', 'Direccion', 'Telefono', 'Localidad', 'Importe Total', 'Fecha', 'Estado']} 
-                    data={filteredBudgets} 
-                    onAdd={() => setIsCreating(true)} 
-                    addButtonLabel=""
-                    onEdit={setEditingItem} 
-                    onDelete={(it) => openDeleteConfirm('presupuestos', it.presupuesto_id, it.cliente)} 
-                    showSearch={false} 
-                    enableDateFilter={true} 
-                    selectedDate={selectedVentaDate} 
-                    onDateChange={setSelectedVentaDate}
-                    enableSelection={true}
-                    selectedIds={selectedBudgetIds}
-                    onSelectionChange={setSelectedBudgetIds}
-                    extraHeaderContent={
-                      <div className="flex items-center gap-3">
-                        {selectedBudgetIds.length > 0 && (
-                          <button onClick={handlePrintSelectedBudgets} className="w-10 h-10 bg-white/20 text-white rounded-xl shadow-lg active:scale-90 transition-all flex items-center justify-center border border-white/20">
-                             <Printer size={20} />
-                          </button>
-                        )}
-                        <div className="bg-white/10 px-4 py-2 rounded-xl border border-white/20 shadow-inner text-right min-w-[120px]">
-                           <p className="text-[7px] font-black uppercase text-emerald-100 tracking-widest">TOTAL DÍA</p>
-                           <p className="text-sm font-black text-white tracking-tighter">$ {totalVentasDia.toLocaleString()}</p>
-                        </div>
-                      </div>
-                    }
-                  />
-                )}
-
+                {currentView === ViewState.VENTAS && <GenericTable title="Ventas y Facturación" columns={['Nombre Comercial', 'Direccion', 'Telefono', 'Localidad', 'Importe Total', 'Fecha', 'Estado']} data={filteredBudgets} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('presupuestos', it.presupuesto_id, it.cliente)} enableDateFilter={true} selectedDate={selectedVentaDate} onDateChange={setSelectedVentaDate} enableSelection={true} selectedIds={selectedBudgetIds} onSelectionChange={setSelectedBudgetIds} extraHeaderContent={<div className="bg-white/10 px-4 py-2 rounded-xl border border-white/20 text-right min-w-[120px]"><p className="text-[7px] font-black uppercase text-emerald-100 tracking-widest">TOTAL DÍA</p><p className="text-sm font-black text-white tracking-tighter">$ {totalVentasDia.toLocaleString()}</p></div>} />}
+                {currentView === ViewState.PEDIDOS && <GenericTable title="Pedidos Compra" columns={['Nombre', 'Direccion', 'Total', 'Fecha', 'Estado']} data={filteredOrders} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('pedidos', it.id, it.proveedor)} enableDateFilter={true} selectedDate={selectedOrderDate} onDateChange={setSelectedOrderDate} showSearch={false} enableSelection={true} selectedIds={selectedOrderIds} onSelectionChange={setSelectedOrderIds} extraHeaderContent={<div className="bg-white/10 px-4 py-2 rounded-xl border border-white/20 text-right min-w-[120px]"><p className="text-[7px] font-black uppercase text-emerald-100 tracking-widest">TOTAL DÍA</p><p className="text-sm font-black text-white tracking-tighter">$ {totalPedidosDia.toLocaleString()}</p></div>} />}
                 {currentView === ViewState.CLIENTES_MANTENIMIENTO && <GenericTable title="Mantenimiento de Clientes" columns={['Nombre Comercial', 'Dirección', 'Teléfono', 'Localidad', 'Fecha']} data={data.clients} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('clientes', it.id, it.razon_social)} enableDateFilter={false} showSearch={true} />}
                 {currentView === ViewState.CLIENTES_SEGUIMIENTO && <ClientFollowUpView clients={data.clients} budgets={data.budgets} />}
                 {currentView === ViewState.PROVEEDORES && <GenericTable title="Proveedores" columns={['Nombre', 'Dirección', 'Teléfono', 'Localidad', 'Forma de Pago']} data={data.providers} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('proveedores', it.id, it.razon_social)} enableDateFilter={false} showSearch={true} />}
-                
-                {currentView === ViewState.PEDIDOS && (
-                  <GenericTable 
-                    title="Pedidos Compra" 
-                    columns={['Nombre', 'Direccion', 'Total', 'Fecha', 'Estado']} 
-                    data={filteredOrders} 
-                    onEdit={setEditingItem} 
-                    onDelete={(it) => openDeleteConfirm('pedidos', it.id, it.proveedor)} 
-                    enableDateFilter={true} 
-                    selectedDate={selectedOrderDate} 
-                    onDateChange={setSelectedOrderDate} 
-                    showSearch={false}
-                    enableSelection={true}
-                    selectedIds={selectedOrderIds}
-                    onSelectionChange={setSelectedOrderIds}
-                    extraHeaderContent={
-                      <div className="flex items-center gap-3">
-                        {selectedOrderIds.length > 0 && (
-                          <button onClick={handlePrintSelectedOrders} className="w-10 h-10 bg-white/20 text-white rounded-xl shadow-lg active:scale-90 transition-all flex items-center justify-center border border-white/20">
-                             <Printer size={20} />
-                          </button>
-                        )}
-                        <div className="bg-white/10 px-4 py-2 rounded-xl border border-white/20 shadow-inner text-right min-w-[120px]">
-                           <p className="text-[7px] font-black uppercase text-emerald-100 tracking-widest">TOTAL DÍA</p>
-                           <p className="text-sm font-black text-white tracking-tighter">$ {totalPedidosDia.toLocaleString()}</p>
-                        </div>
-                      </div>
-                    }
-                  />
-                )}
-
                 {currentView === ViewState.AGENTE_MANTENIMIENTO && <GenericTable title="Agentes" columns={['Nombre', 'Zona', 'Comision']} data={data.agents} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('agentes', it.id, it.nombre)} enableDateFilter={false} showSearch={true} />}
                 {currentView === ViewState.TRANSPORTISTA && <GenericTable title="Transportistas" columns={['Empresa', 'Telefono', 'Patente']} data={data.transporters} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('transportistas', it.id, it.empresa)} enableDateFilter={false} showSearch={true} />}
-                {currentView === ViewState.USUARIOS && <GenericTable title="Usuarios de Sistema" columns={['Nombre', 'Email', 'Rol']} data={data.users} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('usuarios', it.id, it.username)} enableDateFilter={false} showSearch={true} />}
+                {currentView === ViewState.USUARIOS && <GenericTable title="Usuarios" columns={['Nombre', 'Email', 'Rol']} data={data.users} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('usuarios', it.id, it.username)} enableDateFilter={false} showSearch={true} />}
                 {currentView === ViewState.CAJA && <CajaView budgets={data.budgets} />}
                 {currentView === ViewState.ESTADISTICAS && <StatisticsView budgets={data.budgets} articles={data.articles} orders={data.orders} clients={data.clients} providers={data.providers} />}
                 {currentView === ViewState.AGENTE && <AiAssistant businessData={data} />}
@@ -441,20 +284,10 @@ const App: React.FC = () => {
           </div>
         </div>
       </main>
-
-      <ConfirmDialog 
-        isOpen={deleteConfirm.isOpen}
-        title={deleteConfirm.title}
-        message={deleteConfirm.message}
-        onConfirm={processDelete}
-        onCancel={() => setDeleteConfirm(prev => ({ ...prev, isOpen: false }))}
-      />
-      
+      <ConfirmDialog isOpen={deleteConfirm.isOpen} title={deleteConfirm.title} message={deleteConfirm.message} onConfirm={processDelete} onCancel={() => setDeleteConfirm(prev => ({ ...prev, isOpen: false }))} />
       <div className="fixed bottom-24 lg:bottom-8 right-4 lg:right-8 z-[1000] flex flex-col gap-2">
         {toasts.map(t => (
-          <div key={t.id} className={`px-6 py-3 rounded-2xl shadow-2xl text-white font-black text-xs uppercase tracking-widest animate-m3-sheet ${t.type === 'error' ? 'bg-rose-600' : 'bg-emerald-600'}`}>
-            {t.message}
-          </div>
+          <div key={t.id} className={`px-6 py-3 rounded-2xl shadow-2xl text-white font-black text-xs uppercase tracking-widest animate-m3-sheet ${t.type === 'error' ? 'bg-rose-600' : 'bg-emerald-600'}`}>{t.message}</div>
         ))}
       </div>
     </div>
