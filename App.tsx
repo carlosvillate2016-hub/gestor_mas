@@ -128,41 +128,58 @@ const App: React.FC = () => {
   }, [session, syncData]);
 
   const generateOrdersFromBudget = async (budget: any, realPresupuestoId: any) => {
-    // 1. LIMPIEZA: Si estamos editando, eliminamos pedidos previos asociados que NO estén pagados
-    if (realPresupuestoId) {
-      const existingOrders = data.orders.filter((o: any) => Number(o.presupuesto_id) === Number(realPresupuestoId));
-      for (const order of existingOrders) {
-        if (order.estado !== 'Pagado') {
-          await fetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
-        }
-      }
+    if (!realPresupuestoId) return;
+
+    // 1. LIMPIEZA PROFUNDA: Eliminamos TODOS los pedidos asociados que no estén pagados
+    // Buscamos en el estado actual los pedidos que tengan este presupuesto_id
+    const ordersToDelete = data.orders.filter((o: any) => 
+      Number(o.presupuesto_id) === Number(realPresupuestoId) && o.estado !== 'Pagado'
+    );
+
+    for (const order of ordersToDelete) {
+      await fetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
     }
 
-    // 2. GENERACIÓN: Creamos los nuevos pedidos basados en los items actuales
+    // 2. AGRUPACIÓN POR PROVEEDOR (Normalizada)
     const items = Array.isArray(budget.items) ? budget.items : [];
     if (items.length === 0) return;
 
     const groups: Record<string, any[]> = {};
     items.forEach(it => {
-      const provName = it.proveedor || 'S/D';
-      if (!groups[provName]) groups[provName] = [];
-      groups[provName].push(it);
+      // Ignoramos ítems sin proveedor válido o marcados como manuales genéricos
+      const rawProv = it.proveedor || 'S/D';
+      const provKey = rawProv.trim().toUpperCase();
+      
+      if (provKey === 'S/D' || provKey === 'VARIOS' || provKey === 'SIN PROVEEDOR' || provKey === 'MANUAL') return;
+
+      if (!groups[provKey]) groups[provKey] = [];
+      groups[provKey].push(it);
     });
 
-    for (const provName of Object.keys(groups)) {
-      if (provName === 'S/D' || provName === 'VARIOS' || provName === 'SIN PROVEEDOR') continue;
+    // 3. CREACIÓN DE PEDIDOS ÚNICOS
+    for (const provKey of Object.keys(groups)) {
+      const provItems = groups[provKey];
+      
+      // Buscamos el proveedor real en nuestra base para obtener sus datos de contacto
+      const provider = data.providers.find((p: any) => 
+        (p.razon_social || "").trim().toUpperCase() === provKey
+      );
 
-      const provItems = groups[provName];
-      const provider = data.providers.find((p: any) => p.razon_social === provName);
       if (!provider) continue;
 
       let orderTotal = 0;
       const orderItems = provItems.map(it => {
+        // Buscamos el costo real del artículo en stock para el pedido de compra
         const art = data.articles.find((a: any) => String(a.id) === String(it.articleId));
         const cost = art ? Number(art.costo) : Number(it.precioUnitario || 0);
         const totalItemCost = Number(it.cantidad) * cost;
         orderTotal += totalItemCost;
-        return { ...it, precioUnitario: cost, totalLinea: totalItemCost };
+        
+        return { 
+          ...it, 
+          precioUnitario: cost, 
+          totalLinea: Math.round(totalItemCost * 100) / 100 
+        };
       });
 
       const orderPayload = {
