@@ -91,7 +91,7 @@ const App: React.FC = () => {
         return next;
       });
     } catch (e: any) { 
-      addToast("Fallo en sincronización", "error");
+      addToast("Error de conexión", "error");
     } finally { 
       setIsSyncing(false); 
     }
@@ -105,49 +105,50 @@ const App: React.FC = () => {
 
   useEffect(() => { if (session?.admin_id) syncData(); }, [session, syncData]);
 
-  // SOLUCIÓN DEFINITIVA A DUPLICADOS
-  const generateOrdersFromBudget = async (budget: any, budgetId: any) => {
+  // SINCRONIZACIÓN ATÓMICA DE PEDIDOS
+  const syncOrdersWithBudget = async (budget: any, budgetId: any) => {
     if (!budgetId) return;
 
-    // 1. LIMPIEZA ABSOLUTA: Consultar servidor para borrar TODO lo anterior
+    // 1. BORRADO FÍSICO DE PEDIDOS ANTERIORES (Evita duplicados al editar o quitar artículos)
     const resOrders = await fetch(`${API_URL}?action=fetch&table=pedidos&admin_id=${session.admin_id}`);
     const serverOrders = await resOrders.json();
     
     if (Array.isArray(serverOrders)) {
-      const toDelete = serverOrders.filter(o => String(o.presupuesto_id) === String(budgetId) && o.estado !== 'Pagado');
-      // Borramos de uno en uno esperando confirmación real
+      const toDelete = serverOrders.filter(o => 
+        o.presupuesto_id && String(o.presupuesto_id) === String(budgetId) && o.estado !== 'Pagado'
+      );
       for (const order of toDelete) {
         await fetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
       }
     }
 
-    // 2. AGRUPACIÓN: Si no hay items, no hacemos nada (ya se borró lo viejo arriba)
+    // 2. SI NO HAY ITEMS, NO SE GENERA NADA NUEVO (Finaliza la sincronización de borrado)
     const items = Array.isArray(budget.items) ? budget.items : [];
     if (items.length === 0) return;
 
-    const providerGroups: Record<string, any[]> = {};
+    // 3. GENERACIÓN DE NUEVOS PEDIDOS SEGÚN EL ESTADO ACTUAL
+    const groups: Record<string, any[]> = {};
     items.forEach(it => {
-      const prov = (it.proveedor || 'S/D').trim().toUpperCase();
-      if (['S/D', 'VARIOS', 'SIN PROVEEDOR', 'MANUAL'].includes(prov)) return;
-      if (!providerGroups[prov]) providerGroups[prov] = [];
-      providerGroups[prov].push(it);
+      const provName = (it.proveedor || 'S/D').trim().toUpperCase();
+      if (['S/D', 'VARIOS', 'SIN PROVEEDOR', 'MANUAL', ''].includes(provName)) return;
+      if (!groups[provName]) groups[provName] = [];
+      groups[provName].push(it);
     });
 
-    // 3. CREACIÓN: Generamos pedidos nuevos limpios
-    for (const provName of Object.keys(providerGroups)) {
+    for (const provName of Object.keys(groups)) {
       const provider = data.providers.find((p: any) => (p.razon_social || "").trim().toUpperCase() === provName);
       if (!provider) continue;
 
-      const groupItems = providerGroups[provName];
+      const provItems = groups[provName];
       let orderTotal = 0;
-      const orderItems = groupItems.map(it => {
+      const orderItems = provItems.map(it => {
         const art = data.articles.find((a: any) => String(a.id) === String(it.articleId));
         const cost = art ? Number(art.costo) : Number(it.precioUnitario || 0);
         orderTotal += (Number(it.cantidad) * cost);
         return { ...it, precioUnitario: cost, totalLinea: Number(it.cantidad) * cost };
       });
 
-      const payload = {
+      const orderPayload = {
         proveedor: provider.razon_social,
         proveedor_id: provider.id,
         proveedor_telefono: provider.telefono || '',
@@ -163,7 +164,7 @@ const App: React.FC = () => {
       await fetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(orderPayload)
       });
     }
   };
@@ -181,9 +182,9 @@ const App: React.FC = () => {
       if (result.error) throw new Error(result.error);
 
       if (table === 'presupuestos') {
-        const bId = payload.presupuesto_id || result.last_id;
-        await generateOrdersFromBudget(payload, bId);
-        addToast("Venta y Pedidos actualizados");
+        const pId = payload.presupuesto_id || result.last_id;
+        await syncOrdersWithBudget(payload, pId);
+        addToast("Sincronización de pedidos completa");
       } else {
         addToast("Guardado con éxito");
       }
@@ -207,24 +208,39 @@ const App: React.FC = () => {
     setDeleteConfirm(prev => ({ ...prev, isOpen: false }));
     
     try {
+      // SI BORRAMOS UN PRESUPUESTO, LIMPIAMOS SUS PEDIDOS PRIMERO
       if (table === 'presupuestos') {
         const resOrders = await fetch(`${API_URL}?action=fetch&table=pedidos&admin_id=${session.admin_id}`);
         const serverOrders = await resOrders.json();
         if (Array.isArray(serverOrders)) {
-          const toDelete = serverOrders.filter(o => String(o.presupuesto_id) === String(id) && o.estado !== 'Pagado');
-          for (const order of toDelete) {
+          const associated = serverOrders.filter(o => 
+            o.presupuesto_id && String(o.presupuesto_id) === String(id)
+          );
+          for (const order of associated) {
             await fetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
           }
         }
       }
+
+      // LUEGO BORRAMOS EL REGISTRO SOLICITADO
       await fetch(`${API_URL}?action=delete&table=${table}&id=${id}&admin_id=${session.admin_id}`);
-      addToast("Registro eliminado");
+      addToast(table === 'presupuestos' ? "Venta y pedidos eliminados" : "Registro eliminado");
       await syncData();
-    } catch (e: any) { addToast(e.message, "error"); } finally { setIsSyncing(false); }
+    } catch (e: any) { 
+      addToast(e.message, "error"); 
+    } finally { 
+      setIsSyncing(false); 
+    }
   };
 
   const openDeleteConfirm = (table: string, id: any, name?: string) => {
-    setDeleteConfirm({ isOpen: true, table, id, title: 'Confirmar Eliminación', message: `¿Desea borrar definitivamente "${name || 'este registro'}"? Se actualizarán los pedidos de compra vinculados.` });
+    setDeleteConfirm({ 
+      isOpen: true, 
+      table, 
+      id, 
+      title: 'Confirmar Eliminación', 
+      message: `¿Desea eliminar definitivamente ${name ? `"${name}"` : 'este registro'}? Se borrarán automáticamente los pedidos asociados.` 
+    });
   };
 
   const filteredBudgets = useMemo(() => !selectedVentaDate ? data.budgets : data.budgets.filter((b: any) => b.fecha === selectedVentaDate), [data.budgets, selectedVentaDate]);
