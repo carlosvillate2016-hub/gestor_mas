@@ -213,6 +213,46 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     return (Number(val) || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   };
 
+  const handleInsertItem = () => {
+    if (!selection.id) return;
+    const art = articles.find(a => String(a.id) === selection.id);
+    if (!art) return;
+
+    const price = Number(selection.price);
+    const qty = Number(selection.qty);
+    const bultos = Number(selection.bultos);
+    const disc = Number(selection.disc);
+
+    // Lógica de suma o duplicado
+    const existingIdx = items.findIndex(it => String(it.articleId) === String(art.id) && it.precioUnitario > 0);
+
+    if (price > 0 && existingIdx !== -1) {
+      // Si tiene precio y ya existe, sumamos
+      const newItems = [...items];
+      const it = { ...newItems[existingIdx] };
+      it.cantidad += qty;
+      it.bultos += bultos;
+      it.totalLinea = it.cantidad * it.precioUnitario * (1 - it.descuento / 100);
+      newItems[existingIdx] = it;
+      setItems(newItems);
+    } else {
+      // Si el precio es 0 o no existe en la lista, agregamos como nuevo (permite duplicados de precio 0)
+      setItems([...items, {
+        id: Date.now(),
+        articleId: art.id,
+        descripcion: art.descripcion,
+        cantidad: qty,
+        bultos: bultos,
+        precioUnitario: price,
+        descuento: disc,
+        totalLinea: qty * price * (1 - disc / 100)
+      }]);
+    }
+
+    setSelection({ id: '', bultos: 1, qty: 1, price: 0, disc: 0 });
+    setProductSearch('');
+  };
+
   return (
     <div className="fixed inset-0 z-[9999] bg-black/40 backdrop-blur-sm">
       <div 
@@ -374,24 +414,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
             </div>
 
             <button 
-              onClick={() => {
-                if (!selection.id) return;
-                const art = articles.find(a => String(a.id) === selection.id);
-                if (art) {
-                  setItems([...items, {
-                    id: Date.now(),
-                    articleId: art.id,
-                    descripcion: art.descripcion,
-                    cantidad: selection.qty,
-                    bultos: selection.bultos,
-                    precioUnitario: selection.price,
-                    descuento: selection.disc,
-                    totalLinea: selection.qty * selection.price * (1 - selection.disc / 100)
-                  }]);
-                  setSelection({ id: '', bultos: 1, qty: 1, price: 0, disc: 0 });
-                  setProductSearch('');
-                }
-              }}
+              onClick={handleInsertItem}
               disabled={!selection.id}
               className="w-full py-4 bg-[#2D3132]/60 text-white rounded-xl font-black text-[10px] uppercase tracking-[0.2em] transition-all disabled:opacity-50"
             >
