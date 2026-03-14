@@ -163,14 +163,37 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [] }) => {
         <div className="lg:col-span-4 bg-white p-8 rounded-[3rem] shadow-xl border border-black/5">
            <h3 className="text-[10px] font-black text-slate-900 uppercase tracking-widest mb-6">Registro Manual</h3>
            <form onSubmit={handleAddMovement} className="space-y-4">
-              <select value={newMovement.tipo} onChange={e => setNewMovement({...newMovement, tipo: e.target.value})} className="w-full px-5 py-4 bg-slate-50 rounded-2xl font-black text-[11px] outline-none appearance-none uppercase">
-                 <option value="Ingreso">Ingreso</option>
-                 <option value="Egreso">Egreso</option>
-              </select>
-              <input type="number" step="0.01" value={newMovement.monto} onChange={e => setNewMovement({...newMovement, monto: e.target.value})} className="w-full px-5 py-4 bg-slate-50 rounded-2xl font-black text-lg outline-none" placeholder="0.00" required />
-              <textarea value={newMovement.descripcion} onChange={e => setNewMovement({...newMovement, descripcion: e.target.value})} className="w-full px-5 py-4 bg-slate-50 rounded-2xl font-bold text-[11px] outline-none" rows={3} placeholder="Detalle..." />
-              <button disabled={isSaving} className="w-full py-5 bg-emerald-600 text-white rounded-[1.8rem] font-black text-[10px] uppercase tracking-widest shadow-xl flex items-center justify-center gap-2">
-                {isSaving ? <Loader2 className="animate-spin" /> : <CheckCircle2 />} Guardar
+              
+              {/* TABS PARA TIPO DE MOVIMIENTO */}
+              <div className="flex bg-slate-100 p-1.5 rounded-[1.5rem] mb-4">
+                 <button 
+                   type="button"
+                   onClick={() => setNewMovement({...newMovement, tipo: 'Ingreso'})}
+                   className={`flex-1 py-3.5 rounded-[1.2rem] font-black text-[10px] uppercase tracking-widest transition-all ${newMovement.tipo === 'Ingreso' ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-400 hover:bg-slate-200'}`}
+                 >
+                    Ingreso
+                 </button>
+                 <button 
+                   type="button"
+                   onClick={() => setNewMovement({...newMovement, tipo: 'Egreso'})}
+                   className={`flex-1 py-3.5 rounded-[1.2rem] font-black text-[10px] uppercase tracking-widest transition-all ${newMovement.tipo === 'Egreso' ? 'bg-rose-600 text-white shadow-lg' : 'text-slate-400 hover:bg-slate-200'}`}
+                 >
+                    Egreso
+                 </button>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest ml-2">Monto del Movimiento</label>
+                <input type="number" step="0.01" value={newMovement.monto} onChange={e => setNewMovement({...newMovement, monto: e.target.value})} className="w-full px-5 py-4 bg-slate-50 border-2 border-transparent focus:border-emerald-500 rounded-2xl font-black text-lg outline-none transition-all" placeholder="0.00" required />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest ml-2">Descripción / Motivo</label>
+                <textarea value={newMovement.descripcion} onChange={e => setNewMovement({...newMovement, descripcion: e.target.value})} className="w-full px-5 py-4 bg-slate-50 border-2 border-transparent focus:border-emerald-500 rounded-2xl font-bold text-[11px] outline-none transition-all" rows={3} placeholder="Detalle..." />
+              </div>
+
+              <button disabled={isSaving} className={`w-full py-5 text-white rounded-[1.8rem] font-black text-[10px] uppercase tracking-widest shadow-xl flex items-center justify-center gap-2 transition-all active:scale-95 ${newMovement.tipo === 'Ingreso' ? 'bg-emerald-600' : 'bg-rose-600'}`}>
+                {isSaving ? <Loader2 className="animate-spin" /> : <CheckCircle2 />} Guardar {newMovement.tipo}
               </button>
            </form>
         </div>

@@ -236,10 +236,9 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   };
 
   return (
-    <div className="fixed inset-0 z-[110] bg-black/40 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[110] bg-black/40 backdrop-blur-sm flex items-center justify-center">
       <div 
-        className="w-full max-w-6xl max-h-[95vh] bg-[#FAF3E1] rounded-[1.5rem] shadow-2xl overflow-hidden flex flex-col border border-white/20"
-        style={{ position: 'absolute', left: `${position.x}px`, top: `${position.y}px` }}
+        className="w-full max-w-6xl max-h-[95vh] bg-[#FAF3E1] rounded-[1.5rem] shadow-2xl overflow-hidden flex flex-col border border-white/20 relative"
       >
         <header className="px-6 py-4 flex justify-between items-center bg-[#2D3132] text-white shrink-0 cursor-move" onMouseDown={handleMouseDown}>
           <div className="flex items-center gap-3">
