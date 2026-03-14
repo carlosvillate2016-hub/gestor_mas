@@ -37,6 +37,21 @@ const App: React.FC = () => {
   const [editingItem, setEditingItem] = useState<any>(null);
   const [toasts, setToasts] = useState<any[]>([]);
   
+  // Estado para el diálogo de confirmación de eliminación
+  const [deleteConfirm, setDeleteConfirm] = useState<{
+    isOpen: boolean;
+    table: string;
+    id: any;
+    title: string;
+    message: string;
+  }>({
+    isOpen: false,
+    table: '',
+    id: null,
+    title: '',
+    message: ''
+  });
+  
   const [selectedOrderDate, setSelectedOrderDate] = useState(new Date().toISOString().split('T')[0]);
   const [selectedVentaDate, setSelectedVentaDate] = useState(new Date().toISOString().split('T')[0]);
   
@@ -192,10 +207,23 @@ const App: React.FC = () => {
     }
   };
 
-  const handleDelete = async (table: string, id: any) => {
-    if (!session) return;
-    if (!confirm("¿Eliminar este registro?")) return;
+  const openDeleteConfirm = (table: string, id: any, name?: string) => {
+    setDeleteConfirm({
+      isOpen: true,
+      table,
+      id,
+      title: 'Confirmar Eliminación',
+      message: `¿Desea eliminar definitivamente ${name ? `a "${name}"` : 'este registro'}? Esta acción no se puede deshacer.`
+    });
+  };
+
+  const processDelete = async () => {
+    const { table, id } = deleteConfirm;
+    if (!session || !id) return;
+    
     setIsSyncing(true);
+    setDeleteConfirm(prev => ({ ...prev, isOpen: false }));
+    
     try {
       if (table === 'presupuestos') {
         const associatedOrders = data.orders.filter((o: any) => Number(o.presupuesto_id) === Number(id));
@@ -206,10 +234,13 @@ const App: React.FC = () => {
       const res = await fetch(`${API_URL}?action=delete&table=${table}&id=${id}&admin_id=${session.admin_id}`);
       const result = await res.json();
       if (result.error) throw new Error(result.error);
-      addToast("Eliminado");
+      addToast("Registro eliminado con éxito");
       syncData();
-    } catch (e: any) { addToast(e.message, "error"); }
-    finally { setIsSyncing(false); }
+    } catch (e: any) { 
+      addToast(e.message, "error"); 
+    } finally { 
+      setIsSyncing(false); 
+    }
   };
 
   const filteredBudgets = useMemo(() => {
@@ -294,7 +325,7 @@ const App: React.FC = () => {
             ) : (
               <>
                 {currentView === ViewState.PANEL && <Dashboard budgets={data.budgets} orders={data.orders} clients={data.clients} userName={session.nombre} userRole={session.rol} onNavigateToFollowUp={() => setCurrentView(ViewState.CLIENTES_SEGUIMIENTO)} />}
-                {currentView === ViewState.ARTICULOS && <GenericTable title="Inventario" columns={['Detalle', 'Costo', 'Venta', 'Porcentaje', 'Fecha']} data={data.articles} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('articulos', it.id)} enableDateFilter={false} showSearch={true} />}
+                {currentView === ViewState.ARTICULOS && <GenericTable title="Inventario" columns={['Detalle', 'Costo', 'Venta', 'Porcentaje', 'Fecha']} data={data.articles} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('articulos', it.id, it.descripcion)} enableDateFilter={false} showSearch={true} />}
                 
                 {currentView === ViewState.VENTAS && (
                   <GenericTable 
@@ -304,7 +335,7 @@ const App: React.FC = () => {
                     onAdd={() => setIsCreating(true)} 
                     addButtonLabel=""
                     onEdit={setEditingItem} 
-                    onDelete={(it) => handleDelete('presupuestos', it.presupuesto_id)} 
+                    onDelete={(it) => openDeleteConfirm('presupuestos', it.presupuesto_id, it.cliente)} 
                     showSearch={false} 
                     enableDateFilter={true} 
                     selectedDate={selectedVentaDate} 
@@ -328,9 +359,9 @@ const App: React.FC = () => {
                   />
                 )}
 
-                {currentView === ViewState.CLIENTES_MANTENIMIENTO && <GenericTable title="Mantenimiento de Clientes" columns={['Nombre Comercial', 'Dirección', 'Teléfono', 'Localidad', 'Fecha']} data={data.clients} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('clientes', it.id)} enableDateFilter={false} showSearch={true} />}
+                {currentView === ViewState.CLIENTES_MANTENIMIENTO && <GenericTable title="Mantenimiento de Clientes" columns={['Nombre Comercial', 'Dirección', 'Teléfono', 'Localidad', 'Fecha']} data={data.clients} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('clientes', it.id, it.razon_social)} enableDateFilter={false} showSearch={true} />}
                 {currentView === ViewState.CLIENTES_SEGUIMIENTO && <ClientFollowUpView clients={data.clients} budgets={data.budgets} />}
-                {currentView === ViewState.PROVEEDORES && <GenericTable title="Proveedores" columns={['Nombre', 'Dirección', 'Teléfono', 'Localidad', 'Forma de Pago']} data={data.providers} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('proveedores', it.id)} enableDateFilter={false} showSearch={true} />}
+                {currentView === ViewState.PROVEEDORES && <GenericTable title="Proveedores" columns={['Nombre', 'Dirección', 'Teléfono', 'Localidad', 'Forma de Pago']} data={data.providers} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('proveedores', it.id, it.razon_social)} enableDateFilter={false} showSearch={true} />}
                 
                 {currentView === ViewState.PEDIDOS && (
                   <GenericTable 
@@ -338,7 +369,7 @@ const App: React.FC = () => {
                     columns={['Nombre', 'Direccion', 'Total', 'Fecha', 'Estado']} 
                     data={filteredOrders} 
                     onEdit={setEditingItem} 
-                    onDelete={(it) => handleDelete('pedidos', it.id)} 
+                    onDelete={(it) => openDeleteConfirm('pedidos', it.id, it.proveedor)} 
                     enableDateFilter={true} 
                     selectedDate={selectedOrderDate} 
                     onDateChange={setSelectedOrderDate} 
@@ -362,9 +393,9 @@ const App: React.FC = () => {
                   />
                 )}
 
-                {currentView === ViewState.AGENTE_MANTENIMIENTO && <GenericTable title="Agentes" columns={['Nombre', 'Zona', 'Comision']} data={data.agents} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('agentes', it.id)} enableDateFilter={false} showSearch={true} />}
-                {currentView === ViewState.TRANSPORTISTA && <GenericTable title="Transportistas" columns={['Empresa', 'Telefono', 'Patente']} data={data.transporters} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('transportistas', it.id)} enableDateFilter={false} showSearch={true} />}
-                {currentView === ViewState.USUARIOS && <GenericTable title="Usuarios de Sistema" columns={['Nombre', 'Email', 'Rol']} data={data.users} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('usuarios', it.id)} enableDateFilter={false} showSearch={true} />}
+                {currentView === ViewState.AGENTE_MANTENIMIENTO && <GenericTable title="Agentes" columns={['Nombre', 'Zona', 'Comision']} data={data.agents} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('agentes', it.id, it.nombre)} enableDateFilter={false} showSearch={true} />}
+                {currentView === ViewState.TRANSPORTISTA && <GenericTable title="Transportistas" columns={['Empresa', 'Telefono', 'Patente']} data={data.transporters} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('transportistas', it.id, it.empresa)} enableDateFilter={false} showSearch={true} />}
+                {currentView === ViewState.USUARIOS && <GenericTable title="Usuarios de Sistema" columns={['Nombre', 'Email', 'Rol']} data={data.users} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('usuarios', it.id, it.username)} enableDateFilter={false} showSearch={true} />}
                 {currentView === ViewState.CAJA && <CajaView budgets={data.budgets} />}
                 {currentView === ViewState.ESTADISTICAS && <StatisticsView budgets={data.budgets} articles={data.articles} orders={data.orders} clients={data.clients} providers={data.providers} />}
                 {currentView === ViewState.AGENTE && <AiAssistant businessData={data} />}
@@ -376,6 +407,15 @@ const App: React.FC = () => {
           </div>
         </div>
       </main>
+
+      {/* Confirmación de Eliminación */}
+      <ConfirmDialog 
+        isOpen={deleteConfirm.isOpen}
+        title={deleteConfirm.title}
+        message={deleteConfirm.message}
+        onConfirm={processDelete}
+        onCancel={() => setDeleteConfirm(prev => ({ ...prev, isOpen: false }))}
+      />
       
       {/* Toasts */}
       <div className="fixed bottom-24 lg:bottom-8 right-4 lg:right-8 z-[1000] flex flex-col gap-2">
