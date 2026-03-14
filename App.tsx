@@ -131,9 +131,9 @@ const App: React.FC = () => {
     if (!realPresupuestoId) return;
 
     // 1. LIMPIEZA PROFUNDA: Eliminamos TODOS los pedidos asociados que no estén pagados
-    // Buscamos en el estado actual los pedidos que tengan este presupuesto_id
+    // Usamos el estado actual de 'data.orders' para identificar qué borrar
     const ordersToDelete = data.orders.filter((o: any) => 
-      Number(o.presupuesto_id) === Number(realPresupuestoId) && o.estado !== 'Pagado'
+      o.presupuesto_id && String(o.presupuesto_id) === String(realPresupuestoId) && o.estado !== 'Pagado'
     );
 
     for (const order of ordersToDelete) {
@@ -146,21 +146,21 @@ const App: React.FC = () => {
 
     const groups: Record<string, any[]> = {};
     items.forEach(it => {
-      // Ignoramos ítems sin proveedor válido o marcados como manuales genéricos
       const rawProv = it.proveedor || 'S/D';
       const provKey = rawProv.trim().toUpperCase();
       
+      // Ignoramos ítems sin proveedor válido
       if (provKey === 'S/D' || provKey === 'VARIOS' || provKey === 'SIN PROVEEDOR' || provKey === 'MANUAL') return;
 
       if (!groups[provKey]) groups[provKey] = [];
       groups[provKey].push(it);
     });
 
-    // 3. CREACIÓN DE PEDIDOS ÚNICOS
+    // 3. CREACIÓN DE PEDIDOS ÚNICOS POR PROVEEDOR
     for (const provKey of Object.keys(groups)) {
       const provItems = groups[provKey];
       
-      // Buscamos el proveedor real en nuestra base para obtener sus datos de contacto
+      // Buscamos los datos del proveedor para completar el pedido
       const provider = data.providers.find((p: any) => 
         (p.razon_social || "").trim().toUpperCase() === provKey
       );
@@ -169,7 +169,7 @@ const App: React.FC = () => {
 
       let orderTotal = 0;
       const orderItems = provItems.map(it => {
-        // Buscamos el costo real del artículo en stock para el pedido de compra
+        // Obtenemos el costo real del artículo desde el inventario
         const art = data.articles.find((a: any) => String(a.id) === String(it.articleId));
         const cost = art ? Number(art.costo) : Number(it.precioUnitario || 0);
         const totalItemCost = Number(it.cantidad) * cost;
@@ -215,11 +215,11 @@ const App: React.FC = () => {
       const result = await res.json();
       if (result.error) throw new Error(result.error);
 
-      // Si es un presupuesto (nuevo o editado), sincronizamos los pedidos de compra
+      // Si es un presupuesto, sincronizamos los pedidos de compra
       if (table === 'presupuestos') {
         const pId = payload.presupuesto_id || result.last_id;
         await generateOrdersFromBudget(payload, pId);
-        addToast("Venta y Pedidos sincronizados");
+        addToast("Venta y Pedidos actualizados");
       } else {
         addToast("Guardado con éxito");
       }
@@ -242,7 +242,7 @@ const App: React.FC = () => {
       table,
       id,
       title: 'Confirmar Eliminación',
-      message: `¿Desea eliminar definitivamente ${name ? `a "${name}"` : 'este registro'}? Esta acción no se puede deshacer.`
+      message: `¿Desea eliminar definitivamente ${name ? `a "${name}"` : 'este registro'}? Al borrar una venta, también se eliminarán sus pedidos de compra asociados.`
     });
   };
 
@@ -254,19 +254,22 @@ const App: React.FC = () => {
     setDeleteConfirm(prev => ({ ...prev, isOpen: false }));
     
     try {
+      // Si borramos un presupuesto, borramos sus pedidos asociados no pagados
       if (table === 'presupuestos') {
-        const associatedOrders = data.orders.filter((o: any) => Number(o.presupuesto_id) === Number(id));
+        const associatedOrders = data.orders.filter((o: any) => o.presupuesto_id && String(o.presupuesto_id) === String(id));
         for (const order of associatedOrders) {
           if (order.estado !== 'Pagado') {
             await fetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
           }
         }
       }
+      
       const res = await fetch(`${API_URL}?action=delete&table=${table}&id=${id}&admin_id=${session.admin_id}`);
       const result = await res.json();
       if (result.error) throw new Error(result.error);
-      addToast("Registro eliminado con éxito");
-      syncData();
+      
+      addToast("Registro y vinculaciones eliminados");
+      await syncData();
     } catch (e: any) { 
       addToast(e.message, "error"); 
     } finally { 
