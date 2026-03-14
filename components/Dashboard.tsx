@@ -60,19 +60,27 @@ const Dashboard: React.FC<any> = ({
   const mapRef = useRef<any>(null);
   const leafletLoaded = useRef(false);
 
-  // Lógica de Alerta de Clientes Urgentes
   const overdueCount = useMemo(() => {
     const today = new Date();
     today.setHours(0,0,0,0);
     return clients.filter(client => {
-      const clientName = client.nombre_comercial || client.razon_social;
+      const rSocial = (client.razon_social || "").trim().toUpperCase();
+      const nComercial = (client.nombre_comercial || "").trim().toUpperCase();
+
       const lastBudget = budgets
-        .filter(b => b.cliente === clientName && b.estado !== 'Anulado')
+        .filter(b => {
+          const bCliente = (b.cliente || "").trim().toUpperCase();
+          return (bCliente === rSocial || bCliente === nComercial) && b.estado !== 'Anulado';
+        })
         .sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime())[0];
       
-      if (!lastBudget) return true; // Nunca compró
-      const diffTime = Math.abs(today.getTime() - new Date(lastBudget.fecha).getTime());
-      return Math.ceil(diffTime / (1000 * 60 * 60 * 24)) > 15;
+      if (!lastBudget) return false; // Excluir si nunca compró
+      
+      const lastDate = new Date(lastBudget.fecha + 'T00:00:00');
+      const diffTime = today.getTime() - lastDate.getTime();
+      const daysSince = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+      
+      return daysSince > 15;
     }).length;
   }, [clients, budgets]);
 

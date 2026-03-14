@@ -12,32 +12,39 @@ const ClientFollowUpView: React.FC<ClientFollowUpViewProps> = ({ clients = [], b
 
   const overdueClients = useMemo(() => {
     return clients.map(client => {
-      const clientName = client.nombre_comercial || client.razon_social;
+      // Normalización para comparación robusta
+      const rSocial = (client.razon_social || "").trim().toUpperCase();
+      const nComercial = (client.nombre_comercial || "").trim().toUpperCase();
+
       const clientBudgets = budgets
-        .filter(b => b.cliente === clientName && b.estado !== 'Anulado')
+        .filter(b => {
+          const bCliente = (b.cliente || "").trim().toUpperCase();
+          return (bCliente === rSocial || bCliente === nComercial) && b.estado !== 'Anulado';
+        })
         .sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime());
 
       const lastBudget = clientBudgets[0];
-      const lastDate = lastBudget ? new Date(lastBudget.fecha) : null;
+      const lastDate = lastBudget ? new Date(lastBudget.fecha + 'T00:00:00') : null;
       
-      let daysSince = 999; // Si nunca compró, lo tratamos como muy antiguo
+      let daysSince = 0; 
       if (lastDate) {
-        const diffTime = Math.abs(today.getTime() - lastDate.getTime());
-        daysSince = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+        const diffTime = today.getTime() - lastDate.getTime();
+        daysSince = Math.floor(diffTime / (1000 * 60 * 60 * 24));
       }
 
       return {
         ...client,
-        lastDate: lastBudget ? lastBudget.fecha : 'SIN REGISTROS',
+        lastDate: lastBudget ? lastBudget.fecha : 'SIN COMPRAS',
         lastAmount: lastBudget ? lastBudget.total : 0,
-        daysSince
+        daysSince,
+        hasHistory: !!lastBudget
       };
-    }).filter(c => c.daysSince > 15)
+    }).filter(c => c.hasHistory && c.daysSince > 15) // Solo mostrar si tiene historial y pasaron > 15 días
       .sort((a, b) => b.daysSince - a.daysSince);
   }, [clients, budgets, today]);
 
   const formatDate = (dateStr: string) => {
-    if (dateStr === 'SIN REGISTROS') return dateStr;
+    if (dateStr === 'SIN COMPRAS') return dateStr;
     const parts = dateStr.split('-');
     return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : dateStr;
   };
@@ -56,7 +63,7 @@ const ClientFollowUpView: React.FC<ClientFollowUpViewProps> = ({ clients = [], b
           </div>
         </div>
         <div className="bg-white/10 px-6 py-3 rounded-2xl border border-white/10 backdrop-blur-md relative z-10">
-           <span className="text-[10px] font-black uppercase tracking-widest">{overdueClients.length} Clientes en Alerta</span>
+           <span className="text-[10px] font-black uppercase tracking-widest">{overdueClients.length} Alertas de Inactividad</span>
         </div>
       </header>
 
@@ -73,18 +80,18 @@ const ClientFollowUpView: React.FC<ClientFollowUpViewProps> = ({ clients = [], b
                      <div className="flex items-center gap-3 mt-1">
                         <span className="flex items-center gap-1 text-[10px] font-bold text-slate-400 uppercase"><MapPin size={12}/> {c.direccion || 'S/D'}</span>
                         <span className="w-1 h-1 bg-slate-200 rounded-full" />
-                        <span className="text-[10px] font-black text-rose-500 uppercase">{c.daysSince} DÍAS INACTIVO</span>
+                        <span className="text-[10px] font-black text-rose-500 uppercase">{c.daysSince} DÍAS SIN COMPRAR</span>
                      </div>
                   </div>
                </div>
 
                <div className="flex items-center gap-8 shrink-0">
                   <div className="text-right">
-                     <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Último Importe</p>
+                     <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Última Venta</p>
                      <p className="text-lg font-black text-slate-700">$ {Number(c.lastAmount).toLocaleString('es-AR', { minimumFractionDigits: 2 })}</p>
                   </div>
                   <div className="text-right">
-                     <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Última Venta</p>
+                     <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Fecha</p>
                      <p className="text-sm font-black text-slate-500">{formatDate(c.lastDate)}</p>
                   </div>
                   <div className="p-3 bg-slate-50 text-slate-300 rounded-2xl group-hover:bg-rose-50 group-hover:text-rose-500 transition-all">
@@ -95,7 +102,7 @@ const ClientFollowUpView: React.FC<ClientFollowUpViewProps> = ({ clients = [], b
           ))
         ) : (
           <div className="bg-emerald-50 border-2 border-dashed border-emerald-200 rounded-[3rem] p-20 text-center">
-             <AlertCircle size={64} className="mx-auto text-emerald-200 mb-4" />
+             <CheckCircle2 size={64} className="mx-auto text-emerald-200 mb-4" />
              <h3 className="text-xl font-black text-emerald-800 uppercase tracking-tighter">Cartera al día</h3>
              <p className="text-emerald-600 text-xs font-bold uppercase mt-2">No hay clientes con inactividad crítica</p>
           </div>
