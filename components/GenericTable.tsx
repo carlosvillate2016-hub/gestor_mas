@@ -109,15 +109,6 @@ const GenericTable: React.FC<GenericTableProps> = ({
         if (parts.length === 3) {
           return `${parts[2].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${parts[0]}`;
         }
-        if (String(val).includes('/')) {
-          const slashParts = String(val).split('/');
-          if (slashParts.length >= 3) {
-            const day = slashParts[0].slice(-2);
-            const month = slashParts[1].padStart(2, '0');
-            const year = slashParts[2].slice(0, 4);
-            return `${day}/${month}/${year}`;
-          }
-        }
       } catch (e) { return val; }
     }
     
@@ -125,9 +116,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
       return `$ ${Number(val).toLocaleString('es-AR', { minimumFractionDigits: 2 })}`;
     }
 
-    if (lowerCol === 'porcentaje') {
-      return `${val}%`;
-    }
+    if (lowerCol === 'porcentaje') return `${val}%`;
 
     if (lowerCol === 'estado') {
       const colors: any = { 
@@ -152,62 +141,58 @@ const GenericTable: React.FC<GenericTableProps> = ({
   return (
     <div className="space-y-6 animate-m3-sheet max-w-[1200px] mx-auto w-full px-2 pb-20">
       
-      <div className="bg-[#417646] p-6 lg:px-10 lg:py-8 rounded-[3rem] shadow-2xl flex flex-col gap-6 border border-white/10 text-white">
-        <div className="flex flex-col md:flex-row items-center justify-between gap-6">
+      <div className="bg-[#417646] p-6 lg:px-8 lg:py-6 rounded-[2.5rem] shadow-2xl flex flex-col gap-4 border border-white/10 text-white">
+        <div className="flex flex-col md:flex-row items-center justify-between gap-4">
           
-          {/* TÍTULO (IZQUIERDA) */}
-          <div className="flex items-center gap-4 shrink-0">
-            <div className="w-12 h-12 bg-white/10 rounded-2xl flex items-center justify-center border border-white/10">
-              <List size={24} />
+          {/* TÍTULO E ICONO */}
+          <div className="flex items-center gap-3 shrink-0">
+            <div className="w-10 h-10 bg-white/10 rounded-xl flex items-center justify-center border border-white/10">
+              <List size={20} />
             </div>
-            <h2 className="text-lg font-black uppercase tracking-tight whitespace-nowrap">{title}</h2>
+            <h2 className="text-base font-black uppercase tracking-tight whitespace-nowrap">{title}</h2>
           </div>
 
-          {/* CONTROLES (DERECHA) */}
-          <div className="flex flex-wrap items-center justify-center md:justify-end gap-4 flex-1">
-            
-            {/* BUSQUEDA POR FECHA */}
+          {/* BUSCADOR INTEGRADO (Si está habilitado) */}
+          {showSearch && (
+            <div className="relative flex-1 max-w-md w-full">
+              <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-300" size={18} />
+              <input 
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="BUSCAR..."
+                className="w-full pl-11 pr-4 py-2.5 bg-black/10 border border-white/5 rounded-xl font-black text-xs outline-none text-white placeholder:text-emerald-300/40 uppercase transition-all focus:bg-black/20"
+              />
+            </div>
+          )}
+
+          {/* CONTROLES DERECHA */}
+          <div className="flex items-center justify-end gap-3 shrink-0">
             {enableDateFilter && onDateChange && (
-              <div className="relative w-full md:w-48">
-                <Calendar className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-300" size={18} />
+              <div className="relative w-40">
+                <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-300" size={16} />
                 <input 
                   type="date" 
                   value={selectedDate || ""} 
                   onChange={(e) => onDateChange(e.target.value)}
-                  className="w-full pl-11 pr-4 py-3 bg-black/20 border border-white/10 rounded-2xl font-black text-xs outline-none text-white uppercase shadow-inner focus:bg-black/30 transition-all"
+                  className="w-full pl-9 pr-3 py-2.5 bg-black/20 border border-white/10 rounded-xl font-black text-[10px] outline-none text-white uppercase"
                 />
               </div>
             )}
 
-            {/* BOTÓN AGREGAR */}
             {onAdd && (
               <button 
                 onClick={onAdd} 
-                className="h-12 px-6 bg-white text-[#417646] rounded-2xl flex items-center justify-center gap-2 shadow-xl active:scale-90 transition-all font-black text-[10px] uppercase tracking-widest"
+                className="h-11 px-4 bg-white text-[#417646] rounded-xl flex items-center justify-center gap-2 shadow-xl active:scale-90 transition-all font-black text-[10px] uppercase tracking-widest"
               >
                 <Plus size={18} strokeWidth={3} />
                 {addButtonLabel && <span className="hidden sm:inline">{addButtonLabel}</span>}
               </button>
             )}
 
-            {/* CONTENIDO EXTRA (IMPRIMIR Y TOTAL) */}
             {extraHeaderContent}
           </div>
         </div>
-
-        {/* BUSCADOR GENERAL (CONDICIONAL) */}
-        {showSearch && (
-          <div className="relative w-full">
-            <Search className="absolute left-5 top-1/2 -translate-y-1/2 text-emerald-300" size={20} />
-            <input 
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="ESCRIBA PARA BUSCAR..."
-              className="w-full pl-14 pr-6 py-4 bg-black/10 border border-white/5 rounded-2xl font-black text-sm outline-none text-white placeholder:text-emerald-300/40 uppercase transition-all"
-            />
-          </div>
-        )}
       </div>
 
       {/* LIST CONTENT */}

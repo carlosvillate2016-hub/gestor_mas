@@ -197,18 +197,16 @@ const App: React.FC = () => {
     if (!confirm("¿Eliminar este registro?")) return;
     setIsSyncing(true);
     try {
-      // Si borramos un presupuesto, primero borramos sus pedidos asociados
       if (table === 'presupuestos') {
         const associatedOrders = data.orders.filter((o: any) => Number(o.presupuesto_id) === Number(id));
         for (const order of associatedOrders) {
           await fetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
         }
       }
-
       const res = await fetch(`${API_URL}?action=delete&table=${table}&id=${id}&admin_id=${session.admin_id}`);
       const result = await res.json();
       if (result.error) throw new Error(result.error);
-      addToast(table === 'presupuestos' ? "Venta y Pedidos asociados eliminados" : "Eliminado");
+      addToast("Eliminado");
       syncData();
     } catch (e: any) { addToast(e.message, "error"); }
     finally { setIsSyncing(false); }
@@ -304,7 +302,7 @@ const App: React.FC = () => {
                     columns={['Nombre Comercial', 'Direccion', 'Telefono', 'Localidad', 'Importe Total', 'Fecha', 'Estado']} 
                     data={filteredBudgets} 
                     onAdd={() => setIsCreating(true)} 
-                    addButtonLabel="NUEVA VENTA"
+                    addButtonLabel=""
                     onEdit={setEditingItem} 
                     onDelete={(it) => handleDelete('presupuestos', it.presupuesto_id)} 
                     showSearch={false} 
@@ -317,13 +315,13 @@ const App: React.FC = () => {
                     extraHeaderContent={
                       <div className="flex items-center gap-3">
                         {selectedBudgetIds.length > 0 && (
-                          <button onClick={handlePrintSelectedBudgets} className="w-12 h-12 bg-white/20 text-white rounded-2xl shadow-lg active:scale-90 transition-all flex items-center justify-center border border-white/20">
-                             <Printer size={22} />
+                          <button onClick={handlePrintSelectedBudgets} className="w-10 h-10 bg-white/20 text-white rounded-xl shadow-lg active:scale-90 transition-all flex items-center justify-center border border-white/20">
+                             <Printer size={20} />
                           </button>
                         )}
-                        <div className="bg-white/10 px-5 py-2.5 rounded-2xl border border-white/20 shadow-inner text-right min-w-[140px]">
-                           <p className="text-[8px] font-black uppercase text-emerald-100 tracking-widest mb-0.5">TOTAL DÍA</p>
-                           <p className="text-base font-black text-white tracking-tighter">$ {totalVentasDia.toLocaleString()}</p>
+                        <div className="bg-white/10 px-4 py-2 rounded-xl border border-white/20 shadow-inner text-right min-w-[120px]">
+                           <p className="text-[7px] font-black uppercase text-emerald-100 tracking-widest">TOTAL DÍA</p>
+                           <p className="text-sm font-black text-white tracking-tighter">$ {totalVentasDia.toLocaleString()}</p>
                         </div>
                       </div>
                     }
@@ -351,13 +349,13 @@ const App: React.FC = () => {
                     extraHeaderContent={
                       <div className="flex items-center gap-3">
                         {selectedOrderIds.length > 0 && (
-                          <button onClick={handlePrintSelectedOrders} className="w-12 h-12 bg-white/20 text-white rounded-2xl shadow-lg active:scale-90 transition-all flex items-center justify-center border border-white/20">
-                             <Printer size={22} />
+                          <button onClick={handlePrintSelectedOrders} className="w-10 h-10 bg-white/20 text-white rounded-xl shadow-lg active:scale-90 transition-all flex items-center justify-center border border-white/20">
+                             <Printer size={20} />
                           </button>
                         )}
-                        <div className="bg-white/10 px-5 py-2.5 rounded-2xl border border-white/20 shadow-inner text-right min-w-[140px]">
-                           <p className="text-[8px] font-black uppercase text-emerald-100 tracking-widest mb-0.5">TOTAL DÍA</p>
-                           <p className="text-base font-black text-white tracking-tighter">$ {totalPedidosDia.toLocaleString()}</p>
+                        <div className="bg-white/10 px-4 py-2 rounded-xl border border-white/20 shadow-inner text-right min-w-[120px]">
+                           <p className="text-[7px] font-black uppercase text-emerald-100 tracking-widest">TOTAL DÍA</p>
+                           <p className="text-sm font-black text-white tracking-tighter">$ {totalPedidosDia.toLocaleString()}</p>
                         </div>
                       </div>
                     }

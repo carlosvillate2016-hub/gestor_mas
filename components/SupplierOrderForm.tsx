@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { 
   X, Trash2, ShoppingCart, Loader2, Camera, Search, MapPin, 
-  Package, ChevronUp, ChevronDown, DollarSign, FileText, PlusCircle
+  Package, ChevronUp, ChevronDown, DollarSign, FileText, PlusCircle, GripVertical
 } from 'lucide-react';
 
 const getLocalDate = () => {
@@ -30,8 +30,9 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const [showProductResults, setShowProductResults] = useState(false);
   const [providerSearch, setProviderSearch] = useState('');
   const [showProviderResults, setShowProviderResults] = useState(false);
+  const [draggedIdx, setDraggedIdx] = useState<number | null>(null);
   
-  const [selection, setSelection] = useState({ id: '', bultos: 1, qty: 1, price: 0, disc: 0 });
+  const [selection, setSelection] = useState({ id: '', bultos: 1, qty: 1, price: 0 });
 
   const providerSearchRef = useRef<HTMLDivElement>(null);
   const productSearchRef = useRef<HTMLDivElement>(null);
@@ -49,25 +50,18 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   }, []);
 
   const handleMouseDown = (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest('button') || (e.target as HTMLElement).closest('input')) return;
     setIsDragging(true);
-    setDragStart({
-      x: e.clientX - position.x,
-      y: e.clientY - position.y
-    });
+    setDragStart({ x: e.clientX - position.x, y: e.clientY - position.y });
   };
 
   const handleMouseMove = useCallback((e: MouseEvent) => {
     if (isDragging) {
-      setPosition({
-        x: e.clientX - dragStart.x,
-        y: e.clientY - dragStart.y
-      });
+      setPosition({ x: e.clientX - dragStart.x, y: e.clientY - dragStart.y });
     }
   }, [isDragging, dragStart]);
 
-  const handleMouseUp = useCallback(() => {
-    setIsDragging(false);
-  }, []);
+  const handleMouseUp = useCallback(() => setIsDragging(false), []);
 
   useEffect(() => {
     if (isDragging) {
@@ -169,7 +163,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       proveedor: art?.proveedor || 'S/D'
     };
     setItems([...items, newItem]);
-    setSelection({ id: '', bultos: 1, qty: 1, price: 0, disc: 0 });
+    setSelection({ id: '', bultos: 1, qty: 1, price: 0 });
     setProductSearch('');
   };
 
@@ -193,32 +187,37 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     
     if (field === 'cantidad' || field === 'precioUnitario') {
       it.totalLinea = Number(it.cantidad) * Number(it.precioUnitario);
+    } else if (field === 'bultos') {
+      const art = articles.find((a: any) => String(a.id) === String(it.articleId));
+      const ub = art?.unidad_bulto || 1;
+      it.cantidad = Number(value) * ub;
+      it.totalLinea = it.cantidad * Number(it.precioUnitario);
     }
     
     newItems[idx] = it;
     setItems(newItems);
   };
 
+  const onDragStart = (idx: number) => setDraggedIdx(idx);
+  const onDragOver = (e: React.DragEvent, idx: number) => {
+    e.preventDefault();
+    if (draggedIdx === null || draggedIdx === idx) return;
+    const newItems = [...items];
+    const item = newItems.splice(draggedIdx, 1)[0];
+    newItems.splice(idx, 0, item);
+    setDraggedIdx(idx);
+    setItems(newItems);
+  };
+
   return (
     <div className="fixed inset-0 z-[110] bg-black/40 backdrop-blur-sm">
       <div 
-        className="w-full max-w-6xl max-h-[95vh] bg-[#FAF3E1] rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col border border-white/20"
-        style={{
-          position: 'absolute',
-          left: `${position.x}px`,
-          top: `${position.y}px`,
-          cursor: isDragging ? 'grabbing' : 'default'
-        }}
+        className="w-full max-w-6xl max-h-[95vh] bg-[#FAF3E1] rounded-[1.5rem] shadow-2xl overflow-hidden flex flex-col border border-white/20"
+        style={{ position: 'absolute', left: `${position.x}px`, top: `${position.y}px` }}
       >
-        
-        <header 
-          className="px-6 py-4 flex justify-between items-center bg-[#2D3132] text-white shrink-0 cursor-move"
-          onMouseDown={handleMouseDown}
-        >
+        <header className="px-6 py-4 flex justify-between items-center bg-[#2D3132] text-white shrink-0 cursor-move" onMouseDown={handleMouseDown}>
           <div className="flex items-center gap-3">
-            <div className="p-1.5 bg-[#417646] rounded-md">
-                <ShoppingCart size={16} />
-            </div>
+            <div className="p-1.5 bg-[#417646] rounded-md"><ShoppingCart size={16} /></div>
             <h2 className="text-[10px] font-black uppercase tracking-[0.2em]">Abastecimiento</h2>
           </div>
           <button onClick={onCancel} className="p-1 hover:bg-white/10 rounded-full"><X size={20}/></button>
@@ -252,7 +251,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
           </div>
 
           <div className="relative" ref={providerSearchRef}>
-            <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">Seleccionar Proveedor</label>
+            <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1.5 block">Proveedor (Bloqueado tras selección)</label>
             <div className="relative">
               <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 text-[#417646]" size={16} />
               <input 
@@ -260,11 +259,15 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
                 value={providerSearch}
                 onChange={(e) => { setProviderSearch(e.target.value); setShowProviderResults(true); }}
                 onFocus={() => setShowProviderResults(true)}
+                disabled={!!formData.proveedor_id}
                 placeholder="Buscar proveedor..."
-                className="w-full pl-11 pr-4 py-3.5 bg-white border-none rounded-xl font-black text-[10px] outline-none shadow-sm"
+                className="w-full pl-11 pr-4 py-3.5 bg-white border-none rounded-xl font-black text-[10px] outline-none shadow-sm disabled:bg-slate-50 disabled:text-slate-400"
               />
+              {formData.proveedor_id && (
+                <button onClick={() => { setFormData({...formData, proveedor: '', proveedor_id: null}); setProviderSearch(''); }} className="absolute right-4 top-1/2 -translate-y-1/2 text-rose-500 font-black text-[8px] uppercase">Cambiar</button>
+              )}
             </div>
-            {showProviderResults && (
+            {showProviderResults && !formData.proveedor_id && (
               <div className="absolute left-0 right-0 top-full mt-1 z-[150] bg-white rounded-xl shadow-2xl border border-black/5 max-h-[200px] overflow-y-auto">
                 {filteredProviders.map((p: any) => (
                   <button key={p.id} onClick={() => selectProvider(p)} className="w-full text-left p-3 hover:bg-emerald-50 border-b border-slate-50 text-[10px] font-black uppercase">
@@ -275,21 +278,19 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
             )}
           </div>
 
-          <div className="bg-[#417646] p-6 lg:p-10 rounded-[2.5rem] shadow-xl space-y-6">
+          <div className="bg-[#417646] p-6 lg:p-8 rounded-[2rem] shadow-xl space-y-4">
             <div className="relative" ref={productSearchRef}>
-              <div className="relative flex items-center">
-                <Search className="absolute left-4 text-slate-400" size={18} />
-                <input 
-                  type="text"
-                  value={productSearch}
-                  onChange={(e) => { setProductSearch(e.target.value); setShowProductResults(true); }}
-                  onFocus={() => setShowProductResults(true)}
-                  placeholder="BUSCAR PRODUCTOS..."
-                  className="w-full pl-11 pr-14 py-4 lg:py-5 bg-white border-none rounded-2xl font-black text-[11px] lg:text-sm outline-none"
-                />
-              </div>
+              <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+              <input 
+                type="text"
+                value={productSearch}
+                onChange={(e) => { setProductSearch(e.target.value); setShowProductResults(true); }}
+                onFocus={() => setShowProductResults(true)}
+                placeholder="BUSCAR PRODUCTOS..."
+                className="w-full pl-11 pr-4 py-4 bg-white border-none rounded-xl font-black text-[11px] outline-none"
+              />
               {showProductResults && (
-                <div className="absolute left-0 right-0 top-full mt-2 z-[160] bg-white rounded-2xl shadow-2xl border border-black/5 max-h-[250px] overflow-y-auto">
+                <div className="absolute left-0 right-0 top-full mt-2 z-[160] bg-white rounded-xl shadow-2xl border border-black/5 max-h-[300px] overflow-y-auto">
                    <button onClick={addManualItem} className="w-full text-left p-4 bg-blue-50 hover:bg-blue-100 border-b border-blue-200 flex items-center gap-3 text-blue-700">
                       <PlusCircle size={18} />
                       <span className="text-[11px] font-black uppercase tracking-widest">+ AGREGAR ÍTEM MANUAL</span>
@@ -304,70 +305,70 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
               )}
             </div>
 
-            <div className="grid grid-cols-4 gap-2 lg:gap-4">
+            <div className="grid grid-cols-3 gap-4">
                {[
                  { label: 'BULTOS', field: 'bultos', val: selection.bultos },
                  { label: 'UNIDADES', field: 'qty', val: selection.qty },
-                 { label: 'P. COSTO', field: 'price', val: selection.price },
-                 { label: 'DESC. %', field: 'disc', val: selection.disc }
+                 { label: 'P. COSTO', field: 'price', val: selection.price }
                ].map(inp => (
                  <div key={inp.field} className="text-center space-y-1.5">
                     <label className="text-[7px] font-black text-white/70 uppercase tracking-widest block">{inp.label}</label>
-                    <input 
-                      type="number" 
-                      value={inp.val} 
-                      onChange={e => updateSelection(inp.field, e.target.value)}
-                      className="w-full py-3 bg-white border-none rounded-xl lg:rounded-2xl font-black text-center text-xs outline-none shadow-inner" 
-                    />
+                    <input type="number" value={inp.val} onChange={e => updateSelection(inp.field, e.target.value)} className="w-full py-3 bg-white border-none rounded-xl font-black text-center text-xs outline-none" />
                  </div>
                ))}
             </div>
 
-            <button onClick={addItem} disabled={!selection.id} className="w-full py-4 lg:py-5 bg-[#2D3132]/40 hover:bg-[#2D3132]/60 text-white rounded-2xl font-black text-[10px] lg:text-xs uppercase tracking-[0.2em] transition-all border border-white/5">
+            <button onClick={addItem} disabled={!selection.id} className="w-full py-4 bg-[#2D3132]/40 hover:bg-[#2D3132]/60 text-white rounded-xl font-black text-[10px] uppercase tracking-[0.2em] transition-all">
                INSERTAR EN LISTADO
             </button>
           </div>
 
           <div className="space-y-2 pb-20">
              {items.map((it, idx) => (
-               <div key={idx} className="bg-white p-3 rounded-2xl border border-black/5 flex items-center justify-between shadow-sm">
-                 <div className="flex-1 min-w-0">
-                    <input 
-                      value={it.descripcion} 
-                      onChange={e => updateItemField(idx, 'descripcion', e.target.value)}
-                      className="w-full font-black text-[10px] uppercase outline-none bg-transparent border-b border-transparent focus:border-emerald-500"
-                    />
-                    <div className="flex gap-4 mt-1">
-                      <div className="flex items-center gap-1">
-                        <span className="text-[7px] font-black text-slate-400 uppercase">Cant:</span>
-                        <input type="number" value={it.cantidad} onChange={e => updateItemField(idx, 'cantidad', e.target.value)} className="w-12 font-bold text-[9px] outline-none bg-slate-50 rounded px-1" />
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <span className="text-[7px] font-black text-slate-400 uppercase">Costo:</span>
-                        <input type="number" value={it.precioUnitario} onChange={e => updateItemField(idx, 'precioUnitario', e.target.value)} className="w-16 font-bold text-[9px] outline-none bg-slate-50 rounded px-1" />
-                      </div>
+               <div 
+                 key={idx} 
+                 draggable 
+                 onDragStart={() => onDragStart(idx)} 
+                 onDragOver={(e) => onDragOver(e, idx)}
+                 onDragEnd={() => setDraggedIdx(null)}
+                 className={`bg-white p-4 rounded-2xl border border-black/5 flex items-center gap-4 shadow-sm group transition-all ${draggedIdx === idx ? 'opacity-40 scale-95' : ''}`}
+               >
+                 <div className="cursor-grab active:cursor-grabbing text-slate-300 group-hover:text-slate-500"><GripVertical size={20}/></div>
+                 <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+                    <div className="lg:col-span-5">
+                       <input value={it.descripcion} onChange={e => updateItemField(idx, 'descripcion', e.target.value)} className="w-full font-black text-[11px] uppercase outline-none bg-transparent border-b border-transparent focus:border-emerald-500" />
                     </div>
-                 </div>
-                 <div className="flex items-center gap-4">
-                    <span className="text-[11px] font-black text-emerald-700">$ {Number(it.totalLinea).toLocaleString()}</span>
-                    <button onClick={() => setItems(items.filter((_, i) => i !== idx))} className="text-rose-400 p-1 hover:bg-rose-50 rounded-lg"><Trash2 size={14} /></button>
+                    <div className="lg:col-span-1 text-center">
+                       <p className="text-[6px] font-black text-slate-400 uppercase mb-1">Bulto</p>
+                       <input type="number" value={it.bultos} onChange={e => updateItemField(idx, 'bultos', e.target.value)} className="w-full text-center font-bold text-[10px] outline-none bg-slate-50 rounded py-1" />
+                    </div>
+                    <div className="lg:col-span-1 text-center">
+                       <p className="text-[6px] font-black text-slate-400 uppercase mb-1">Unidad</p>
+                       <input type="number" value={it.cantidad} onChange={e => updateItemField(idx, 'cantidad', e.target.value)} className="w-full text-center font-bold text-[10px] outline-none bg-slate-50 rounded py-1" />
+                    </div>
+                    <div className="lg:col-span-2 text-center">
+                       <p className="text-[6px] font-black text-slate-400 uppercase mb-1">P. Costo</p>
+                       <input type="number" value={it.precioUnitario} onChange={e => updateItemField(idx, 'precioUnitario', e.target.value)} className="w-full text-center font-bold text-[10px] outline-none bg-slate-50 rounded py-1" />
+                    </div>
+                    <div className="lg:col-span-2 text-right">
+                       <p className="text-[6px] font-black text-slate-400 uppercase mb-1">Total</p>
+                       <span className="text-[11px] font-black text-emerald-700">$ {Number(it.totalLinea).toLocaleString()}</span>
+                    </div>
+                    <div className="lg:col-span-1 text-right">
+                       <button onClick={() => setItems(items.filter((_, i) => i !== idx))} className="text-rose-400 p-1.5 hover:bg-rose-50 rounded-lg"><Trash2 size={16} /></button>
+                    </div>
                  </div>
                </div>
              ))}
           </div>
         </div>
 
-        <footer className="shrink-0 bg-white border-t p-4 lg:px-10 lg:py-8 shadow-2xl flex items-center justify-between z-[110]">
+        <footer className="shrink-0 bg-white border-t p-4 lg:px-10 lg:py-6 shadow-2xl flex items-center justify-between z-[110]">
             <div className="bg-[#41DBB7]/20 border border-[#41DBB7]/30 px-8 py-3 rounded-2xl flex flex-col items-center mx-auto">
                <span className="text-[8px] font-black text-[#417646] uppercase tracking-widest mb-0.5">Total Operación de Compra</span>
                <span className="text-xl lg:text-2xl font-black text-[#417646] tracking-tighter">$ {formData.total.toLocaleString()}</span>
             </div>
-
-            <button 
-              onClick={() => { setIsSaving(true); onSave({ ...formData, items }).finally(() => setIsSaving(false)); }} 
-              disabled={isSaving || items.length === 0}
-              className="bg-[#417646] text-white px-8 py-4 lg:px-12 lg:py-5 rounded-2xl font-black text-[10px] lg:text-xs uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center gap-2"
-            >
+            <button onClick={() => { setIsSaving(true); onSave({ ...formData, items }).finally(() => setIsSaving(false)); }} disabled={isSaving || items.length === 0} className="bg-[#417646] text-white px-10 py-4 rounded-xl font-black text-xs uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center gap-2">
               {isSaving ? <Loader2 className="animate-spin" size={16}/> : 'Confirmar Pedido'}
             </button>
         </footer>
