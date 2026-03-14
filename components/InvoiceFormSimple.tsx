@@ -91,6 +91,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
 
   useEffect(() => {
     if (initialData) {
+      // 1. Mapeo de datos básicos y de cliente
       setFormData({ 
         fecha: initialData.fecha || today, 
         cliente: initialData.cliente || '', 
@@ -110,8 +111,24 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
         cliente_localidad: initialData.cliente_localidad || '',
         cliente_horario: initialData.cliente_horario || ''
       });
+
+      // 2. Sincronizar el buscador visual
       setClientSearch(initialData.direccion || initialData.cliente || '');
-      setItems(Array.isArray(initialData.items) ? initialData.items : []);
+
+      // 3. Procesar items (manejar si vienen como string JSON)
+      let loadedItems = [];
+      try {
+        if (typeof initialData.items === 'string') {
+          loadedItems = JSON.parse(initialData.items);
+        } else if (Array.isArray(initialData.items)) {
+          loadedItems = initialData.items;
+        }
+      } catch (e) {
+        console.error("Error al parsear items de la venta:", e);
+        loadedItems = [];
+      }
+      setItems(loadedItems);
+
     } else if (nextId) {
       setFormData(f => ({ ...f, numero: nextId.toString().padStart(6, '0') }));
     }
@@ -243,7 +260,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
         precioUnitario: price,
         descuento: disc,
         totalLinea: qty * price * (1 - disc / 100),
-        proveedor: art.proveedor || 'S/D' // Guardamos el proveedor para futuros pedidos
+        proveedor: art.proveedor || 'S/D'
       }]);
     }
 
