@@ -22,11 +22,16 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [] }) => {
 
   const [newMovement, setNewMovement] = useState({
     tipo: 'Ingreso',
-    categoria: 'Venta',
+    categoria: 'Ventas',
     descripcion: '',
     monto: '',
     metodo_pago: 'Efectivo'
   });
+
+  const categories = {
+    Ingreso: ['Ventas', 'Cobros', 'Inicio de Caja'],
+    Egreso: ['Gastos', 'Pago a Proveedor', 'Otros']
+  };
 
   const loadMovements = async () => {
     setIsLoading(true);
@@ -100,7 +105,7 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [] }) => {
 
   const handleCancelEdit = () => {
     setEditingId(null);
-    setNewMovement({ tipo: 'Ingreso', categoria: 'Venta', descripcion: '', monto: '', metodo_pago: 'Efectivo' });
+    setNewMovement({ tipo: 'Ingreso', categoria: 'Ventas', descripcion: '', monto: '', metodo_pago: 'Efectivo' });
   };
 
   const handleDelete = async (id: number) => {
@@ -127,6 +132,14 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [] }) => {
       balance
     };
   }, [movements, totalFacturadoDia]);
+
+  const changeType = (tipo: 'Ingreso' | 'Egreso') => {
+    setNewMovement({
+      ...newMovement,
+      tipo,
+      categoria: categories[tipo][0]
+    });
+  };
 
   return (
     <div className="space-y-6 animate-m3-sheet pb-40 lg:pb-12 px-2 sm:px-0">
@@ -164,22 +177,34 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [] }) => {
            <h3 className="text-[10px] font-black text-slate-900 uppercase tracking-widest mb-6">Registro Manual</h3>
            <form onSubmit={handleAddMovement} className="space-y-4">
               
-              {/* TABS PARA TIPO DE MOVIMIENTO */}
               <div className="flex bg-slate-100 p-1.5 rounded-[1.5rem] mb-4">
                  <button 
                    type="button"
-                   onClick={() => setNewMovement({...newMovement, tipo: 'Ingreso'})}
+                   onClick={() => changeType('Ingreso')}
                    className={`flex-1 py-3.5 rounded-[1.2rem] font-black text-[10px] uppercase tracking-widest transition-all ${newMovement.tipo === 'Ingreso' ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-400 hover:bg-slate-200'}`}
                  >
                     Ingreso
                  </button>
                  <button 
                    type="button"
-                   onClick={() => setNewMovement({...newMovement, tipo: 'Egreso'})}
+                   onClick={() => changeType('Egreso')}
                    className={`flex-1 py-3.5 rounded-[1.2rem] font-black text-[10px] uppercase tracking-widest transition-all ${newMovement.tipo === 'Egreso' ? 'bg-rose-600 text-white shadow-lg' : 'text-slate-400 hover:bg-slate-200'}`}
                  >
                     Egreso
                  </button>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest ml-2">Categoría</label>
+                <select 
+                  value={newMovement.categoria} 
+                  onChange={e => setNewMovement({...newMovement, categoria: e.target.value})} 
+                  className="w-full px-5 py-4 bg-slate-50 border-2 border-transparent focus:border-emerald-500 rounded-2xl font-black text-xs outline-none transition-all appearance-none"
+                >
+                  {(newMovement.tipo === 'Ingreso' ? categories.Ingreso : categories.Egreso).map(cat => (
+                    <option key={cat} value={cat}>{cat}</option>
+                  ))}
+                </select>
               </div>
 
               <div className="space-y-1">
@@ -201,11 +226,11 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [] }) => {
            {movements.map(m => (
              <div key={m.id} className="bg-white p-6 rounded-[2rem] shadow-sm border border-black/5 flex items-center justify-between group">
                 <div>
-                   <p className="text-[9px] font-black text-slate-400 uppercase">{m.categoria}</p>
-                   <h4 className="text-sm font-black text-slate-800">{m.descripcion || 'Sin detalle'}</h4>
+                   <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">{m.categoria}</p>
+                   <h4 className="text-sm font-black text-slate-800 uppercase tracking-tight">{m.descripcion || 'Sin detalle'}</h4>
                 </div>
                 <div className="flex items-center gap-4">
-                   <span className={`text-lg font-black ${m.tipo === 'Ingreso' ? 'text-emerald-700' : 'text-rose-600'}`}>
+                   <span className={`text-lg font-black tracking-tighter ${m.tipo === 'Ingreso' ? 'text-emerald-700' : 'text-rose-600'}`}>
                       {m.tipo === 'Ingreso' ? '+' : '-'} $ {Number(m.monto).toLocaleString()}
                    </span>
                    <button onClick={() => handleDelete(m.id)} className="p-2.5 text-slate-200 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all opacity-0 group-hover:opacity-100"><Trash2 size={16} /></button>
