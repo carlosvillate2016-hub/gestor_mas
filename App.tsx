@@ -37,7 +37,6 @@ const App: React.FC = () => {
   const [editingItem, setEditingItem] = useState<any>(null);
   const [toasts, setToasts] = useState<any[]>([]);
   
-  // Estado para el diálogo de confirmación de eliminación
   const [deleteConfirm, setDeleteConfirm] = useState<{
     isOpen: boolean;
     table: string;
@@ -129,6 +128,17 @@ const App: React.FC = () => {
   }, [session, syncData]);
 
   const generateOrdersFromBudget = async (budget: any, realPresupuestoId: any) => {
+    // 1. LIMPIEZA: Si estamos editando, eliminamos pedidos previos asociados que NO estén pagados
+    if (realPresupuestoId) {
+      const existingOrders = data.orders.filter((o: any) => Number(o.presupuesto_id) === Number(realPresupuestoId));
+      for (const order of existingOrders) {
+        if (order.estado !== 'Pagado') {
+          await fetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
+        }
+      }
+    }
+
+    // 2. GENERACIÓN: Creamos los nuevos pedidos basados en los items actuales
     const items = Array.isArray(budget.items) ? budget.items : [];
     if (items.length === 0) return;
 
@@ -149,7 +159,7 @@ const App: React.FC = () => {
       let orderTotal = 0;
       const orderItems = provItems.map(it => {
         const art = data.articles.find((a: any) => String(a.id) === String(it.articleId));
-        const cost = art ? Number(art.costo) : 0;
+        const cost = art ? Number(art.costo) : Number(it.precioUnitario || 0);
         const totalItemCost = Number(it.cantidad) * cost;
         orderTotal += totalItemCost;
         return { ...it, precioUnitario: cost, totalLinea: totalItemCost };
@@ -162,7 +172,7 @@ const App: React.FC = () => {
         proveedor_localidad: provider.localidad || '',
         proveedor_direccion: provider.direccion || '',
         fecha: budget.fecha,
-        total: orderTotal,
+        total: Math.round(orderTotal * 100) / 100,
         estado: 'A Pagar',
         items: orderItems,
         presupuesto_id: realPresupuestoId
@@ -188,16 +198,18 @@ const App: React.FC = () => {
       const result = await res.json();
       if (result.error) throw new Error(result.error);
 
-      if (table === 'presupuestos' && !payload.presupuesto_id) {
-        await generateOrdersFromBudget(payload, result.last_id);
-        addToast("Venta y Pedidos generados");
+      // Si es un presupuesto (nuevo o editado), sincronizamos los pedidos de compra
+      if (table === 'presupuestos') {
+        const pId = payload.presupuesto_id || result.last_id;
+        await generateOrdersFromBudget(payload, pId);
+        addToast("Venta y Pedidos sincronizados");
       } else {
         addToast("Guardado con éxito");
       }
 
       setIsCreating(false);
       setEditingItem(null);
-      syncData();
+      await syncData();
       return result;
     } catch (e: any) { 
       addToast(e.message, "error"); 
@@ -228,7 +240,9 @@ const App: React.FC = () => {
       if (table === 'presupuestos') {
         const associatedOrders = data.orders.filter((o: any) => Number(o.presupuesto_id) === Number(id));
         for (const order of associatedOrders) {
-          await fetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
+          if (order.estado !== 'Pagado') {
+            await fetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
+          }
         }
       }
       const res = await fetch(`${API_URL}?action=delete&table=${table}&id=${id}&admin_id=${session.admin_id}`);
@@ -408,7 +422,6 @@ const App: React.FC = () => {
         </div>
       </main>
 
-      {/* Confirmación de Eliminación */}
       <ConfirmDialog 
         isOpen={deleteConfirm.isOpen}
         title={deleteConfirm.title}
@@ -417,7 +430,6 @@ const App: React.FC = () => {
         onCancel={() => setDeleteConfirm(prev => ({ ...prev, isOpen: false }))}
       />
       
-      {/* Toasts */}
       <div className="fixed bottom-24 lg:bottom-8 right-4 lg:right-8 z-[1000] flex flex-col gap-2">
         {toasts.map(t => (
           <div key={t.id} className={`px-6 py-3 rounded-2xl shadow-2xl text-white font-black text-xs uppercase tracking-widest animate-m3-sheet ${t.type === 'error' ? 'bg-rose-600' : 'bg-emerald-600'}`}>
