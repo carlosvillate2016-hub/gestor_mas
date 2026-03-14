@@ -76,31 +76,23 @@ const App: React.FC = () => {
         try {
           const response = await fetch(url);
           const result = await response.json();
-          if (result.error) {
-            console.error(`Error en tabla ${t}:`, result.error);
-            return { error: result.error, table: t };
-          }
           return result;
         } catch (error: any) {
-          return { error: "Falla de red o JSON inválido", table: t };
+          return { error: "Falla de red", table: t };
         }
       }));
 
       setData((prev: any) => {
         const next = { ...prev };
-        let hasErrors = false;
         tables.forEach((t, i) => {
           if (map[t] && !results[i].error) {
             next[map[t]] = results[i];
-          } else if (results[i].error) {
-            hasErrors = true;
           }
         });
-        if (hasErrors) addToast("Algunas listas no pudieron cargarse", "error");
         return next;
       });
     } catch (e: any) { 
-      addToast("Error crítico de sincronización", "error");
+      addToast("Error de sincronización", "error");
     } finally { 
       setIsSyncing(false); 
     }
@@ -121,6 +113,64 @@ const App: React.FC = () => {
     if (session && session.admin_id) syncData();
   }, [session, syncData]);
 
+  // Función auxiliar para generar pedidos automáticos desde una venta
+  const generateOrdersFromBudget = async (budget: any) => {
+    const items = Array.isArray(budget.items) ? budget.items : [];
+    if (items.length === 0) return;
+
+    // Agrupar items por nombre de proveedor
+    const groups: Record<string, any[]> = {};
+    items.forEach(it => {
+      const provName = it.proveedor || 'S/D';
+      if (!groups[provName]) groups[provName] = [];
+      groups[provName].push(it);
+    });
+
+    for (const provName of Object.keys(groups)) {
+      // Ignorar items sin proveedor asignado o genéricos
+      if (provName === 'S/D' || provName === 'VARIOS' || provName === 'SIN PROVEEDOR') continue;
+
+      const provItems = groups[provName];
+      const provider = data.providers.find((p: any) => p.razon_social === provName);
+      
+      if (!provider) continue;
+
+      // Calcular total de costo para este pedido específico
+      let orderTotal = 0;
+      const orderItems = provItems.map(it => {
+        const art = data.articles.find((a: any) => String(a.id) === String(it.articleId));
+        const cost = art ? Number(art.costo) : 0;
+        const totalItemCost = Number(it.cantidad) * cost;
+        orderTotal += totalItemCost;
+        return {
+          ...it,
+          precioUnitario: cost,
+          totalLinea: totalItemCost
+        };
+      });
+
+      const orderPayload = {
+        proveedor: provider.razon_social,
+        proveedor_id: provider.id,
+        proveedor_telefono: provider.telefono || '',
+        proveedor_localidad: provider.localidad || '',
+        proveedor_direccion: provider.direccion || '',
+        fecha: budget.fecha,
+        total: orderTotal,
+        estado: 'A Pagar',
+        items: orderItems,
+        presupuesto_id: budget.presupuesto_id || null
+      };
+
+      // Guardar el pedido generado
+      await fetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(orderPayload)
+      });
+    }
+  };
+
   const handleSave = async (table: string, payload: any) => {
     if (!session) return;
     setIsSyncing(true);
@@ -132,7 +182,15 @@ const App: React.FC = () => {
       });
       const result = await res.json();
       if (result.error) throw new Error(result.error);
-      addToast("Guardado con éxito");
+
+      // Lógica especial: Si es una venta nueva, generar pedidos automáticos
+      if (table === 'presupuestos' && !payload.presupuesto_id) {
+        await generateOrdersFromBudget(payload);
+        addToast("Venta y Pedidos generados");
+      } else {
+        addToast("Guardado con éxito");
+      }
+
       setIsCreating(false);
       setEditingItem(null);
       syncData();
@@ -227,7 +285,7 @@ const App: React.FC = () => {
                  {currentView === ViewState.ARTICULOS && <ArticleForm onCancel={() => {setIsCreating(false); setEditingItem(null);}} initialData={editingItem} onSave={(p:any) => handleSave('articulos', p)} providers={data.providers} articles={data.articles} />}
                  {(currentView === ViewState.CLIENTES || currentView === ViewState.CLIENTES_MANTENIMIENTO) && <ClientForm onCancel={() => {setIsCreating(false); setEditingItem(null);}} initialData={editingItem} onSave={(p:any) => handleSave('clientes', p)} agents={data.agents} transporters={data.transporters} />}
                  {currentView === ViewState.VENTAS && <InvoiceFormSimple onCancel={() => {setIsCreating(false); setEditingItem(null);}} initialData={editingItem} onSave={(p:any) => handleSave('presupuestos', p)} nextId={data.budgets.length+1} clients={data.clients} articles={data.articles} agents={data.agents} />}
-                 {currentView === ViewState.PEDIDOS && <SupplierOrderForm onCancel={() => {setIsCreating(false); setEditingItem(null);}} initialData={editingItem} onSave={(p:any) => handleSave('pedidos', p)} articles={data.articles} providers={data.providers} />}
+                 {currentView === ViewState.PEDIDOS && <SupplierOrderForm onCancel={() => {setIsCreating(false); setEditingItem(null);}} initialData={editingItem} onSave={(p:any) => handleSave('pedidos', p)} articles={data.articles} providers={data.providers} budgets={data.budgets} />}
                  {currentView === ViewState.PROVEEDORES && <ProviderForm onCancel={() => {setIsCreating(false); setEditingItem(null);}} initialData={editingItem} onSave={(p:any) => handleSave('proveedores', p)} />}
                  {currentView === ViewState.AGENTE_MANTENIMIENTO && <AgentForm onCancel={() => {setIsCreating(false); setEditingItem(null);}} initialData={editingItem} onSave={(p:any) => handleSave('agentes', p)} />}
                  {currentView === ViewState.TRANSPORTISTA && <TransporterForm onCancel={() => {setIsCreating(false); setEditingItem(null);}} initialData={editingItem} onSave={(p:any) => handleSave('transportistas', p)} />}
