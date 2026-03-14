@@ -32,10 +32,18 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const providerSearchRef = useRef<HTMLDivElement>(null);
   const productSearchRef = useRef<HTMLDivElement>(null);
 
-  // Lógica de Arrastre (Draggable)
+  // Lógica de Arrastre (Draggable) - VOLVIENDO A POSICIÓN ABSOLUTA
   const [position, setPosition] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+
+  useEffect(() => {
+    const width = Math.min(window.innerWidth * 0.9, 1152); // max-w-6xl
+    const height = Math.min(window.innerHeight * 0.9, 800);
+    const centerX = (window.innerWidth - width) / 2;
+    const centerY = (window.innerHeight - height) / 2;
+    setPosition({ x: Math.max(0, centerX), y: Math.max(0, centerY) });
+  }, []);
 
   const handleMouseDown = (e: React.MouseEvent) => {
     setIsDragging(true);
@@ -137,11 +145,13 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   };
 
   return (
-    <div className="fixed inset-0 z-[110] bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[110] bg-black/40 backdrop-blur-sm">
       <div 
         className="w-full max-w-6xl max-h-[95vh] bg-[#FAF3E1] rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col border border-white/20"
         style={{
-          transform: `translate(${position.x}px, ${position.y}px)`,
+          position: 'absolute',
+          left: `${position.x}px`,
+          top: `${position.y}px`,
           cursor: isDragging ? 'grabbing' : 'default'
         }}
       >

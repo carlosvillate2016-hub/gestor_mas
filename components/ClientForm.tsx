@@ -25,10 +25,18 @@ const ClientForm: React.FC<ClientFormProps> = ({ onCancel, onSave, initialData, 
   const [clientId, setClientId] = useState<any>(null);
   const [isPending, setIsPending] = useState(false);
 
-  // Lógica de Arrastre (Draggable)
+  // Lógica de Arrastre (Draggable) - VOLVIENDO A POSICIÓN ABSOLUTA
   const [position, setPosition] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+
+  useEffect(() => {
+    const width = Math.min(window.innerWidth * 0.9, 896); // max-w-4xl
+    const height = Math.min(window.innerHeight * 0.9, 750);
+    const centerX = (window.innerWidth - width) / 2;
+    const centerY = (window.innerHeight - height) / 2;
+    setPosition({ x: Math.max(0, centerX), y: Math.max(0, centerY) });
+  }, []);
 
   const handleMouseDown = (e: React.MouseEvent) => {
     setIsDragging(true);
@@ -109,11 +117,13 @@ const ClientForm: React.FC<ClientFormProps> = ({ onCancel, onSave, initialData, 
   };
 
   return (
-    <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-md flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-md">
       <div 
         className="w-full max-w-4xl bg-[#FAF3E1] rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col border border-white/20"
         style={{
-          transform: `translate(${position.x}px, ${position.y}px)`,
+          position: 'absolute',
+          left: `${position.x}px`,
+          top: `${position.y}px`,
           cursor: isDragging ? 'grabbing' : 'default'
         }}
       >
