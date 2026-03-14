@@ -20,6 +20,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   const productSearchRef = useRef<HTMLDivElement>(null);
 
   const [formData, setFormData] = useState({
+    presupuesto_id: null as number | null, // Campo crítico para evitar duplicados
     fecha: today, 
     cliente: '', 
     nombre_comercial: '',
@@ -91,8 +92,8 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
 
   useEffect(() => {
     if (initialData) {
-      // 1. Mapeo de datos básicos y de cliente
       setFormData({ 
+        presupuesto_id: initialData.presupuesto_id ? Number(initialData.presupuesto_id) : null,
         fecha: initialData.fecha || today, 
         cliente: initialData.cliente || '', 
         nombre_comercial: initialData.nombre_comercial || '',
@@ -112,10 +113,8 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
         cliente_horario: initialData.cliente_horario || ''
       });
 
-      // 2. Sincronizar el buscador visual
       setClientSearch(initialData.direccion || initialData.cliente || '');
 
-      // 3. Procesar items (manejar si vienen como string JSON)
       let loadedItems = [];
       try {
         if (typeof initialData.items === 'string') {
@@ -124,13 +123,13 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
           loadedItems = initialData.items;
         }
       } catch (e) {
-        console.error("Error al parsear items de la venta:", e);
+        console.error("Error al parsear items:", e);
         loadedItems = [];
       }
       setItems(loadedItems);
 
     } else if (nextId) {
-      setFormData(f => ({ ...f, numero: nextId.toString().padStart(6, '0') }));
+      setFormData(f => ({ ...f, numero: nextId.toString().padStart(6, '0'), presupuesto_id: null }));
     }
   }, [initialData, nextId, today]);
 
