@@ -101,10 +101,26 @@ const GenericTable: React.FC<GenericTableProps> = ({
   const formatCellValue = useCallback((val: any, colName: string): any => {
     const lowerCol = colName.toLowerCase();
     
-    // Formato de Fecha DD/MM/YYYY sin hora
+    // LIMPIEZA AGRESIVA DE FECHA: Solo DD/MM/YYYY
     if ((lowerCol.includes('fecha') || lowerCol.includes('modificacion') || lowerCol.includes('creacion')) && val && val !== '-') {
-      const parts = String(val).split('T')[0].split('-');
-      return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : val;
+      try {
+        // Si viene con hora o formatos extraños, extraemos solo la parte de la fecha YYYY-MM-DD
+        const datePart = String(val).includes(' ') ? String(val).split(' ')[0] : (String(val).includes('T') ? String(val).split('T')[0] : String(val));
+        const parts = datePart.split('-');
+        if (parts.length === 3) {
+          return `${parts[2].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${parts[0]}`;
+        }
+        // Si ya viene en formato DD/MM/YYYY pero con basura
+        if (String(val).includes('/')) {
+          const slashParts = String(val).split('/');
+          if (slashParts.length >= 3) {
+            const day = slashParts[0].slice(-2);
+            const month = slashParts[1].padStart(2, '0');
+            const year = slashParts[2].slice(0, 4);
+            return `${day}/${month}/${year}`;
+          }
+        }
+      } catch (e) { return val; }
     }
     
     if (lowerCol.includes('total') || lowerCol.includes('precio') || lowerCol.includes('costo') || lowerCol === 'venta') {
@@ -129,71 +145,76 @@ const GenericTable: React.FC<GenericTableProps> = ({
     return String(val);
   }, []);
 
-  const toggleSelectAll = () => {
-    if (!onSelectionChange) return;
-    if (selectedIds.length === filteredData.length) {
-      onSelectionChange([]);
-    } else {
-      onSelectionChange(filteredData.map((row, idx) => getRowId(row, idx)));
-    }
-  };
-
   const toggleSelectRow = (id: any) => {
     if (!onSelectionChange) return;
-    if (selectedIds.includes(id)) onSelectionChange(selectedIds.filter(sid => sid !== id));
-    else onSelectionChange([...selectedIds, id]);
+    if (selectedIds?.includes(id)) onSelectionChange(selectedIds.filter(sid => sid !== id));
+    else onSelectionChange([...(selectedIds || []), id]);
   };
 
   return (
     <div className="space-y-6 animate-m3-sheet max-w-[1200px] mx-auto w-full px-2 pb-20">
       
-      <div className="bg-[#417646] p-6 lg:px-10 lg:py-8 rounded-[3rem] shadow-2xl flex flex-col md:flex-row items-center justify-between text-white border border-white/10 gap-6">
-        <div className="flex items-center gap-6 w-full md:w-auto">
-          <div className="w-14 h-14 bg-white/10 rounded-2xl flex items-center justify-center border border-white/10 shrink-0">
-            <List size={28} />
-          </div>
-          <div>
-            <h2 className="text-base lg:text-lg font-black uppercase tracking-[0.1em] text-emerald-300">{title}</h2>
-            <p className="text-[9px] font-black text-emerald-300/80 uppercase tracking-[0.2em] mt-0.5">{filteredData.length} REGISTROS</p>
-          </div>
-        </div>
-
-        <div className="flex flex-1 items-center gap-6 w-full md:w-auto justify-end">
-          {enableDateFilter && onDateChange && (
-            <div className="relative flex-1 md:flex-none">
-              <Calendar className="absolute left-5 top-1/2 -translate-y-1/2 text-emerald-300" size={20} />
-              <input 
-                type="date" 
-                value={selectedDate || ""} 
-                onChange={(e) => onDateChange(e.target.value)}
-                className="w-full md:w-56 pl-14 pr-6 py-4 bg-black/20 border border-white/10 rounded-2xl font-black text-xs outline-none text-white uppercase shadow-inner focus:bg-black/30 transition-all"
-              />
+      {/* HEADER ANDROID 15 STYLE */}
+      <div className="bg-white p-6 lg:px-10 lg:py-8 rounded-[2.5rem] shadow-xl flex flex-col gap-6 border border-black/5">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-4">
+            <div className="w-12 h-12 bg-emerald-100 text-emerald-700 rounded-2xl flex items-center justify-center shrink-0">
+              <List size={24} />
             </div>
-          )}
-
-          {extraHeaderContent}
-
-          {showSearch && (
-            <div className="relative flex-1 max-w-md">
-              <Search className="absolute left-5 top-1/2 -translate-y-1/2 text-emerald-300" size={22} />
-              <input 
-                type="text"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="BUSCAR..."
-                className="w-full pl-14 pr-6 py-4 bg-black/20 border border-white/10 rounded-2xl font-black text-xs outline-none text-white placeholder:text-emerald-300/50 uppercase shadow-inner focus:bg-black/30 transition-all"
-              />
+            <div>
+              <h2 className="text-lg font-black uppercase tracking-tight text-slate-800">{title}</h2>
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{filteredData.length} Registros</p>
             </div>
-          )}
-          
+          </div>
           {onAdd && (
-            <button onClick={onAdd} className="w-14 h-14 bg-white/10 hover:bg-white/20 text-white rounded-full flex items-center justify-center border border-white/20 transition-all active:scale-90 shadow-lg shrink-0">
+            <button onClick={onAdd} className="w-14 h-14 bg-emerald-600 text-white rounded-[1.5rem] flex items-center justify-center shadow-lg shadow-emerald-200 active:scale-90 transition-all">
                 <Plus size={28} strokeWidth={3} />
             </button>
           )}
         </div>
+
+        {/* FILTROS ORDENADOS PARA MÓVIL */}
+        <div className="flex flex-col gap-4">
+          {enableDateFilter && onDateChange && (
+            <div className="space-y-2">
+              <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-2">Filtrar por Fecha</label>
+              <div className="relative">
+                <Calendar className="absolute left-5 top-1/2 -translate-y-1/2 text-emerald-600" size={20} />
+                <input 
+                  type="date" 
+                  value={selectedDate || ""} 
+                  onChange={(e) => onDateChange(e.target.value)}
+                  className="w-full pl-14 pr-6 py-4 bg-slate-50 border-2 border-transparent focus:border-emerald-500 rounded-2xl font-black text-sm outline-none text-slate-700 uppercase transition-all"
+                />
+              </div>
+            </div>
+          )}
+
+          {showSearch && (
+            <div className="space-y-2">
+              <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-2">Buscador General</label>
+              <div className="relative">
+                <Search className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
+                <input 
+                  type="text"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="ESCRIBA PARA BUSCAR..."
+                  className="w-full pl-14 pr-6 py-4 bg-slate-50 border-2 border-transparent focus:border-emerald-500 rounded-2xl font-black text-sm outline-none text-slate-700 placeholder:text-slate-300 uppercase transition-all"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+        
+        {extraHeaderContent && (
+          <div className="pt-4 border-t border-slate-50">
+            {extraHeaderContent}
+          </div>
+        )}
       </div>
 
+      {/* LIST CONTENT */}
       {isMobile ? (
         <div className="space-y-4">
           {paginatedData.map((row, idx) => {
@@ -233,66 +254,56 @@ const GenericTable: React.FC<GenericTableProps> = ({
           })}
         </div>
       ) : (
-        <div className="bg-white rounded-[3rem] shadow-xl border border-black/5 overflow-hidden">
-          <div className="overflow-x-auto scrollbar-hide">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-50">
-                  <th className="w-12 px-6 py-6 text-center">
-                    {enableSelection ? (
-                      <button onClick={toggleSelectAll} className="text-emerald-600">
-                          {selectedIds.length > 0 && selectedIds.length === filteredData.length ? <CheckSquare size={20}/> : <Square size={20} className="text-slate-200"/>}
-                      </button>
-                    ) : (
-                      <div className="w-4 h-4 border-2 border-slate-200 rounded mx-auto" />
-                    )}
-                  </th>
-                  {columns.map((col, idx) => (
-                    <th key={idx} className="px-6 py-6 text-[10px] font-black text-slate-300 uppercase tracking-widest">{col}</th>
-                  ))}
-                  <th className="px-6 py-6 text-[10px] font-black text-slate-300 uppercase tracking-widest text-right">Opciones</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-50">
-                {paginatedData.map((row, rowIdx) => {
-                  const rowId = getRowId(row, rowIdx);
-                  const isSelected = selectedIds.includes(rowId);
-                  return (
-                    <tr key={rowId} className={`hover:bg-slate-50/50 transition-colors group ${isSelected ? 'bg-emerald-50/30' : ''}`}>
-                      <td className="px-6 py-5 text-center">
-                        {enableSelection ? (
-                          <button onClick={() => toggleSelectRow(rowId)} className="text-emerald-600">
-                            {isSelected ? <CheckSquare size={20}/> : <Square size={20} className="text-slate-200 group-hover:text-emerald-200"/>}
-                          </button>
-                        ) : (
-                          <div className="w-4 h-4 border-2 border-slate-200 rounded mx-auto group-hover:border-emerald-500 transition-colors" />
-                        )}
+        <div className="bg-white rounded-[2.5rem] shadow-xl border border-black/5 overflow-hidden">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-slate-50/50">
+                <th className="w-12 px-6 py-6 text-center">
+                   {enableSelection ? <div className="w-4 h-4 border-2 border-slate-200 rounded mx-auto" /> : null}
+                </th>
+                {columns.map((col, idx) => (
+                  <th key={idx} className="px-6 py-6 text-[10px] font-black text-slate-400 uppercase tracking-widest">{col}</th>
+                ))}
+                <th className="px-6 py-6 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-50">
+              {paginatedData.map((row, rowIdx) => {
+                const rowId = getRowId(row, rowIdx);
+                const isSelected = selectedIds?.includes(rowId);
+                return (
+                  <tr key={rowId} className={`hover:bg-slate-50/50 transition-colors ${isSelected ? 'bg-emerald-50/30' : ''}`}>
+                    <td className="px-6 py-5 text-center">
+                      {enableSelection && (
+                        <button onClick={() => toggleSelectRow(rowId)} className="text-emerald-600">
+                           {isSelected ? <CheckSquare size={20}/> : <Square size={20} className="text-slate-200"/>}
+                        </button>
+                      )}
+                    </td>
+                    {columns.map((col, colIdx) => (
+                      <td key={colIdx} className="px-6 py-5 text-[11px] font-bold text-slate-600 uppercase">
+                         {formatCellValue(findValueByColumnName(row, col), col)}
                       </td>
-                      {columns.map((col, colIdx) => (
-                        <td key={colIdx} className="px-6 py-5 text-[11px]">
-                          {formatCellValue(findValueByColumnName(row, col), col)}
-                        </td>
-                      ))}
-                      <td className="px-6 py-5 text-right">
-                        <div className="flex justify-end gap-2">
-                          {onEdit && <button onClick={() => onEdit(row)} className="p-2 text-blue-500 hover:bg-blue-50 rounded-lg shadow-sm border border-blue-100 active:scale-90 transition-transform"><Edit size={16}/></button>}
-                          {onDelete && <button onClick={() => onDelete(row)} className="p-2 text-rose-500 hover:bg-rose-50 rounded-lg shadow-sm border border-rose-100 active:scale-90 transition-transform"><Trash2 size={16}/></button>}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                    ))}
+                    <td className="px-6 py-5 text-right">
+                      <div className="flex justify-end gap-2">
+                        {onEdit && <button onClick={() => onEdit(row)} className="p-2 text-blue-500 hover:bg-blue-50 rounded-lg transition-all"><Edit size={16}/></button>}
+                        {onDelete && <button onClick={() => onDelete(row)} className="p-2 text-rose-500 hover:bg-rose-50 rounded-lg transition-all"><Trash2 size={16}/></button>}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
 
       {totalPages > 1 && (
         <div className="flex justify-center items-center gap-6 py-4">
-          <button onClick={() => setCurrentPage(p => Math.max(1, p-1))} className="p-4 bg-white rounded-[1.5rem] shadow-md text-emerald-700 active:scale-90 transition-all"><ChevronLeft size={20}/></button>
+          <button onClick={() => setCurrentPage(p => Math.max(1, p-1))} className="p-4 bg-white rounded-2xl shadow-md text-emerald-700 active:scale-90 transition-all"><ChevronLeft size={20}/></button>
           <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Página {currentPage} de {totalPages}</span>
-          <button onClick={() => setCurrentPage(p => Math.min(totalPages, p+1))} className="p-4 bg-white rounded-[1.5rem] shadow-md text-emerald-700 active:scale-90 transition-all"><ChevronRight size={20}/></button>
+          <button onClick={() => setCurrentPage(p => Math.min(totalPages, p+1))} className="p-4 bg-white rounded-2xl shadow-md text-emerald-700 active:scale-90 transition-all"><ChevronRight size={20}/></button>
         </div>
       )}
     </div>

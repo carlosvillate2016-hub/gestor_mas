@@ -298,7 +298,7 @@ const App: React.FC = () => {
                     onAdd={() => setIsCreating(true)} 
                     onEdit={setEditingItem} 
                     onDelete={(it) => handleDelete('presupuestos', it.presupuesto_id)} 
-                    showSearch={false} 
+                    showSearch={true} 
                     enableDateFilter={true} 
                     selectedDate={selectedVentaDate} 
                     onDateChange={setSelectedVentaDate}
@@ -306,14 +306,14 @@ const App: React.FC = () => {
                     selectedIds={selectedBudgetIds}
                     onSelectionChange={setSelectedBudgetIds}
                     extraHeaderContent={
-                      <div className="flex items-center gap-6">
-                        <div className="bg-emerald-600 px-8 py-4 rounded-[2rem] border-2 border-white/20 shadow-2xl">
-                           <p className="text-[9px] font-black uppercase text-emerald-100 tracking-widest mb-1">Total Facturado Hoy</p>
-                           <p className="text-2xl font-black text-white tracking-tighter">$ {totalVentasDia.toLocaleString()}</p>
+                      <div className="flex flex-col sm:flex-row items-center gap-4 w-full">
+                        <div className="bg-emerald-600 px-6 py-3 rounded-2xl border-2 border-white/20 shadow-lg w-full sm:w-auto text-center">
+                           <p className="text-[8px] font-black uppercase text-emerald-100 tracking-widest mb-0.5">TOTAL FACTURADO</p>
+                           <p className="text-xl font-black text-white tracking-tighter">$ {totalVentasDia.toLocaleString()}</p>
                         </div>
                         {selectedBudgetIds.length > 0 && (
-                          <button onClick={handlePrintSelectedBudgets} className="w-16 h-16 bg-white text-emerald-700 rounded-full shadow-2xl active:scale-90 transition-all flex items-center justify-center border-4 border-emerald-500/20">
-                             <Printer size={28} />
+                          <button onClick={handlePrintSelectedBudgets} className="w-full sm:w-14 h-14 bg-white text-emerald-700 rounded-2xl shadow-md active:scale-90 transition-all flex items-center justify-center border border-emerald-100">
+                             <Printer size={24} />
                           </button>
                         )}
                       </div>
@@ -335,19 +335,19 @@ const App: React.FC = () => {
                     enableDateFilter={true} 
                     selectedDate={selectedOrderDate} 
                     onDateChange={setSelectedOrderDate} 
-                    showSearch={false}
+                    showSearch={true}
                     enableSelection={true}
                     selectedIds={selectedOrderIds}
                     onSelectionChange={setSelectedOrderIds}
                     extraHeaderContent={
-                      <div className="flex items-center gap-6">
-                        <div className="bg-emerald-600 px-8 py-4 rounded-[2rem] border-2 border-white/20 shadow-2xl">
-                           <p className="text-[9px] font-black uppercase text-emerald-100 tracking-widest mb-1">Total Pedidos Hoy</p>
-                           <p className="text-2xl font-black text-white tracking-tighter">$ {totalPedidosDia.toLocaleString()}</p>
+                      <div className="flex flex-col sm:flex-row items-center gap-4 w-full">
+                        <div className="bg-emerald-600 px-6 py-3 rounded-2xl border-2 border-white/20 shadow-lg w-full sm:w-auto text-center">
+                           <p className="text-[8px] font-black uppercase text-emerald-100 tracking-widest mb-0.5">TOTAL PEDIDOS</p>
+                           <p className="text-xl font-black text-white tracking-tighter">$ {totalPedidosDia.toLocaleString()}</p>
                         </div>
                         {selectedOrderIds.length > 0 && (
-                          <button onClick={handlePrintSelectedOrders} className="w-16 h-16 bg-white text-emerald-700 rounded-full shadow-2xl active:scale-90 transition-all flex items-center justify-center border-4 border-emerald-500/20">
-                             <Printer size={28} />
+                          <button onClick={handlePrintSelectedOrders} className="w-full sm:w-14 h-14 bg-white text-emerald-700 rounded-2xl shadow-md active:scale-90 transition-all flex items-center justify-center border border-emerald-100">
+                             <Printer size={24} />
                           </button>
                         )}
                       </div>
