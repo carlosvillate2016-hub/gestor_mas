@@ -24,8 +24,10 @@ const ClientForm: React.FC<ClientFormProps> = ({ onCancel, onSave, initialData, 
   
   const [clientId, setClientId] = useState<any>(null);
   const [isPending, setIsPending] = useState(false);
-  const [isDragging, setIsDragging] = useState(false);
+
+  // Lógica de Arrastre (Draggable)
   const [position, setPosition] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
 
   const handleMouseDown = (e: React.MouseEvent) => {
@@ -53,21 +55,15 @@ const ClientForm: React.FC<ClientFormProps> = ({ onCancel, onSave, initialData, 
     if (isDragging) {
       document.addEventListener('mousemove', handleMouseMove);
       document.addEventListener('mouseup', handleMouseUp);
-      return () => {
-        document.removeEventListener('mousemove', handleMouseMove);
-        document.removeEventListener('mouseup', handleMouseUp);
-      };
+    } else {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
     }
+    return () => {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+    };
   }, [isDragging, handleMouseMove, handleMouseUp]);
-
-  // Centrar la ventana al montar
-  useEffect(() => {
-    const width = 896; // max-w-4xl
-    const height = 700;
-    const centerX = (window.innerWidth - width) / 2;
-    const centerY = (window.innerHeight - height) / 2;
-    setPosition({ x: Math.max(20, centerX), y: Math.max(20, centerY) });
-  }, []);
 
   useEffect(() => {
     if (initialData) {
@@ -113,13 +109,11 @@ const ClientForm: React.FC<ClientFormProps> = ({ onCancel, onSave, initialData, 
   };
 
   return (
-    <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-md">
+    <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-md flex items-center justify-center p-4">
       <div 
         className="w-full max-w-4xl bg-[#FAF3E1] rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col border border-white/20"
         style={{
-          position: 'absolute',
-          left: `${position.x}px`,
-          top: `${position.y}px`,
+          transform: `translate(${position.x}px, ${position.y}px)`,
           cursor: isDragging ? 'grabbing' : 'default'
         }}
       >

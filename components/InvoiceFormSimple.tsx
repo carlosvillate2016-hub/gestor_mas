@@ -41,13 +41,46 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   
   const [items, setItems] = useState<any[]>([]);
   const [selection, setSelection] = useState({ id: '', bultos: 1, qty: 1, price: 0, disc: 0 });
+
+  // Lógica de Arrastre (Draggable)
   const [position, setPosition] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+  const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+
+  const handleMouseDown = (e: React.MouseEvent) => {
+    setIsDragging(true);
+    setDragStart({
+      x: e.clientX - position.x,
+      y: e.clientY - position.y
+    });
+  };
+
+  const handleMouseMove = useCallback((e: MouseEvent) => {
+    if (isDragging) {
+      setPosition({
+        x: e.clientX - dragStart.x,
+        y: e.clientY - dragStart.y
+      });
+    }
+  }, [isDragging, dragStart]);
+
+  const handleMouseUp = useCallback(() => {
+    setIsDragging(false);
+  }, []);
 
   useEffect(() => {
-    const centerX = (window.innerWidth - 1200) / 2;
-    const centerY = (window.innerHeight - 700) / 2;
-    setPosition({ x: Math.max(0, centerX), y: Math.max(0, centerY) });
-  }, []);
+    if (isDragging) {
+      document.addEventListener('mousemove', handleMouseMove);
+      document.addEventListener('mouseup', handleMouseUp);
+    } else {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+    }
+    return () => {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [isDragging, handleMouseMove, handleMouseUp]);
 
   useEffect(() => {
     if (initialData) {
@@ -80,7 +113,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   const subtotal = useMemo(() => items.reduce((sum, it) => sum + (it.totalLinea || 0), 0), [items]);
   const discountAmount = useMemo(() => subtotal * (formData.descuento_global / 100), [subtotal, formData.descuento_global]);
   const totalFinal = useMemo(() => subtotal - discountAmount, [subtotal, discountAmount]);
-  const totalBultos = useMemo(() => items.reduce((sum, it) => sum + (it.bultos || 0), 0), [items]);
 
   const filteredClients = useMemo(() => {
     if (!clientSearch || clientSearch.length < 2) return [];
@@ -88,10 +120,8 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     return clients
       .filter((c: any) => 
         (c.direccion && c.direccion.toLowerCase().includes(term)) ||
-        (c.razon_social && c.razon_social.toLowerCase().includes(term)) ||
-        (c.nombre_comercial && c.nombre_comercial.toLowerCase().includes(term))
+        (c.razon_social && c.razon_social.toLowerCase().includes(term))
       )
-      .sort((a: any, b: any) => (a.direccion || '').localeCompare(b.direccion || ''))
       .slice(0, 15);
   }, [clients, clientSearch]);
 
@@ -100,7 +130,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     const term = productSearch.toLowerCase();
     return articles
       .filter((a: any) => a.descripcion && a.descripcion.toLowerCase().includes(term))
-      .sort((a: any, b: any) => (a.descripcion || '').localeCompare(b.descripcion || ''))
       .slice(0, 15);
   }, [articles, productSearch]);
 
@@ -127,10 +156,19 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   };
 
   return (
-    <div className="fixed inset-0 z-[9999] bg-black/40 backdrop-blur-sm flex items-center justify-center">
-      <div className="w-full max-w-6xl max-h-[95vh] bg-[#FAF3E1] rounded-[1.5rem] shadow-2xl border border-white/20 overflow-hidden flex flex-col">
+    <div className="fixed inset-0 z-[9999] bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+      <div 
+        className="w-full max-w-6xl max-h-[95vh] bg-[#FAF3E1] rounded-[1.5rem] shadow-2xl border border-white/20 overflow-hidden flex flex-col"
+        style={{
+          transform: `translate(${position.x}px, ${position.y}px)`,
+          cursor: isDragging ? 'grabbing' : 'default'
+        }}
+      >
         
-        <header className="px-6 py-6 flex justify-between items-center bg-[#2D3132] text-white shrink-0">
+        <header 
+          className="px-6 py-6 flex justify-between items-center bg-[#2D3132] text-white shrink-0 cursor-move"
+          onMouseDown={handleMouseDown}
+        >
           <div className="flex items-center gap-3">
             <div className="p-1.5 bg-[#417646] rounded-md shadow-sm"><Package size={16} /></div>
             <h2 className="text-[10px] font-black uppercase tracking-[0.2em] leading-none">Ventas y Presupuestos</h2>

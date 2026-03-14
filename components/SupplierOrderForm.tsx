@@ -11,8 +11,30 @@ const getLocalDate = () => {
 };
 
 const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], providers = [] }: any) => {
-  const [isDragging, setIsDragging] = useState(false);
+  const [formData, setFormData] = useState({ 
+    id: null as number | null, 
+    proveedor: '', 
+    proveedor_id: null as number | null,
+    fecha: getLocalDate(), 
+    total: 0, 
+    estado: 'A Pagar'
+  });
+  
+  const [items, setItems] = useState<any[]>([]);
+  const [isSaving, setIsSaving] = useState(false);
+  const [productSearch, setProductSearch] = useState('');
+  const [showProductResults, setShowProductResults] = useState(false);
+  const [providerSearch, setProviderSearch] = useState('');
+  const [showProviderResults, setShowProviderResults] = useState(false);
+  
+  const [selection, setSelection] = useState({ id: '', bultos: 1, qty: 1, price: 0, disc: 0 });
+
+  const providerSearchRef = useRef<HTMLDivElement>(null);
+  const productSearchRef = useRef<HTMLDivElement>(null);
+
+  // Lógica de Arrastre (Draggable)
   const [position, setPosition] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
 
   const handleMouseDown = (e: React.MouseEvent) => {
@@ -40,39 +62,15 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     if (isDragging) {
       document.addEventListener('mousemove', handleMouseMove);
       document.addEventListener('mouseup', handleMouseUp);
-      return () => {
-        document.removeEventListener('mousemove', handleMouseMove);
-        document.removeEventListener('mouseup', handleMouseUp);
-      };
+    } else {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
     }
+    return () => {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+    };
   }, [isDragging, handleMouseMove, handleMouseUp]);
-
-  useEffect(() => {
-    const centerX = (window.innerWidth - 1200) / 2;
-    const centerY = (window.innerHeight - 800) / 2;
-    setPosition({ x: Math.max(0, centerX), y: Math.max(0, centerY) });
-  }, []);
-
-  const [formData, setFormData] = useState({ 
-    id: null as number | null, 
-    proveedor: '', 
-    proveedor_id: null as number | null,
-    fecha: getLocalDate(), 
-    total: 0, 
-    estado: 'A Pagar'
-  });
-  
-  const [items, setItems] = useState<any[]>([]);
-  const [isSaving, setIsSaving] = useState(false);
-  const [productSearch, setProductSearch] = useState('');
-  const [showProductResults, setShowProductResults] = useState(false);
-  const [providerSearch, setProviderSearch] = useState('');
-  const [showProviderResults, setShowProviderResults] = useState(false);
-  
-  const [selection, setSelection] = useState({ id: '', bultos: 1, qty: 1, price: 0, disc: 0 });
-
-  const providerSearchRef = useRef<HTMLDivElement>(null);
-  const productSearchRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (initialData) {
@@ -139,13 +137,11 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   };
 
   return (
-    <div className="fixed inset-0 z-[110] bg-black/40 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[110] bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
       <div 
         className="w-full max-w-6xl max-h-[95vh] bg-[#FAF3E1] rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col border border-white/20"
         style={{
-          position: 'absolute',
-          left: position.x,
-          top: position.y,
+          transform: `translate(${position.x}px, ${position.y}px)`,
           cursor: isDragging ? 'grabbing' : 'default'
         }}
       >
@@ -164,7 +160,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         </header>
 
         <div className="flex-1 overflow-y-auto p-4 lg:p-8 space-y-6 scrollbar-hide">
-          {/* ... resto del contenido del formulario ... */}
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
             <div className="space-y-1">
               <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Tipo Doc.</label>

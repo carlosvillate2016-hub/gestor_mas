@@ -11,8 +11,27 @@ interface ArticleFormProps {
 }
 
 const ArticleForm: React.FC<ArticleFormProps> = ({ onCancel, onSave, initialData, providers = [], articles = [] }) => {
-  const [isDragging, setIsDragging] = useState(false);
+  const [formData, setFormData] = useState({
+    id: '',
+    codigo_barras: '',
+    descripcion: '',
+    categoria: '',
+    proveedor: '',
+    costo: '',
+    porcentaje: '',
+    precio_venta: '',
+    unidades: '',
+    unidad_bulto: '1',
+    cantidad_minima: '5'
+  });
+
+  const [isScanning, setIsScanning] = useState(false);
+  const [isPending, setIsPending] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  // Lógica de Arrastre (Draggable)
   const [position, setPosition] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
 
   const handleMouseDown = (e: React.MouseEvent) => {
@@ -40,37 +59,15 @@ const ArticleForm: React.FC<ArticleFormProps> = ({ onCancel, onSave, initialData
     if (isDragging) {
       document.addEventListener('mousemove', handleMouseMove);
       document.addEventListener('mouseup', handleMouseUp);
-      return () => {
-        document.removeEventListener('mousemove', handleMouseMove);
-        document.removeEventListener('mouseup', handleMouseUp);
-      };
+    } else {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
     }
+    return () => {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+    };
   }, [isDragging, handleMouseMove, handleMouseUp]);
-
-  const [formData, setFormData] = useState({
-    id: '',
-    codigo_barras: '',
-    descripcion: '',
-    categoria: '',
-    proveedor: '',
-    costo: '',
-    porcentaje: '',
-    precio_venta: '',
-    unidades: '',
-    unidad_bulto: '1',
-    cantidad_minima: '5'
-  });
-
-  const [isScanning, setIsScanning] = useState(false);
-  const [isPending, setIsPending] = useState(false);
-  const [localError, setLocalError] = useState<string | null>(null);
-
-  // Centrar la ventana al montar
-  useEffect(() => {
-    const centerX = (window.innerWidth - 1000) / 2;
-    const centerY = (window.innerHeight - 700) / 2;
-    setPosition({ x: Math.max(0, centerX), y: Math.max(0, centerY) });
-  }, []);
 
   useEffect(() => {
     if (initialData) {
@@ -129,7 +126,7 @@ const ArticleForm: React.FC<ArticleFormProps> = ({ onCancel, onSave, initialData
         unidades: parseInt(formData.unidades) || 0,
         unidad_bulto: parseInt(formData.unidad_bulto) || 1,
         cantidad_minima: parseInt(formData.cantidad_minima) || 5,
-        fecha_creacion: new Date().toISOString().split('T')[0] // Fecha automática del sistema
+        fecha_creacion: new Date().toISOString().split('T')[0]
       };
       if (formData.id) payload.id = formData.id;
       await onSave(payload);
@@ -141,19 +138,17 @@ const ArticleForm: React.FC<ArticleFormProps> = ({ onCancel, onSave, initialData
   };
 
   return (
-    <div className="fixed inset-0 z-[9999] bg-black/40 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[9999] bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
       <div 
-        className="w-full max-w-4xl max-h-[95vh] bg-[#FAF3E1] rounded-[1.5rem] shadow-2xl border border-white/20"
+        className="w-full max-w-4xl max-h-[95vh] bg-[#FAF3E1] rounded-[1.5rem] shadow-2xl border border-white/20 overflow-hidden flex flex-col"
         style={{
-          position: 'absolute',
-          left: position.x,
-          top: position.y,
+          transform: `translate(${position.x}px, ${position.y}px)`,
           cursor: isDragging ? 'grabbing' : 'default'
         }}
       >
         
         <header 
-          className="px-6 py-6 flex justify-between items-center bg-[#2D3132] text-white rounded-t-[1.5rem] cursor-move"
+          className="px-6 py-6 flex justify-between items-center bg-[#2D3132] text-white cursor-move"
           onMouseDown={handleMouseDown}
         >
           <div className="flex items-center gap-3">
@@ -165,7 +160,7 @@ const ArticleForm: React.FC<ArticleFormProps> = ({ onCancel, onSave, initialData
           <button onClick={onCancel} className="p-1 hover:bg-white/10 rounded-full transition-colors"><X size={20}/></button>
         </header>
 
-        <div className="p-6 space-y-6 max-h-[80vh] overflow-y-auto scrollbar-hide">
+        <div className="p-6 space-y-6 overflow-y-auto scrollbar-hide">
           {localError && (
             <div className="bg-rose-50 border-2 border-rose-200 p-4 rounded-2xl flex items-center gap-3 shadow-sm">
                <AlertTriangle size={24} className="text-rose-600 shrink-0" />
