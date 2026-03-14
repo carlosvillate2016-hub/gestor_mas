@@ -292,10 +292,11 @@ const App: React.FC = () => {
                 
                 {currentView === ViewState.VENTAS && (
                   <GenericTable 
-                    title="Ventas y Facturación" 
+                    title="" 
                     columns={['Nombre Comercial', 'Direccion', 'Telefono', 'Localidad', 'Importe Total', 'Fecha', 'Estado']} 
                     data={filteredBudgets} 
                     onAdd={() => setIsCreating(true)} 
+                    addButtonLabel="PEDIDOS Y PRESUPUESTO"
                     onEdit={setEditingItem} 
                     onDelete={(it) => handleDelete('presupuestos', it.presupuesto_id)} 
                     showSearch={true} 
@@ -306,14 +307,14 @@ const App: React.FC = () => {
                     selectedIds={selectedBudgetIds}
                     onSelectionChange={setSelectedBudgetIds}
                     extraHeaderContent={
-                      <div className="flex flex-col sm:flex-row items-center gap-4 w-full">
-                        <div className="bg-emerald-600 px-6 py-3 rounded-2xl border-2 border-white/20 shadow-lg w-full sm:w-auto text-center">
-                           <p className="text-[8px] font-black uppercase text-emerald-100 tracking-widest mb-0.5">TOTAL FACTURADO</p>
-                           <p className="text-xl font-black text-white tracking-tighter">$ {totalVentasDia.toLocaleString()}</p>
+                      <div className="flex items-center gap-4">
+                        <div className="bg-white/10 px-5 py-3 rounded-2xl border border-white/20 shadow-inner">
+                           <p className="text-[8px] font-black uppercase text-emerald-100 tracking-widest mb-0.5">TOTAL DÍA</p>
+                           <p className="text-lg font-black text-white tracking-tighter">$ {totalVentasDia.toLocaleString()}</p>
                         </div>
                         {selectedBudgetIds.length > 0 && (
-                          <button onClick={handlePrintSelectedBudgets} className="w-full sm:w-14 h-14 bg-white text-emerald-700 rounded-2xl shadow-md active:scale-90 transition-all flex items-center justify-center border border-emerald-100">
-                             <Printer size={24} />
+                          <button onClick={handlePrintSelectedBudgets} className="w-12 h-12 bg-white text-emerald-700 rounded-xl shadow-lg active:scale-90 transition-all flex items-center justify-center border border-emerald-100">
+                             <Printer size={20} />
                           </button>
                         )}
                       </div>
@@ -327,9 +328,11 @@ const App: React.FC = () => {
                 
                 {currentView === ViewState.PEDIDOS && (
                   <GenericTable 
-                    title="Pedidos Compra" 
+                    title="" 
                     columns={['Nombre', 'Direccion', 'Total', 'Fecha', 'Estado']} 
                     data={filteredOrders} 
+                    onAdd={() => setIsCreating(true)}
+                    addButtonLabel="NUEVO PEDIDO"
                     onEdit={setEditingItem} 
                     onDelete={(it) => handleDelete('pedidos', it.id)} 
                     enableDateFilter={true} 
@@ -340,14 +343,14 @@ const App: React.FC = () => {
                     selectedIds={selectedOrderIds}
                     onSelectionChange={setSelectedOrderIds}
                     extraHeaderContent={
-                      <div className="flex flex-col sm:flex-row items-center gap-4 w-full">
-                        <div className="bg-emerald-600 px-6 py-3 rounded-2xl border-2 border-white/20 shadow-lg w-full sm:w-auto text-center">
+                      <div className="flex items-center gap-4">
+                        <div className="bg-white/10 px-5 py-3 rounded-2xl border border-white/20 shadow-inner">
                            <p className="text-[8px] font-black uppercase text-emerald-100 tracking-widest mb-0.5">TOTAL PEDIDOS</p>
-                           <p className="text-xl font-black text-white tracking-tighter">$ {totalPedidosDia.toLocaleString()}</p>
+                           <p className="text-lg font-black text-white tracking-tighter">$ {totalPedidosDia.toLocaleString()}</p>
                         </div>
                         {selectedOrderIds.length > 0 && (
-                          <button onClick={handlePrintSelectedOrders} className="w-full sm:w-14 h-14 bg-white text-emerald-700 rounded-2xl shadow-md active:scale-90 transition-all flex items-center justify-center border border-emerald-100">
-                             <Printer size={24} />
+                          <button onClick={handlePrintSelectedOrders} className="w-12 h-12 bg-white text-emerald-700 rounded-xl shadow-lg active:scale-90 transition-all flex items-center justify-center border border-emerald-100">
+                             <Printer size={20} />
                           </button>
                         )}
                       </div>

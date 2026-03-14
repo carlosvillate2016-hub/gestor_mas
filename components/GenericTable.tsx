@@ -10,6 +10,7 @@ interface GenericTableProps {
   columns: string[];
   data: any[];
   onAdd?: () => void;
+  addButtonLabel?: string;
   onEdit?: (item: any) => void;
   onDelete?: (item: any) => void;
   enableDateFilter?: boolean;
@@ -25,7 +26,7 @@ interface GenericTableProps {
 const ROWS_PER_PAGE = 10;
 
 const GenericTable: React.FC<GenericTableProps> = ({
-  title, columns, data, onAdd, onEdit, onDelete,
+  title, columns, data, onAdd, addButtonLabel, onEdit, onDelete,
   enableDateFilter = true, selectedDate, onDateChange, 
   showSearch = true, extraHeaderContent,
   enableSelection = false, selectedIds = [], onSelectionChange
@@ -101,16 +102,13 @@ const GenericTable: React.FC<GenericTableProps> = ({
   const formatCellValue = useCallback((val: any, colName: string): any => {
     const lowerCol = colName.toLowerCase();
     
-    // LIMPIEZA AGRESIVA DE FECHA: Solo DD/MM/YYYY
     if ((lowerCol.includes('fecha') || lowerCol.includes('modificacion') || lowerCol.includes('creacion')) && val && val !== '-') {
       try {
-        // Si viene con hora o formatos extraños, extraemos solo la parte de la fecha YYYY-MM-DD
         const datePart = String(val).includes(' ') ? String(val).split(' ')[0] : (String(val).includes('T') ? String(val).split('T')[0] : String(val));
         const parts = datePart.split('-');
         if (parts.length === 3) {
           return `${parts[2].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${parts[0]}`;
         }
-        // Si ya viene en formato DD/MM/YYYY pero con basura
         if (String(val).includes('/')) {
           const slashParts = String(val).split('/');
           if (slashParts.length >= 3) {
@@ -154,62 +152,63 @@ const GenericTable: React.FC<GenericTableProps> = ({
   return (
     <div className="space-y-6 animate-m3-sheet max-w-[1200px] mx-auto w-full px-2 pb-20">
       
-      {/* HEADER ANDROID 15 STYLE */}
-      <div className="bg-white p-6 lg:px-10 lg:py-8 rounded-[2.5rem] shadow-xl flex flex-col gap-6 border border-black/5">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 bg-emerald-100 text-emerald-700 rounded-2xl flex items-center justify-center shrink-0">
-              <List size={24} />
-            </div>
-            <div>
-              <h2 className="text-lg font-black uppercase tracking-tight text-slate-800">{title}</h2>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{filteredData.length} Registros</p>
-            </div>
+      <div className="bg-[#417646] p-6 lg:px-10 lg:py-8 rounded-[3rem] shadow-2xl flex flex-col gap-6 border border-white/10 text-white">
+        <div className="flex flex-col md:flex-row items-center justify-between gap-6">
+          
+          {/* ÁREA DE TÍTULO / FECHA */}
+          <div className="flex items-center gap-4 w-full md:w-auto">
+            {title ? (
+              <div className="flex items-center gap-4">
+                <div className="w-12 h-12 bg-white/10 rounded-2xl flex items-center justify-center shrink-0 border border-white/10">
+                  <List size={24} />
+                </div>
+                <div>
+                  <h2 className="text-lg font-black uppercase tracking-tight">{title}</h2>
+                  <p className="text-[10px] font-bold text-emerald-200 uppercase tracking-widest">{filteredData.length} Registros</p>
+                </div>
+              </div>
+            ) : (
+              enableDateFilter && onDateChange && (
+                <div className="relative w-full md:w-64">
+                  <Calendar className="absolute left-5 top-1/2 -translate-y-1/2 text-emerald-300" size={20} />
+                  <input 
+                    type="date" 
+                    value={selectedDate || ""} 
+                    onChange={(e) => onDateChange(e.target.value)}
+                    className="w-full pl-14 pr-6 py-4 bg-black/20 border border-white/10 rounded-2xl font-black text-sm outline-none text-white uppercase shadow-inner focus:bg-black/30 transition-all"
+                  />
+                </div>
+              )
+            )}
           </div>
-          {onAdd && (
-            <button onClick={onAdd} className="w-14 h-14 bg-emerald-600 text-white rounded-[1.5rem] flex items-center justify-center shadow-lg shadow-emerald-200 active:scale-90 transition-all">
-                <Plus size={28} strokeWidth={3} />
-            </button>
-          )}
-        </div>
 
-        {/* FILTROS ORDENADOS PARA MÓVIL */}
-        <div className="flex flex-col gap-4">
-          {enableDateFilter && onDateChange && (
-            <div className="space-y-2">
-              <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-2">Filtrar por Fecha</label>
-              <div className="relative">
-                <Calendar className="absolute left-5 top-1/2 -translate-y-1/2 text-emerald-600" size={20} />
-                <input 
-                  type="date" 
-                  value={selectedDate || ""} 
-                  onChange={(e) => onDateChange(e.target.value)}
-                  className="w-full pl-14 pr-6 py-4 bg-slate-50 border-2 border-transparent focus:border-emerald-500 rounded-2xl font-black text-sm outline-none text-slate-700 uppercase transition-all"
-                />
-              </div>
-            </div>
-          )}
-
-          {showSearch && (
-            <div className="space-y-2">
-              <label className="text-[9px] font-black text-slate-400 uppercase tracking-widest ml-2">Buscador General</label>
-              <div className="relative">
-                <Search className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
-                <input 
-                  type="text"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="ESCRIBA PARA BUSCAR..."
-                  className="w-full pl-14 pr-6 py-4 bg-slate-50 border-2 border-transparent focus:border-emerald-500 rounded-2xl font-black text-sm outline-none text-slate-700 placeholder:text-slate-300 uppercase transition-all"
-                />
-              </div>
-            </div>
-          )}
-        </div>
-        
-        {extraHeaderContent && (
-          <div className="pt-4 border-t border-slate-50">
+          {/* ÁREA DE ACCIONES Y TOTALES */}
+          <div className="flex flex-wrap items-center justify-center md:justify-end gap-4 w-full md:w-auto">
             {extraHeaderContent}
+            
+            {onAdd && (
+              <button 
+                onClick={onAdd} 
+                className={`flex items-center justify-center gap-3 bg-white text-[#417646] rounded-2xl font-black uppercase tracking-widest shadow-xl active:scale-95 transition-all ${addButtonLabel ? 'px-8 py-4 text-xs' : 'w-14 h-14'}`}
+              >
+                <Plus size={addButtonLabel ? 18 : 28} strokeWidth={3} />
+                {addButtonLabel && <span>{addButtonLabel}</span>}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* BUSCADOR (SIEMPRE VISIBLE SI ESTÁ HABILITADO) */}
+        {showSearch && (
+          <div className="relative w-full">
+            <Search className="absolute left-5 top-1/2 -translate-y-1/2 text-emerald-300" size={20} />
+            <input 
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="ESCRIBA PARA BUSCAR..."
+              className="w-full pl-14 pr-6 py-4 bg-black/10 border border-white/5 rounded-2xl font-black text-sm outline-none text-white placeholder:text-emerald-300/40 uppercase transition-all"
+            />
           </div>
         )}
       </div>
@@ -264,7 +263,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
                 {columns.map((col, idx) => (
                   <th key={idx} className="px-6 py-6 text-[10px] font-black text-slate-400 uppercase tracking-widest">{col}</th>
                 ))}
-                <th className="px-6 py-6 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right">Acciones</th>
+                <th className="px-6 py-6 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right">Opciones</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-50">
