@@ -15,9 +15,13 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     id: null as number | null, 
     proveedor: '', 
     proveedor_id: null as number | null,
+    proveedor_telefono: '',
+    proveedor_localidad: '',
+    proveedor_direccion: '',
     fecha: getLocalDate(), 
     total: 0, 
-    estado: 'A Pagar'
+    estado: 'A Pagar',
+    presupuesto_id: null as number | null
   });
   
   const [items, setItems] = useState<any[]>([]);
@@ -87,9 +91,13 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         id: initialData.id, 
         proveedor: initialData.proveedor || '', 
         proveedor_id: initialData.proveedor_id ? Number(initialData.proveedor_id) : null,
+        proveedor_telefono: initialData.proveedor_telefono || '',
+        proveedor_localidad: initialData.proveedor_localidad || '',
+        proveedor_direccion: initialData.proveedor_direccion || '',
         fecha: initialData.fecha || getLocalDate(), 
         total: Number(initialData.total) || 0, 
-        estado: initialData.estado || 'A Pagar'
+        estado: initialData.estado || 'A Pagar',
+        presupuesto_id: initialData.presupuesto_id ? Number(initialData.presupuesto_id) : null
       });
       setProviderSearch(initialData.proveedor || '');
       setItems(Array.isArray(initialData.items) ? initialData.items : []);
@@ -110,6 +118,19 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     const term = productSearch.toLowerCase();
     return articles.filter((a: any) => (a.descripcion || "").toLowerCase().includes(term)).slice(0, 20);
   }, [articles, productSearch]);
+
+  const selectProvider = (p: any) => {
+    setFormData(prev => ({
+      ...prev,
+      proveedor: p.razon_social,
+      proveedor_id: p.id,
+      proveedor_telefono: p.telefono || '',
+      proveedor_direccion: p.direccion || '',
+      proveedor_localidad: p.localidad || ''
+    }));
+    setProviderSearch(p.razon_social);
+    setShowProviderResults(false);
+  };
 
   const updateSelection = (field: string, value: any) => {
     const next = { ...selection, [field]: value };
@@ -156,7 +177,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       budgetItems = typeof budget.items === 'string' ? JSON.parse(budget.items) : budget.items;
     } catch (e) { budgetItems = []; }
 
-    // Filtrar solo los items que pertenecen al proveedor seleccionado
     const importedItems = budgetItems
       .filter((it: any) => {
         const art = articles.find(a => String(a.id) === String(it.articleId));
@@ -178,6 +198,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       alert("Esta venta no contiene artículos del proveedor seleccionado.");
     } else {
       setItems([...items, ...importedItems]);
+      setFormData(prev => ({ ...prev, presupuesto_id: budget.presupuesto_id }));
       setShowBudgetImport(false);
     }
   };
@@ -251,7 +272,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
               {showProviderResults && (
                 <div className="absolute left-0 right-0 top-full mt-1 z-[150] bg-white rounded-xl shadow-2xl border border-black/5 max-h-[200px] overflow-y-auto">
                   {filteredProviders.map((p: any) => (
-                    <button key={p.id} onClick={() => { setFormData({...formData, proveedor: p.razon_social, proveedor_id: p.id}); setProviderSearch(p.razon_social); setShowProviderResults(false); }} className="w-full text-left p-3 hover:bg-emerald-50 border-b border-slate-50 text-[10px] font-black uppercase">
+                    <button key={p.id} onClick={() => selectProvider(p)} className="w-full text-left p-3 hover:bg-emerald-50 border-b border-slate-50 text-[10px] font-black uppercase">
                       {p.razon_social}
                     </button>
                   ))}

@@ -148,10 +148,14 @@ CREATE TABLE IF NOT EXISTS pedidos_n (
     admin_id VARCHAR(64) NOT NULL,
     proveedor VARCHAR(255),
     proveedor_id BIGINT,
+    proveedor_telefono VARCHAR(50),
+    proveedor_localidad VARCHAR(255),
+    proveedor_direccion TEXT,
     fecha DATE,
     total DECIMAL(15,2) DEFAULT 0.00,
     estado VARCHAR(50) DEFAULT 'A Pagar',
     items JSON,
+    presupuesto_id BIGINT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX (admin_id)
 );
@@ -233,10 +237,14 @@ CREATE TABLE IF NOT EXISTS pedidos_j (
     admin_id VARCHAR(64) NOT NULL,
     proveedor VARCHAR(255),
     proveedor_id BIGINT,
+    proveedor_telefono VARCHAR(50),
+    proveedor_localidad VARCHAR(255),
+    proveedor_direccion TEXT,
     fecha DATE,
     total DECIMAL(15,2) DEFAULT 0.00,
     estado VARCHAR(50) DEFAULT 'A Pagar',
     items JSON,
+    presupuesto_id BIGINT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX (admin_id)
 );
