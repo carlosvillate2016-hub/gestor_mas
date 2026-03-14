@@ -152,53 +152,45 @@ const GenericTable: React.FC<GenericTableProps> = ({
   return (
     <div className="space-y-6 animate-m3-sheet max-w-[1200px] mx-auto w-full px-2 pb-20">
       
-      <div className="bg-[#417646] p-6 lg:px-10 lg:py-8 rounded-[3rem] shadow-2xl flex flex-col gap-6 border border-white/10 text-white">
-        <div className="flex flex-col md:flex-row items-center justify-between gap-6">
+      <div className="bg-[#417646] p-6 lg:px-8 lg:py-6 rounded-[3rem] shadow-2xl flex flex-col gap-6 border border-white/10 text-white">
+        <div className="flex flex-wrap items-center gap-4">
           
-          {/* ÁREA DE TÍTULO / FECHA */}
-          <div className="flex items-center gap-4 w-full md:w-auto">
-            {title ? (
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 bg-white/10 rounded-2xl flex items-center justify-center shrink-0 border border-white/10">
-                  <List size={24} />
-                </div>
-                <div>
-                  <h2 className="text-lg font-black uppercase tracking-tight">{title}</h2>
-                  <p className="text-[10px] font-bold text-emerald-200 uppercase tracking-widest">{filteredData.length} Registros</p>
-                </div>
-              </div>
-            ) : (
-              enableDateFilter && onDateChange && (
-                <div className="relative w-full md:w-64">
-                  <Calendar className="absolute left-5 top-1/2 -translate-y-1/2 text-emerald-300" size={20} />
-                  <input 
-                    type="date" 
-                    value={selectedDate || ""} 
-                    onChange={(e) => onDateChange(e.target.value)}
-                    className="w-full pl-14 pr-6 py-4 bg-black/20 border border-white/10 rounded-2xl font-black text-sm outline-none text-white uppercase shadow-inner focus:bg-black/30 transition-all"
-                  />
-                </div>
-              )
-            )}
-          </div>
+          {/* 1. TÍTULO */}
+          {title && (
+            <h2 className="text-lg font-black uppercase tracking-tight whitespace-nowrap">{title}</h2>
+          )}
 
-          {/* ÁREA DE ACCIONES Y TOTALES */}
-          <div className="flex flex-wrap items-center justify-center md:justify-end gap-4 w-full md:w-auto">
+          {/* 2. BUSQUEDA POR FECHA */}
+          {enableDateFilter && onDateChange && (
+            <div className="relative flex-1 min-w-[150px] max-w-[200px]">
+              <Calendar className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-300" size={18} />
+              <input 
+                type="date" 
+                value={selectedDate || ""} 
+                onChange={(e) => onDateChange(e.target.value)}
+                className="w-full pl-11 pr-4 py-3 bg-black/20 border border-white/10 rounded-2xl font-black text-xs outline-none text-white uppercase shadow-inner focus:bg-black/30 transition-all"
+              />
+            </div>
+          )}
+
+          {/* 3. BOTÓN + */}
+          {onAdd && (
+            <button 
+              onClick={onAdd} 
+              className="w-12 h-12 bg-white text-[#417646] rounded-xl flex items-center justify-center shadow-xl active:scale-90 transition-all shrink-0"
+              title={addButtonLabel || "Agregar"}
+            >
+              <Plus size={24} strokeWidth={3} />
+            </button>
+          )}
+
+          {/* 4. BOTÓN IMPRIMIR Y 5. TOTAL DEL DIA (Vía extraHeaderContent) */}
+          <div className="flex items-center gap-4 ml-auto">
             {extraHeaderContent}
-            
-            {onAdd && (
-              <button 
-                onClick={onAdd} 
-                className={`flex items-center justify-center gap-3 bg-white text-[#417646] rounded-2xl font-black uppercase tracking-widest shadow-xl active:scale-95 transition-all ${addButtonLabel ? 'px-8 py-4 text-xs' : 'w-14 h-14'}`}
-              >
-                <Plus size={addButtonLabel ? 18 : 28} strokeWidth={3} />
-                {addButtonLabel && <span>{addButtonLabel}</span>}
-              </button>
-            )}
           </div>
         </div>
 
-        {/* BUSCADOR (SIEMPRE VISIBLE SI ESTÁ HABILITADO) */}
+        {/* BUSCADOR GENERAL (Debajo de la línea principal) */}
         {showSearch && (
           <div className="relative w-full">
             <Search className="absolute left-5 top-1/2 -translate-y-1/2 text-emerald-300" size={20} />
