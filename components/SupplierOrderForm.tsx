@@ -152,6 +152,16 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     setItems(newItems);
   };
 
+  const handleLocalSave = async () => {
+    if (!formData.proveedor || isSaving || isLocked) return;
+    if (items.length === 0) { alert("Añada productos."); return; }
+    setIsSaving(true);
+    try {
+      await onSave({ ...formData, items, total: formData.total });
+      onCancel();
+    } catch (e) { console.error(e); } finally { setIsSaving(false); }
+  };
+
   return (
     <div className="fixed inset-0 z-[100] bg-black/40 backdrop-blur-sm flex items-center justify-center p-0 lg:p-4 animate-m3-sheet">
       <div className="w-full h-full lg:max-w-6xl lg:max-h-[92vh] bg-[#FAF3E1] lg:rounded-[3rem] shadow-2xl overflow-hidden flex flex-col relative border border-white/20">
