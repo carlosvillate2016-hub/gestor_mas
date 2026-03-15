@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v75) - AUTENTICACIÓN Y GESTIÓN DE DATOS
+ * GESTOR_MAS - API Bridge (v76) - COMPATIBILIDAD TOTAL HOSTINGER
  */
 ob_start();
 error_reporting(E_ALL);
@@ -22,10 +22,23 @@ function sendJson($data, $code = 200) {
     exit;
 }
 
-// Función para obtener el input JSON de forma segura
-function getJsonInput() {
+// Función de lectura ultra-compatible
+function getRequestData() {
+    // 1. Intentar leer JSON del body
     $raw = file_get_contents("php://input");
-    return json_decode($raw, true) ?: [];
+    $data = json_decode($raw, true);
+    
+    // 2. Si no es JSON o está vacío, usar $_POST (tradicional)
+    if (empty($data)) {
+        $data = $_POST;
+    }
+    
+    // 3. Si sigue vacío, usar $_REQUEST (parámetros de URL como último recurso)
+    if (empty($data)) {
+        $data = $_REQUEST;
+    }
+    
+    return $data ?: [];
 }
 
 try {
@@ -38,33 +51,41 @@ try {
 
     // 1. ACCIÓN: LOGIN
     if ($action === 'login') {
-        $input = getJsonInput();
-        $email = trim($input['email'] ?? '');
-        $pass = trim($input['password'] ?? '');
+        $input = getRequestData();
+        
+        // Limpieza profunda de datos
+        $email = isset($input['email']) ? trim(strval($input['email'])) : '';
+        $pass = isset($input['password']) ? trim(strval($input['password'])) : '';
 
         if (empty($email) || empty($pass)) {
-            sendJson(["error" => "Email y contraseña son requeridos. Recibido: " . json_encode($input)], 400);
+            sendJson([
+                "error" => "Email y contraseña son requeridos",
+                "debug_received" => $input,
+                "method" => $_SERVER['REQUEST_METHOD']
+            ], 400);
         }
 
-        $stmt = $pdo->prepare("SELECT * FROM usuarios WHERE LOWER(TRIM(email)) = LOWER(?) OR LOWER(TRIM(username)) = LOWER(?) LIMIT 1");
+        // Búsqueda insensible a mayúsculas/minúsculas
+        $stmt = $pdo->prepare("SELECT * FROM usuarios WHERE LOWER(email) = LOWER(?) OR LOWER(username) = LOWER(?) LIMIT 1");
         $stmt->execute([$email, $email]);
         $user = $stmt->fetch();
 
         if (!$user) {
-            sendJson(["error" => "El usuario no existe"], 401);
+            sendJson(["error" => "El usuario '$email' no existe"], 401);
         }
 
+        // Verificación de contraseña (limpiando posibles espacios en la DB)
         if ($pass === trim($user['password'])) {
             unset($user['password']);
             sendJson($user);
         } else {
-            sendJson(["error" => "Contraseña incorrecta"], 401);
+            sendJson(["error" => "Contraseña incorrecta para el usuario"], 401);
         }
     }
 
     // 2. ACCIÓN: SIGNUP
     if ($action === 'signup') {
-        $input = getJsonInput();
+        $input = getRequestData();
         $email = trim($input['email'] ?? '');
         $pass = trim($input['password'] ?? '');
         $nombre = trim($input['nombre'] ?? '');
@@ -72,7 +93,7 @@ try {
         $adminCode = trim($input['admin_code'] ?? '');
         $adminAsignado = $input['admin_id_asignado'] ?? '';
 
-        if (empty($email) || empty($pass)) throw new Exception("Datos incompletos.");
+        if (empty($email) || empty($pass)) throw new Exception("Datos de registro incompletos.");
 
         if ($rol === 'Administrador' && $adminCode !== $ADMIN_SECRET_CODE) {
             throw new Exception("Código de verificación incorrecto.");
@@ -83,7 +104,7 @@ try {
         $stmt = $pdo->prepare("INSERT INTO usuarios (admin_id, username, password, email, nombre, rol) VALUES (?, ?, ?, ?, ?, ?)");
         $stmt->execute([$newAdminId, $email, $pass, $email, $nombre, $rol]);
         
-        sendJson(["success" => true, "message" => "Usuario creado"]);
+        sendJson(["success" => true, "message" => "Usuario creado correctamente"]);
     }
 
     if ($action === 'get_administradores') {
@@ -91,7 +112,7 @@ try {
         sendJson(["success" => true, "data" => $stmt->fetchAll()]);
     }
 
-    // --- LÓGICA DE DATOS ---
+    // --- LÓGICA DE DATOS (FETCH, SAVE, DELETE) ---
     function resolveLatestAdminId($id, $pdo) {
         if (empty($id) || $id === 'undefined' || $id === 'null') {
             $stmt = $pdo->query("SELECT admin_id FROM usuarios WHERE rol = 'Administrador' ORDER BY id DESC LIMIT 1");
@@ -139,7 +160,7 @@ try {
     }
 
     if ($action === 'save') {
-        $input = getJsonInput();
+        $input = getRequestData();
         $idVal = $input[$idField] ?? $input['id'] ?? null;
         
         $data = [];
