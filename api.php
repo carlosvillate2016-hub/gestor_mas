@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v83) - CORRECCIÓN DE ID Y TEST ENDPOINT
+ * GESTOR_MAS - API Bridge (v84) - FIX TABLE NAME & LOGIN
  */
 ob_start();
 error_reporting(E_ALL);
@@ -33,21 +33,19 @@ try {
     require_once 'db_connect.php';
     if (!isset($pdo)) throw new Exception("Base de datos no disponible.");
 
-    // --- ACCIÓN DE TEST PARA DIAGNÓSTICO ---
     if ($action === 'test') {
         sendJson([
             "status" => "online",
             "database" => "connected",
-            "php_version" => PHP_VERSION,
-            "server" => $_SERVER['SERVER_SOFTWARE']
+            "php_version" => PHP_VERSION
         ]);
     }
 
     if ($action === 'login') {
-        $email = $input['email'] ?? null;
-        $password = $input['password'] ?? null;
+        $email = trim($input['email'] ?? '');
+        $password = trim($input['password'] ?? '');
 
-        if (!$email || !$password) {
+        if (empty($email) || empty($password)) {
             sendJson(["error" => "Email y contraseña requeridos"], 400);
         }
 
@@ -59,7 +57,8 @@ try {
             sendJson(["error" => "El usuario no existe"], 401);
         }
 
-        if (trim($password) === trim($user['password'])) {
+        // Comparación robusta de contraseñas
+        if ($password === trim($user['password'])) {
             unset($user['password']);
             sendJson($user);
         } else {
@@ -89,7 +88,14 @@ try {
         sendJson(["success" => true, "data" => $stmt->fetchAll()]);
     }
 
-    // --- LÓGICA DE DATOS ---
+    // --- VALIDACIÓN DE TABLA PARA ACCIONES DE DATOS ---
+    if (in_array($action, ['fetch', 'save', 'delete'])) {
+        if (empty($baseTable)) {
+            throw new Exception("El parámetro 'table' es requerido para esta acción.");
+        }
+    }
+
+    // --- LÓGICA DE MAPEO DE TABLAS ---
     function resolveLatestAdminId($id, $pdo) {
         if (empty($id) || $id === 'undefined' || $id === 'null') {
             $stmt = $pdo->query("SELECT admin_id FROM usuarios WHERE rol = 'Administrador' ORDER BY id DESC LIMIT 1");
@@ -101,22 +107,28 @@ try {
 
     $adminId = resolveLatestAdminId($providedAdminId, $pdo);
     $nameMap = ['articulos'=>'articulo', 'presupuestos'=>'presupuesto', 'pedidos'=>'pedidos', 'clientes'=>'clientes', 'proveedores'=>'proveedores', 'caja'=>'caja', 'configuracion'=>'configuracion', 'usuarios'=>'usuarios', 'agentes'=>'agentes', 'transportistas'=>'transportistas', 'empresa' => 'empresa'];
+    
     $baseName = $nameMap[$baseTable] ?? $baseTable;
     $globalTables = ['usuarios', 'configuracion', 'caja', 'empresa', 'agentes', 'transportistas'];
     $isGlobal = in_array($baseTable, $globalTables);
     $isJUser = ($adminId == '0ca6373096fdcc9b858b2edc942e0284' || $adminId == 'c2e0ab9bcd978e1560f67ec35772851dd880' || $adminId == '1' || $adminId == '573652235');
     $suffix = $isJUser ? '_j' : '_n';
+    
     $tableName = $isGlobal ? $baseName : ($baseName . $suffix);
     
-    $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
-    if ($check->rowCount() == 0) { $tableName = $baseName; }
+    // Verificación de existencia física de la tabla
+    if (!empty($tableName)) {
+        $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
+        if ($check->rowCount() == 0) { $tableName = $baseName; }
+    }
+
+    if (empty($tableName)) throw new Exception("No se pudo determinar el nombre de la tabla.");
 
     $qCols = $pdo->query("DESCRIBE `$tableName` ");
     $validColumns = $qCols->fetchAll(PDO::FETCH_COLUMN);
     $hasAdminId = in_array('admin_id', $validColumns);
     
-    // --- CORRECCIÓN CRÍTICA: DETECCIÓN DE COLUMNA DE ORDENAMIENTO ---
-    $idField = 'admin_id'; // Fallback seguro
+    $idField = 'admin_id'; 
     if (in_array('presupuesto_id', $validColumns)) $idField = 'presupuesto_id';
     else if (in_array('id', $validColumns)) $idField = 'id';
 
