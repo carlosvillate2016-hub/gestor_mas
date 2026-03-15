@@ -22,6 +22,7 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
   const [administradores, setAdministradores] = useState<Array<{id: string, nombre: string}>>([]);
   const [showPassword, setShowPassword] = useState(false);
 
+  // Función para obtener la URL absoluta en HTTPS y evitar redirecciones
   const getSecureApiUrl = (action: string) => {
     const base = window.location.origin;
     return `${base}/api.php?action=${action}`;
@@ -62,11 +63,11 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
       
       const payload = {
         email: formData.email.trim(),
-        password: formData.password, // NO TRIM para permitir espacios intencionales
-        nombre: formData.nombre?.trim() || "",
+        password: formData.password.trim(),
+        nombre: formData.nombre.trim(),
         rol: formData.rol,
-        admin_code: formData.admin_code?.trim() || "",
-        admin_id_asignado: formData.admin_id_asignado || ""
+        admin_code: formData.admin_code.trim(),
+        admin_id_asignado: formData.admin_id_asignado
       };
 
       const response = await fetch(apiUrl, {
