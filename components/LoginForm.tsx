@@ -1,8 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Mail, Loader2, Eye, EyeOff, ShieldCheck, ShieldAlert, UserPlus, LogIn, Database, AlertCircle } from 'lucide-react';
 
-const API_URL = './api.php';
-
 interface LoginFormProps {
   onLoginSuccess: (user: any) => void;
   error?: string | null;
@@ -24,6 +22,18 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
   const [administradores, setAdministradores] = useState<Array<{id: string, nombre: string}>>([]);
   const [showPassword, setShowPassword] = useState(false);
 
+  // Función para obtener la URL absoluta en HTTPS y evitar redirecciones que rompan el POST
+  const getSecureApiUrl = (action: string) => {
+    const protocol = 'https:'; // Forzamos HTTPS
+    const host = window.location.host;
+    const path = window.location.pathname.replace(/\/[^\/]*$/, '');
+    // Si estamos en localhost, mantenemos el protocolo actual para desarrollo
+    if (host.includes('localhost')) {
+      return `./api.php?action=${action}`;
+    }
+    return `${protocol}//${host}${path}/api.php?action=${action}`;
+  };
+
   useEffect(() => {
     if (!isLogin) {
       loadAdministradores();
@@ -32,7 +42,8 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
 
   const loadAdministradores = async () => {
     try {
-      const response = await fetch(`${API_URL}?action=get_administradores`);
+      const url = getSecureApiUrl('get_administradores');
+      const response = await fetch(url);
       if (response.ok) {
         const result = await response.json();
         if (result.success) setAdministradores(result.data);
@@ -54,9 +65,10 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
     
     try {
       const action = isLogin ? 'login' : 'signup';
+      const apiUrl = getSecureApiUrl(action);
       
-      // Enviamos como JSON puro tal como sugeriste
-      const body = {
+      // Estructura JSON exacta solicitada
+      const payload = {
         email: formData.email.trim(),
         password: formData.password.trim(),
         nombre: formData.nombre.trim(),
@@ -65,12 +77,14 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
         admin_id_asignado: formData.admin_id_asignado
       };
 
-      const response = await fetch(`${API_URL}?action=${action}`, {
-        method: 'POST',
+      // Configuración de Fetch según estándares técnicos para evitar Method GET
+      const response = await fetch(apiUrl, {
+        method: 'POST', // ¡Obligatorio!
         headers: {
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
         },
-        body: JSON.stringify(body)
+        body: JSON.stringify(payload)
       });
       
       const result = await response.json();
