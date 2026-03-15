@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v78) - COMPATIBILIDAD TOTAL HOSTINGER
+ * GESTOR_MAS - API Bridge (v79) - COMPATIBILIDAD TOTAL HOSTINGER
  */
 ob_start();
 error_reporting(E_ALL);
@@ -25,31 +25,34 @@ function sendJson($data, $code = 200) {
 function getRequestData() {
     // 1. Intentar leer JSON
     $raw = file_get_contents("php://input");
-    $data = json_decode($raw, true);
+    $data = json_decode($raw, true) ?: [];
     
-    // 2. Si no es JSON, usar $_POST o $_REQUEST
-    if (empty($data)) {
-        $data = array_merge($_POST, $_GET);
-    }
-    
-    return $data ?: [];
+    // 2. Combinar con POST, GET y REQUEST para no perder nada en redirecciones
+    return array_merge($data, $_POST, $_GET, $_REQUEST);
 }
 
 try {
     require_once 'db_connect.php';
     if (!isset($pdo)) throw new Exception("Base de datos no disponible.");
 
-    $action = $_GET['action'] ?? '';
-    $baseTable = $_GET['table'] ?? '';
-    $providedAdminId = $_GET['admin_id'] ?? '';
+    $input = getRequestData();
+    $action = $input['action'] ?? $_GET['action'] ?? '';
+    $baseTable = $input['table'] ?? $_GET['table'] ?? '';
+    $providedAdminId = $input['admin_id'] ?? $_GET['admin_id'] ?? '';
 
     if ($action === 'login') {
-        $input = getRequestData();
         $email = isset($input['email']) ? trim(strval($input['email'])) : '';
         $pass = isset($input['password']) ? trim(strval($input['password'])) : '';
 
         if (empty($email) || empty($pass)) {
-            sendJson(["error" => "Email y contraseña son requeridos", "debug" => $input], 400);
+            sendJson([
+                "error" => "Email y contraseña son requeridos", 
+                "debug" => [
+                    "received_keys" => array_keys($input),
+                    "method" => $_SERVER['REQUEST_METHOD'],
+                    "https" => isset($_SERVER['HTTPS']) ? 'on' : 'off'
+                ]
+            ], 400);
         }
 
         $stmt = $pdo->prepare("SELECT * FROM usuarios WHERE LOWER(email) = LOWER(?) OR LOWER(username) = LOWER(?) LIMIT 1");
@@ -69,7 +72,6 @@ try {
     }
 
     if ($action === 'signup') {
-        $input = getRequestData();
         $email = trim($input['email'] ?? '');
         $pass = trim($input['password'] ?? '');
         $nombre = trim($input['nombre'] ?? '');
@@ -129,7 +131,6 @@ try {
     }
 
     if ($action === 'save') {
-        $input = getRequestData();
         $idVal = $input[$idField] ?? $input['id'] ?? null;
         $data = [];
         foreach ($validColumns as $col) {

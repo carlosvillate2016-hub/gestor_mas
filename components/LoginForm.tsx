@@ -1,13 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Mail, Loader2, Eye, EyeOff, ShieldCheck, ShieldAlert, UserPlus, LogIn, Database, AlertCircle } from 'lucide-react';
 
-const API_URL = 'api.php';
-
-interface LoginFormProps {
-  onLoginSuccess: (user: any) => void;
-  error?: string | null;
-}
-
 const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
   const [formData, setFormData] = useState({ 
     email: '', 
@@ -24,6 +17,14 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
   const [administradores, setAdministradores] = useState<Array<{id: string, nombre: string}>>([]);
   const [showPassword, setShowPassword] = useState(false);
 
+  // Construimos la URL absoluta para evitar redirecciones de protocolo
+  const getApiUrl = () => {
+    const protocol = window.location.protocol === 'http:' ? 'http:' : 'https:';
+    const host = window.location.host;
+    const path = window.location.pathname.replace(/\/[^\/]*$/, '');
+    return `${protocol}//${host}${path}/api.php`;
+  };
+
   useEffect(() => {
     if (!isLogin) {
       loadAdministradores();
@@ -32,7 +33,7 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
 
   const loadAdministradores = async () => {
     try {
-      const response = await fetch(`${API_URL}?action=get_administradores`);
+      const response = await fetch(`${getApiUrl()}?action=get_administradores`);
       if (response.ok) {
         const result = await response.json();
         if (result.success) setAdministradores(result.data);
@@ -54,23 +55,20 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
     
     try {
       const action = isLogin ? 'login' : 'signup';
+      const apiUrl = `${getApiUrl()}?action=${action}`;
       
-      // Usamos URLSearchParams para enviar como x-www-form-urlencoded
-      // Esto es mucho más robusto ante redirecciones de servidor
-      const params = new URLSearchParams();
-      params.append('email', formData.email.trim());
-      params.append('password', formData.password.trim());
-      params.append('nombre', formData.nombre.trim());
-      params.append('rol', formData.rol);
-      params.append('admin_code', formData.admin_code.trim());
-      params.append('admin_id_asignado', formData.admin_id_asignado);
+      // Usamos FormData, que es el método más nativo y robusto
+      const body = new FormData();
+      body.append('email', formData.email.trim());
+      body.append('password', formData.password.trim());
+      body.append('nombre', formData.nombre.trim());
+      body.append('rol', formData.rol);
+      body.append('admin_code', formData.admin_code.trim());
+      body.append('admin_id_asignado', formData.admin_id_asignado);
 
-      const response = await fetch(`${API_URL}?action=${action}`, {
+      const response = await fetch(apiUrl, {
         method: 'POST',
-        headers: { 
-          'Content-Type': 'application/x-www-form-urlencoded'
-        },
-        body: params
+        body: body // No enviamos headers manuales, el navegador lo hace perfecto con FormData
       });
       
       const result = await response.json();
