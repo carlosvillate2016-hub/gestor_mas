@@ -5,76 +5,83 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Prueba API GESTOR_MAS - Diagnóstico Rápido</title>
     <style>
-        body { font-family: Arial, sans-serif; margin: 20px; background: #f5f5f5; }
-        .container { max-width: 800px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
-        .test-section { margin: 20px 0; padding: 15px; border: 1px solid #ddd; border-radius: 5px; }
-        .success { color: green; font-weight: bold; }
-        .error { color: red; font-weight: bold; }
-        .warning { color: orange; font-weight: bold; }
-        .response { margin-top: 10px; padding: 10px; background: #f9f9f9; border-radius: 3px; white-space: pre-wrap; font-family: monospace; font-size: 12px; max-height: 200px; overflow-y: auto; }
-        button { padding: 10px 15px; margin: 5px; cursor: pointer; background: #007bff; color: white; border: none; border-radius: 3px; }
-        button:hover { background: #0056b3; }
-        button:disabled { background: #ccc; cursor: not-allowed; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 20px; background: #f0f2f5; color: #1c1e21; }
+        .container { max-width: 900px; margin: 0 auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); }
+        h1 { color: #059669; border-bottom: 2px solid #ecfdf5; padding-bottom: 10px; }
+        .test-section { margin: 20px 0; padding: 20px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; }
+        .test-section h3 { margin-top: 0; color: #374151; display: flex; justify-content: space-between; align-items: center; }
+        .success { color: #059669; font-weight: bold; }
+        .error { color: #dc2626; font-weight: bold; }
+        .warning { color: #d97706; font-weight: bold; }
+        .response { margin-top: 15px; padding: 15px; background: #1e293b; color: #34d399; border-radius: 8px; white-space: pre-wrap; font-family: 'Consolas', monospace; font-size: 12px; max-height: 400px; overflow-y: auto; border: 1px solid #334155; }
+        button { padding: 10px 20px; cursor: pointer; background: #059669; color: white; border: none; border-radius: 6px; font-weight: 600; transition: all 0.2s; }
+        button:hover { background: #047857; transform: translateY(-1px); }
+        button:disabled { background: #9ca3af; cursor: not-allowed; transform: none; }
+        input, select { padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; outline: none; }
+        input:focus, select:focus { border-color: #059669; ring: 2px #059669; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
     </style>
 </head>
 <body>
     <div class="container">
-        <h1>🔧 Diagnóstico Rápido - GESTOR_MAS API</h1>
+        <h1>🔧 Panel de Diagnóstico GESTOR_MAS</h1>
 
         <div class="test-section">
-            <h3>1. Test Endpoint</h3>
-            <button onclick="runTest('test')">Probar Test Endpoint</button>
-            <div id="test-result" class="response"></div>
+            <h3>1. Estado de la API (Test Endpoint)</h3>
+            <button onclick="runTest('test')">Ejecutar Test</button>
+            <div id="test-result" class="response">Esperando ejecución...</div>
         </div>
 
         <div class="test-section">
-            <h3>2. Verificar Conexión DB</h3>
-            <button onclick="runTest('db')">Probar Conexión</button>
-            <div id="db-result" class="response"></div>
+            <h3>2. Verificación de Base de Datos y Tablas</h3>
+            <p style="font-size: 13px; color: #6b7280;">Este test analiza la existencia de todas las tablas (_j, _n y globales).</p>
+            <button onclick="runTest('db')" style="background: #3b82f6;">Analizar Tablas</button>
+            <div id="db-result" class="response">Esperando ejecución...</div>
         </div>
 
         <div class="test-section">
-            <h3>3. Verificar Tablas</h3>
-            <button onclick="runTest('tables')">Listar Tablas</button>
-            <div id="tables-result" class="response"></div>
-        </div>
-
-        <div class="test-section">
-            <h3>4. Login Test</h3>
-            <div style="margin-bottom: 10px;">
-                <input type="email" id="login-email" placeholder="Email" value="admin@test.com" style="padding: 5px; margin-right: 10px;">
-                <input type="password" id="login-password" placeholder="Password" value="admin123" style="padding: 5px; margin-right: 10px;">
-                <button onclick="runTest('login')">Probar Login</button>
+            <h3>3. Prueba de Autenticación (Login)</h3>
+            <div class="grid">
+                <input type="email" id="login-email" placeholder="Email o Usuario" value="admin@test.com">
+                <input type="password" id="login-password" placeholder="Contraseña" value="admin123">
             </div>
-            <div id="login-result" class="response"></div>
+            <button onclick="runTest('login')" style="background: #1e293b;">Probar Login</button>
+            <div id="login-result" class="response">Esperando ejecución...</div>
         </div>
 
         <div class="test-section">
-            <h3>5. Fetch Test (con admin_id)</h3>
-            <div style="margin-bottom: 10px;">
-                <select id="table-select" style="padding: 5px; margin-right: 10px;">
-                    <option value="usuarios">Usuarios</option>
-                    <option value="configuracion">Configuración</option>
-                    <option value="empresa">Empresa</option>
-                    <option value="agentes">Agentes</option>
-                    <option value="transportistas">Transportistas</option>
+            <h3>4. Prueba de Obtención de Datos (Fetch)</h3>
+            <div class="grid">
+                <select id="table-select">
+                    <optgroup label="Globales">
+                        <option value="usuarios">Usuarios</option>
+                        <option value="agentes">Agentes</option>
+                        <option value="transportistas">Transportistas</option>
+                        <option value="empresa">Empresa</option>
+                        <option value="caja">Caja</option>
+                    </optgroup>
+                    <optgroup label="Dinámicas (Auto-mapeo)">
+                        <option value="articulos">Artículos</option>
+                        <option value="clientes">Clientes</option>
+                        <option value="presupuestos">Ventas/Presupuestos</option>
+                        <option value="proveedores">Proveedores</option>
+                        <option value="pedidos">Pedidos Compra</option>
+                    </optgroup>
                 </select>
-                <input type="text" id="admin-id" placeholder="Admin ID" value="1" style="padding: 5px; margin-right: 10px;">
-                <button onclick="runTest('fetch')">Probar Fetch</button>
+                <input type="text" id="admin-id" placeholder="Admin ID (opcional)" value="">
             </div>
-            <div id="fetch-result" class="response"></div>
+            <button onclick="runTest('fetch')" style="background: #7c3aed;">Consultar Tabla</button>
+            <div id="fetch-result" class="response">Esperando ejecución...</div>
         </div>
 
-        <div class="test-section">
-            <h3>📋 Instrucciones</h3>
-            <ol>
-                <li>Ejecuta las pruebas en orden</li>
-                <li>Si "Test Endpoint" falla → Problema con el servidor PHP</li>
-                <li>Si "Conexión DB" falla → Problema con db_connect.php</li>
-                <li>Si "Tablas" falla → Tablas no existen, ejecuta tablas-basicas.sql</li>
-                <li>Si "Login" falla → Usuario no existe, ejecuta crear-usuario-prueba.sql</li>
-                <li>Si "Fetch" falla → Problema con permisos o estructura de tablas</li>
-            </ol>
+        <div class="test-section" style="background: #fffbeb; border-color: #fef3c7;">
+            <h3 style="color: #92400e;">📋 Guía de Resolución</h3>
+            <ul style="font-size: 13px; color: #92400e; line-height: 1.6;">
+                <li><b>Error 500 en Test:</b> Revisa los logs de PHP en Hostinger.</li>
+                <li><b>Tablas en ROJO:</b> Ejecuta el script SQL de reparación en phpMyAdmin.</li>
+                <li><b>Unknown column 'id':</b> La API v83 ya debería manejar esto automáticamente.</li>
+                <li><b>Contraseña incorrecta:</b> Verifica que la contraseña en la tabla <code>usuarios</code> no tenga espacios.</li>
+            </ul>
         </div>
     </div>
 
@@ -86,8 +93,9 @@
             const resultDiv = document.getElementById(testType + '-result');
 
             button.disabled = true;
-            button.textContent = 'Ejecutando...';
-            resultDiv.innerHTML = '<span class="warning">Ejecutando prueba...</span>';
+            const originalText = button.textContent;
+            button.textContent = 'Procesando...';
+            resultDiv.innerHTML = '<span class="warning">⏳ Ejecutando prueba en el servidor...</span>';
 
             try {
                 let url, options = {};
@@ -97,9 +105,6 @@
                         url = `${API_BASE}?action=test`;
                         break;
                     case 'db':
-                        url = 'diagnostico-completo.php';
-                        break;
-                    case 'tables':
                         url = 'diagnostico-completo.php';
                         break;
                     case 'login':
@@ -124,31 +129,22 @@
 
                 try {
                     const data = JSON.parse(text);
-                    resultDiv.innerHTML = `<span class="success">✅ Éxito:</span>\n${JSON.stringify(data, null, 2)}`;
+                    resultDiv.innerHTML = `<span class="success">✅ RESPUESTA JSON:</span>\n${JSON.stringify(data, null, 2)}`;
                 } catch (e) {
-                    // Si no es JSON válido, mostrar como texto
-                    if (response.ok) {
-                        resultDiv.innerHTML = `<span class="success">✅ Respuesta (no JSON):</span>\n${text}`;
+                    if (text.includes('</h1>') || text.includes('</td>')) {
+                        resultDiv.innerHTML = `<span class="success">✅ REPORTE HTML RECIBIDO:</span>\n\n${text}`;
                     } else {
-                        resultDiv.innerHTML = `<span class="error">❌ Error (${response.status}):</span>\n${text}`;
+                        resultDiv.innerHTML = `<span class="error">❌ ERROR DE FORMATO (No es JSON):</span>\n\n${text}`;
                     }
                 }
 
             } catch (error) {
-                resultDiv.innerHTML = `<span class="error">❌ Error de red:</span>\n${error.message}`;
+                resultDiv.innerHTML = `<span class="error">❌ ERROR DE RED:</span>\n${error.message}`;
             }
 
             button.disabled = false;
-            button.textContent = testType === 'test' ? 'Probar Test Endpoint' :
-                               testType === 'db' ? 'Probar Conexión' :
-                               testType === 'tables' ? 'Listar Tablas' :
-                               testType === 'login' ? 'Probar Login' : 'Probar Fetch';
+            button.textContent = originalText;
         }
-
-        // Ejecutar test automático al cargar
-        window.onload = () => {
-            setTimeout(() => runTest('test'), 500);
-        };
     </script>
 </body>
 </html>

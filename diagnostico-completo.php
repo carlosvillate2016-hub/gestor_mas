@@ -1,13 +1,13 @@
 <?php
 /**
- * Script de diagnóstico para GESTOR_MAS
- * Verifica conectividad de base de datos y existencia de tablas
+ * Script de diagnóstico exhaustivo para GESTOR_MAS
+ * Verifica conectividad, existencia de tablas y estructura de datos.
  */
 
 error_reporting(E_ALL);
 ini_set('display_errors', 1);
 
-echo "<h1>Diagnóstico GESTOR_MAS</h1>";
+echo "<h1>Diagnóstico Integral GESTOR_MAS</h1>";
 
 try {
     if (!file_exists('db_connect.php')) {
@@ -15,68 +15,88 @@ try {
     }
 
     require_once 'db_connect.php';
-    echo "<p style='color: green;'>✓ Conexión a base de datos exitosa</p>";
+    echo "<p style='color: green; font-weight: bold;'>✓ Conexión a base de datos exitosa</p>";
 
-    // Verificar tablas existentes
+    // Lista de todas las tablas esperadas
+    $tablasGlobales = ['usuarios', 'agentes', 'transportistas', 'empresa', 'configuracion', 'caja'];
+    $tablasDinamicas = ['articulo', 'clientes', 'presupuesto', 'proveedores', 'pedidos'];
+    $sufijos = ['_j', '_n'];
+
+    $todasLasTablas = $tablasGlobales;
+    foreach ($tablasDinamicas as $base) {
+        foreach ($sufijos as $s) {
+            $todasLasTablas[] = $base . $s;
+        }
+    }
+
+    // Obtener tablas reales en la DB
     $stmt = $pdo->query("SHOW TABLES");
-    $tables = $stmt->fetchAll(PDO::FETCH_COLUMN);
+    $tablasExistentes = $stmt->fetchAll(PDO::FETCH_COLUMN);
 
-    echo "<h2>Tablas existentes:</h2><ul>";
-    foreach ($tables as $table) {
-        echo "<li>$table</li>";
+    echo "<h2>Estado de las Tablas:</h2>";
+    echo "<table border='1' style='border-collapse: collapse; width: 100%; text-align: left;'>";
+    echo "<tr style='background: #f2f2f2;'><th>Tabla</th><th>Estado</th><th>Registros</th><th>Columna admin_id</th></tr>";
+
+    foreach ($todasLasTablas as $tabla) {
+        $existe = in_array($tabla, $tablasExistentes);
+        $color = $existe ? "green" : "red";
+        $status = $existe ? "EXISTE" : "FALTA";
+        
+        $count = "-";
+        $hasAdminId = "-";
+
+        if ($existe) {
+            // Contar registros
+            $qCount = $pdo->query("SELECT COUNT(*) FROM `$tabla` ");
+            $count = $qCount->fetchColumn();
+
+            // Verificar admin_id
+            $qCols = $pdo->query("DESCRIBE `$tabla` ");
+            $cols = $qCols->fetchAll(PDO::FETCH_COLUMN);
+            $hasAdminId = in_array('admin_id', $cols) ? "SÍ" : "NO";
+        }
+
+        echo "<tr>";
+        echo "<td style='padding: 8px;'><code>$tabla</code></td>";
+        echo "<td style='padding: 8px; color: $color; font-weight: bold;'>$status</td>";
+        echo "<td style='padding: 8px;'>$count</td>";
+        echo "<td style='padding: 8px;'>$hasAdminId</td>";
+        echo "</tr>";
     }
-    echo "</ul>";
-
-    // Verificar tabla usuarios
-    if (in_array('usuarios', $tables)) {
-        $stmt = $pdo->query("SELECT COUNT(*) as count FROM usuarios");
-        $count = $stmt->fetch()['count'];
-        echo "<p>✓ Tabla usuarios: $count registros</p>";
-
-        // Mostrar usuarios de ejemplo
-        $stmt = $pdo->query("SELECT admin_id, email, nombre, rol FROM usuarios LIMIT 5");
-        $users = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-        echo "<h3>Usuarios de ejemplo:</h3><pre>";
-        print_r($users);
-        echo "</pre>";
-    } else {
-        echo "<p style='color: red;'>✗ Tabla usuarios no existe</p>";
-    }
-
-    // Verificar tablas con sufijos
-    $suffixTables = array_filter($tables, function($table) {
-        return strpos($table, '_n') !== false || strpos($table, '_j') !== false;
-    });
-
-    echo "<h2>Tablas con sufijos (_n/_j):</h2><ul>";
-    foreach ($suffixTables as $table) {
-        echo "<li>$table</li>";
-    }
-    echo "</ul>";
+    echo "</table>";
 
     // Probar API test endpoint
-    echo "<h2>Prueba API Test:</h2>";
-    $apiUrl = (isset($_SERVER['HTTPS']) ? "https" : "http") . "://$_SERVER[HTTP_HOST]" . dirname($_SERVER['REQUEST_URI']) . "/api.php?action=test";
+    echo "<h2>Prueba de Integridad API:</h2>";
+    $protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? "https" : "http";
+    $apiUrl = $protocol . "://$_SERVER[HTTP_HOST]" . dirname($_SERVER['REQUEST_URI']) . "/api.php?action=test";
+
+    echo "<p>Consultando: <code>$apiUrl</code></p>";
 
     $context = stream_context_create([
         "http" => [
             "method" => "GET",
-            "timeout" => 10
+            "timeout" => 5,
+            "ignore_errors" => true
         ]
     ]);
 
-    $response = file_get_contents($apiUrl, false, $context);
+    $response = @file_get_contents($apiUrl, false, $context);
     if ($response) {
         $data = json_decode($response, true);
-        echo "<p style='color: green;'>✓ API Test exitoso:</p><pre>";
-        print_r($data);
-        echo "</pre>";
+        if (json_last_error() === JSON_ERROR_NONE) {
+            echo "<p style='color: green;'>✓ API responde JSON válido:</p><pre style='background: #f9f9f9; padding: 10px; border: 1px solid #ddd;'>";
+            print_r($data);
+            echo "</pre>";
+        } else {
+            echo "<p style='color: orange;'>⚠ API respondió pero no es JSON válido:</p><pre style='background: #fff0f0; padding: 10px; border: 1px solid #ffcccc;'>";
+            echo htmlspecialchars($response);
+            echo "</pre>";
+        }
     } else {
-        echo "<p style='color: red;'>✗ Error en API Test</p>";
+        echo "<p style='color: red;'>✗ Error crítico: La API no respondió (Error 500 o Timeout).</p>";
     }
 
 } catch (Exception $e) {
-    echo "<p style='color: red;'>Error: " . $e->getMessage() . "</p>";
+    echo "<p style='color: red; font-weight: bold;'>Error: " . $e->getMessage() . "</p>";
 }
 ?>
