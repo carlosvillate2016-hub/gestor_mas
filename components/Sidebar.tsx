@@ -61,10 +61,10 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, se
             else if (view) handleNavigation(view);
           }}
           className={`w-full flex items-center justify-between px-5 py-4 text-sm transition-all rounded-[1.8rem] active:scale-95
-            ${isActive ? 'bg-white text-[#008000] font-black shadow-lg' : 'text-white/90 hover:bg-white/10 font-bold'}`}
+            ${isActive ? 'bg-white text-[#3AE44E] font-black shadow-lg' : 'text-slate-900 hover:bg-black/5 font-bold'}`}
         >
           <div className="flex items-center gap-4">
-            <Icon size={22} strokeWidth={isActive ? 3 : 2} className={isActive ? 'text-[#008000]' : 'text-white/70'} />
+            <Icon size={22} strokeWidth={isActive ? 3 : 2} className={isActive ? 'text-[#3AE44E]' : 'text-slate-800'} />
             <span className="tracking-tight uppercase text-[11px]">{label}</span>
           </div>
           {hasSub && (isExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />)}
@@ -77,7 +77,7 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, se
     <button
       onClick={() => handleNavigation(view)}
       className={`w-full text-left pl-14 pr-4 py-3 text-[10px] font-black uppercase tracking-widest transition-all rounded-2xl flex items-center gap-3 active:scale-95
-        ${currentView === view ? 'text-white bg-white/20' : 'text-white/70 hover:text-white hover:bg-white/10'}`}
+        ${currentView === view ? 'text-slate-900 bg-white/40' : 'text-slate-700 hover:text-slate-900 hover:bg-black/5'}`}
     >
       {Icon && <Icon size={14} />}
       {label}
@@ -87,16 +87,16 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, se
   return (
     <>
       {isOpen && <div className="fixed inset-0 bg-black/40 z-[60] lg:hidden backdrop-blur-sm" onClick={() => setIsOpen(false)} />}
-      <div className={`fixed inset-y-0 left-0 w-72 bg-[#008000] z-[70] transition-transform duration-500 ease-in-out shadow-2xl flex flex-col lg:static lg:translate-x-0 lg:shadow-none border-r border-white/10 ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+      <div className={`fixed inset-y-0 left-0 w-72 bg-[#3AE44E] z-[70] transition-transform duration-500 ease-in-out shadow-2xl flex flex-col lg:static lg:translate-x-0 lg:shadow-none border-r border-black/5 ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         <div className="h-24 flex items-center justify-between px-8 shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-white rounded-2xl flex items-center justify-center text-[#008000] font-black shadow-lg">GM</div>
+            <div className="w-10 h-10 bg-white rounded-2xl flex items-center justify-center text-[#3AE44E] font-black shadow-lg">GM</div>
             <div className="flex flex-col">
-              <span className="font-black tracking-tighter text-xl text-white leading-none">GESTOR-MAS</span>
-              <span className="text-[8px] font-black tracking-[0.3em] text-white/60 uppercase">System Plus v.1.0.21</span>
+              <span className="font-black tracking-tighter text-xl text-slate-900 leading-none">GESTOR-MAS</span>
+              <span className="text-[8px] font-black tracking-[0.3em] text-slate-800/60 uppercase">System Plus v.1.0.21</span>
             </div>
           </div>
-          <button className="text-white hover:bg-white/10 p-2 rounded-xl lg:hidden" onClick={() => setIsOpen(false)}><X size={24} /></button>
+          <button className="text-slate-900 hover:bg-black/5 p-2 rounded-xl lg:hidden" onClick={() => setIsOpen(false)}><X size={24} /></button>
         </div>
 
         <div className="flex-1 overflow-y-auto py-4 space-y-1 scrollbar-hide pb-20">
@@ -141,7 +141,7 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, se
             </div>
           )}
 
-          <div className="pt-6 mt-6 border-t border-white/10">
+          <div className="pt-6 mt-6 border-t border-black/10">
             <MenuItem icon={Sparkles} label="Asistente IA" view={ViewState.AGENTE} />
           </div>
         </div>
