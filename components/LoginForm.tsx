@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Mail, Loader2, Eye, EyeOff, ShieldCheck, ShieldAlert, UserPlus, LogIn, Database, AlertCircle } from 'lucide-react';
 
-// Usamos una ruta relativa directa para evitar problemas de protocolo (http/https)
 const API_URL = 'api.php';
 
 interface LoginFormProps {
@@ -55,20 +54,23 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
     
     try {
       const action = isLogin ? 'login' : 'signup';
-      // Enviamos la petición a la URL actual para evitar redirecciones de dominio/protocolo
+      
+      // Usamos URLSearchParams para enviar como x-www-form-urlencoded
+      // Esto es mucho más robusto ante redirecciones de servidor
+      const params = new URLSearchParams();
+      params.append('email', formData.email.trim());
+      params.append('password', formData.password.trim());
+      params.append('nombre', formData.nombre.trim());
+      params.append('rol', formData.rol);
+      params.append('admin_code', formData.admin_code.trim());
+      params.append('admin_id_asignado', formData.admin_id_asignado);
+
       const response = await fetch(`${API_URL}?action=${action}`, {
         method: 'POST',
         headers: { 
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/x-www-form-urlencoded'
         },
-        body: JSON.stringify({
-          email: formData.email.trim(),
-          password: formData.password.trim(),
-          nombre: formData.nombre.trim(),
-          rol: formData.rol,
-          admin_code: formData.admin_code.trim(),
-          admin_id_asignado: formData.admin_id_asignado
-        })
+        body: params
       });
       
       const result = await response.json();

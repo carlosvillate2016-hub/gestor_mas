@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v77) - COMPATIBILIDAD TOTAL HOSTINGER
+ * GESTOR_MAS - API Bridge (v78) - COMPATIBILIDAD TOTAL HOSTINGER
  */
 ob_start();
 error_reporting(E_ALL);
@@ -23,10 +23,15 @@ function sendJson($data, $code = 200) {
 }
 
 function getRequestData() {
+    // 1. Intentar leer JSON
     $raw = file_get_contents("php://input");
     $data = json_decode($raw, true);
-    if (empty($data)) { $data = $_POST; }
-    if (empty($data)) { $data = $_REQUEST; }
+    
+    // 2. Si no es JSON, usar $_POST o $_REQUEST
+    if (empty($data)) {
+        $data = array_merge($_POST, $_GET);
+    }
+    
     return $data ?: [];
 }
 
@@ -44,11 +49,7 @@ try {
         $pass = isset($input['password']) ? trim(strval($input['password'])) : '';
 
         if (empty($email) || empty($pass)) {
-            // Si es un GET y no hay datos, es probable que la redirección haya limpiado el body
-            if ($_SERVER['REQUEST_METHOD'] === 'GET') {
-                sendJson(["error" => "Error de protocolo: La petición fue redirigida y se perdieron los datos. Por favor, asegúrese de usar HTTPS."], 400);
-            }
-            sendJson(["error" => "Email y contraseña son requeridos"], 400);
+            sendJson(["error" => "Email y contraseña son requeridos", "debug" => $input], 400);
         }
 
         $stmt = $pdo->prepare("SELECT * FROM usuarios WHERE LOWER(email) = LOWER(?) OR LOWER(username) = LOWER(?) LIMIT 1");
