@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v71) - OPTIMIZACIÓN DE IDENTIFICADORES
+ * GESTOR_MAS - API Bridge (v72) - AUTENTICACIÓN Y GESTIÓN DE DATOS
  */
 ob_start();
 error_reporting(0); 
@@ -11,6 +11,11 @@ header("Access-Control-Allow-Methods: POST, GET, OPTIONS, DELETE");
 header("Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With");
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { exit; }
+
+// ======================================================
+// CONFIGURACIÓN DE SEGURIDAD
+// ======================================================
+$ADMIN_SECRET_CODE = "GESTOR2025"; // <--- ESTA ES LA CLAVE PARA CREAR ADMINS
 
 function sendJson($data, $code = 200) {
     if (ob_get_length()) ob_clean();
@@ -27,13 +32,61 @@ try {
     $baseTable = $_GET['table'] ?? '';
     $providedAdminId = $_GET['admin_id'] ?? '';
 
-    // Resolución robusta de admin_id
+    // 1. ACCIÓN: LOGIN
+    if ($action === 'login') {
+        $input = json_decode(file_get_contents("php://input"), true);
+        $email = $input['email'] ?? '';
+        $pass = $input['password'] ?? '';
+
+        $stmt = $pdo->prepare("SELECT * FROM usuarios WHERE email = ?");
+        $stmt->execute([$email]);
+        $user = $stmt->fetch();
+
+        if ($user && $pass === $user['password']) { // En producción usar password_verify
+            unset($user['password']);
+            sendJson($user);
+        } else {
+            sendJson(["error" => "Credenciales inválidas"], 401);
+        }
+    }
+
+    // 2. ACCIÓN: SIGNUP (REGISTRO)
+    if ($action === 'signup') {
+        $input = json_decode(file_get_contents("php://input"), true);
+        $email = $input['email'] ?? '';
+        $pass = $input['password'] ?? '';
+        $nombre = $input['nombre'] ?? '';
+        $rol = $input['rol'] ?? 'Vendedor';
+        $adminCode = $input['admin_code'] ?? '';
+        $adminAsignado = $input['admin_id_asignado'] ?? '';
+
+        // Validar si es admin
+        if ($rol === 'Administrador' && $adminCode !== $ADMIN_SECRET_CODE) {
+            throw new Exception("Código de verificación de administrador incorrecto.");
+        }
+
+        // Generar admin_id
+        $newAdminId = ($rol === 'Administrador') ? md5(uniqid($email, true)) : $adminAsignado;
+
+        $stmt = $pdo->prepare("INSERT INTO usuarios (admin_id, username, password, email, nombre, rol) VALUES (?, ?, ?, ?, ?, ?)");
+        $stmt->execute([$newAdminId, $email, $pass, $email, $nombre, $rol]);
+        
+        sendJson(["success" => true, "message" => "Usuario creado"]);
+    }
+
+    // 3. ACCIÓN: OBTENER ADMINISTRADORES (Para el selector de registro)
+    if ($action === 'get_administradores') {
+        $stmt = $pdo->query("SELECT admin_id as id, nombre FROM usuarios WHERE rol = 'Administrador' ORDER BY nombre ASC");
+        sendJson(["success" => true, "data" => $stmt->fetchAll()]);
+    }
+
+    // --- LÓGICA DE DATOS (FETCH, SAVE, DELETE) ---
+
     function resolveLatestAdminId($id, $pdo) {
-        $masterId = '0ca6373096fdcc9b858b2edc942e0284';
         if (empty($id) || $id === 'undefined' || $id === 'null') {
             $stmt = $pdo->query("SELECT admin_id FROM usuarios WHERE rol = 'Administrador' ORDER BY id DESC LIMIT 1");
             $res = $stmt->fetch();
-            return $res ? (string)$res['admin_id'] : $masterId;
+            return $res ? (string)$res['admin_id'] : '0ca6373096fdcc9b858b2edc942e0284';
         }
         return (string)$id;
     }
@@ -53,20 +106,12 @@ try {
     $globalTables = ['usuarios', 'configuracion', 'caja', 'empresa', 'agentes', 'transportistas'];
     $isGlobal = in_array($baseTable, $globalTables);
     
-    $isJUser = (
-        $adminId == '0ca6373096fdcc9b858b2edc942e0284' || 
-        $adminId == 'c2e0ab9bcd978e1560f67ec35772851dd880' || 
-        $adminId == '1' || 
-        $adminId == '573652235'
-    );
+    $isJUser = ($adminId == '0ca6373096fdcc9b858b2edc942e0284' || $adminId == 'c2e0ab9bcd978e1560f67ec35772851dd880' || $adminId == '1' || $adminId == '573652235');
     $suffix = $isJUser ? '_j' : '_n';
     $tableName = $isGlobal ? $baseName : ($baseName . $suffix);
     
-    // Verificar existencia de tabla
     $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
-    if ($check->rowCount() == 0) {
-        $tableName = $baseName; // Fallback a tabla base
-    }
+    if ($check->rowCount() == 0) { $tableName = $baseName; }
 
     $qCols = $pdo->query("DESCRIBE `$tableName` ");
     $validColumns = $qCols->fetchAll(PDO::FETCH_COLUMN);
@@ -76,10 +121,7 @@ try {
     if ($action === 'fetch') {
         $sql = "SELECT * FROM `$tableName`";
         $params = [];
-        if ($hasAdminId) {
-            $sql .= " WHERE admin_id = ?";
-            $params[] = $adminId;
-        }
+        if ($hasAdminId) { $sql .= " WHERE admin_id = ?"; $params[] = $adminId; }
         $sql .= " ORDER BY `$idField` DESC";
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
