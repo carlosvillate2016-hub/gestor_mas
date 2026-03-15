@@ -3,7 +3,7 @@ import {
   LayoutDashboard, Settings, Users, Truck, Package, ShoppingCart, 
   ChevronDown, ChevronRight, X, Briefcase, CreditCard, 
   Calculator, UserCog, Database, FileText, Sparkles, Building, Wallet,
-  BarChart3, List, UserPlus, SearchCheck
+  BarChart3, UserPlus, SearchCheck
 } from 'lucide-react';
 import { ViewState } from '../types';
 
@@ -16,19 +16,41 @@ interface SidebarProps {
 }
 
 const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, setIsOpen, onLogout }) => {
+  // Todos los menús inician contraídos
   const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>({
     'ADMINISTRACION': false,
-    'FACTURACION': true,
+    'FACTURACION': false,
     'CONFIGURACION': false,
     'CLIENTES': false
   });
 
+  const collapseAll = () => {
+    setExpandedMenus({
+      'ADMINISTRACION': false,
+      'FACTURACION': false,
+      'CONFIGURACION': false,
+      'CLIENTES': false
+    });
+  };
+
   const toggleMenu = (menu: string) => {
-    setExpandedMenus(p => ({ ...p, [menu]: !p[menu] }));
+    setExpandedMenus(p => ({ 
+      'ADMINISTRACION': false,
+      'FACTURACION': false,
+      'CONFIGURACION': false,
+      'CLIENTES': false,
+      [menu]: !p[menu] 
+    }));
+  };
+
+  const handleNavigation = (view: ViewState) => {
+    onChangeView(view);
+    collapseAll(); // Contraer menús al navegar
+    if (window.innerWidth < 1024) setIsOpen(false);
   };
 
   const MenuItem = ({ icon: Icon, label, view, hasSub, menuKey }: any) => {
-    const isActive = view === currentView || (menuKey && expandedMenus[menuKey]);
+    const isActive = view === currentView;
     const isExpanded = menuKey ? expandedMenus[menuKey] : false;
 
     return (
@@ -36,16 +58,13 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, se
         <button
           onClick={() => {
             if (hasSub && menuKey) toggleMenu(menuKey);
-            else if (view) {
-              onChangeView(view);
-              if (window.innerWidth < 1024) setIsOpen(false);
-            }
+            else if (view) handleNavigation(view);
           }}
           className={`w-full flex items-center justify-between px-5 py-4 text-sm transition-all rounded-[1.8rem] active:scale-95
-            ${isActive && !hasSub ? 'bg-emerald-600 text-white font-black shadow-lg' : 'text-emerald-900 hover:bg-emerald-200/50 font-bold'}`}
+            ${isActive ? 'bg-emerald-600 text-white font-black shadow-lg' : 'text-emerald-900 hover:bg-emerald-200/50 font-bold'}`}
         >
           <div className="flex items-center gap-4">
-            <Icon size={22} strokeWidth={isActive ? 3 : 2} className={isActive && !hasSub ? 'text-white' : 'text-emerald-700/70'} />
+            <Icon size={22} strokeWidth={isActive ? 3 : 2} className={isActive ? 'text-white' : 'text-emerald-700/70'} />
             <span className="tracking-tight uppercase text-[11px]">{label}</span>
           </div>
           {hasSub && (isExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />)}
@@ -56,10 +75,7 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, se
 
   const SubMenuItem = ({ label, view, icon: Icon }: any) => (
     <button
-      onClick={() => {
-        onChangeView(view);
-        if (window.innerWidth < 1024) setIsOpen(false);
-      }}
+      onClick={() => handleNavigation(view)}
       className={`w-full text-left pl-14 pr-4 py-3 text-[10px] font-black uppercase tracking-widest transition-all rounded-2xl flex items-center gap-3 active:scale-95
         ${currentView === view ? 'text-emerald-900 bg-emerald-200/60' : 'text-emerald-800/60 hover:text-emerald-900 hover:bg-emerald-200/30'}`}
     >

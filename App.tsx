@@ -337,6 +337,7 @@ const App: React.FC = () => {
                     enableSelection={true} 
                     selectedIds={selectedBudgetIds} 
                     onSelectionChange={setSelectedBudgetIds} 
+                    showSearch={false}
                     extraHeaderContent={
                       <div className="flex items-center gap-3">
                         {selectedBudgetIds.length > 0 && (
