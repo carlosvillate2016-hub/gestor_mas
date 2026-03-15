@@ -83,7 +83,6 @@ const App: React.FC = () => {
 
     try {
       const results = await Promise.all(tables.map(async (t) => {
-        // CORRECCIÓN: Eliminado espacio accidental antes de ${t}
         const res = await fetch(`${API_URL}?action=fetch&table=${t}&admin_id=${session.admin_id}`);
         return await res.json();
       }));
@@ -295,6 +294,25 @@ const App: React.FC = () => {
 
   const isFormOpen = isCreating || editingItem !== null;
 
+  const TotalBadge = ({ amount }: { amount: number }) => (
+    <div className="bg-white/10 px-4 py-2 rounded-xl border border-white/20 text-right min-w-[120px]">
+      <p className="text-[7px] font-black uppercase text-emerald-100 tracking-widest">TOTAL DÍA</p>
+      <p className="text-sm font-black text-white tracking-tighter">$ {amount.toLocaleString()}</p>
+    </div>
+  );
+
+  const PrintButton = ({ onClick, isVisible }: { onClick: () => void, isVisible: boolean }) => (
+    isVisible ? (
+      <button 
+        onClick={onClick}
+        className="p-3 bg-slate-900 text-emerald-400 rounded-xl shadow-xl active:scale-90 transition-all border border-emerald-500/30"
+        title="Imprimir Selección"
+      >
+        <Printer size={20} />
+      </button>
+    ) : null
+  );
+
   return (
     <div className="h-screen w-full flex bg-[#F3CF7A] overflow-hidden">
       <Sidebar currentView={currentView} onChangeView={setCurrentView} isOpen={isSidebarOpen} setIsOpen={setIsSidebarOpen} onLogout={handleLogout} />
@@ -344,6 +362,7 @@ const App: React.FC = () => {
                     columns={['Nombre Comercial', 'Direccion', 'Telefono', 'Localidad', 'Importe Total', 'Fecha', 'Estado']} 
                     data={filteredBudgets} 
                     onAdd={() => setIsCreating(true)} 
+                    addButtonLabel=""
                     onEdit={setEditingItem} 
                     onDelete={(it) => openDeleteConfirm('presupuestos', it.presupuesto_id, it.cliente)} 
                     enableDateFilter={true} 
@@ -353,23 +372,8 @@ const App: React.FC = () => {
                     selectedIds={selectedBudgetIds} 
                     onSelectionChange={setSelectedBudgetIds} 
                     showSearch={false}
-                    extraHeaderContent={
-                      <div className="flex items-center gap-3">
-                        {selectedBudgetIds.length > 0 && (
-                          <button 
-                            onClick={handlePrintSelectedSales}
-                            className="p-3 bg-slate-900 text-emerald-400 rounded-xl shadow-xl active:scale-90 transition-all border border-emerald-500/30"
-                            title="Imprimir Selección"
-                          >
-                            <Printer size={20} />
-                          </button>
-                        )}
-                        <div className="bg-white/10 px-4 py-2 rounded-xl border border-white/20 text-right min-w-[120px]">
-                          <p className="text-[7px] font-black uppercase text-emerald-100 tracking-widest">TOTAL DÍA</p>
-                          <p className="text-sm font-black text-white tracking-tighter">$ {totalVentasDia.toLocaleString()}</p>
-                        </div>
-                      </div>
-                    } 
+                    beforeDateContent={<TotalBadge amount={totalVentasDia} />}
+                    afterAddContent={<PrintButton onClick={handlePrintSelectedSales} isVisible={selectedBudgetIds.length > 0} />}
                   />
                 )}
                 {currentView === ViewState.PEDIDOS && (
@@ -386,23 +390,12 @@ const App: React.FC = () => {
                     enableSelection={true} 
                     selectedIds={selectedOrderIds} 
                     onSelectionChange={setSelectedOrderIds} 
-                    extraHeaderContent={
-                      <div className="flex items-center gap-3">
-                        {selectedOrderIds.length > 0 && (
-                          <button 
-                            onClick={handlePrintSelectedOrders}
-                            className="p-3 bg-slate-900 text-emerald-400 rounded-xl shadow-xl active:scale-90 transition-all border border-emerald-500/30"
-                            title="Imprimir Selección"
-                          >
-                            <Printer size={20} />
-                          </button>
-                        )}
-                        <div className="bg-white/10 px-4 py-2 rounded-xl border border-white/20 text-right min-w-[120px]">
-                          <p className="text-[7px] font-black uppercase text-emerald-100 tracking-widest">TOTAL DÍA</p>
-                          <p className="text-sm font-black text-white tracking-tighter">$ {totalPedidosDia.toLocaleString()}</p>
-                        </div>
+                    afterAddContent={
+                      <div className="flex items-center gap-2">
+                        <TotalBadge amount={totalPedidosDia} />
+                        <PrintButton onClick={handlePrintSelectedOrders} isVisible={selectedOrderIds.length > 0} />
                       </div>
-                    } 
+                    }
                   />
                 )}
                 {currentView === ViewState.CLIENTES_MANTENIMIENTO && <GenericTable title="Mantenimiento de Clientes" columns={['Nombre Comercial', 'Dirección', 'Teléfono', 'Localidad', 'Fecha']} data={data.clients} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('clientes', it.id, it.razon_social)} enableDateFilter={false} showSearch={true} />}

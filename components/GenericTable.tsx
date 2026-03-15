@@ -18,6 +18,8 @@ interface GenericTableProps {
   onDateChange?: (date: string) => void;
   showSearch?: boolean;
   extraHeaderContent?: React.ReactNode;
+  beforeDateContent?: React.ReactNode;
+  afterAddContent?: React.ReactNode;
   enableSelection?: boolean;
   selectedIds?: any[];
   onSelectionChange?: (ids: any[]) => void;
@@ -29,6 +31,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
   title, columns, data, onAdd, addButtonLabel, onEdit, onDelete,
   enableDateFilter = true, selectedDate, onDateChange, 
   showSearch = true, extraHeaderContent,
+  beforeDateContent, afterAddContent,
   enableSelection = false, selectedIds = [], onSelectionChange
 }) => {
   const [currentPage, setCurrentPage] = useState(1);
@@ -147,7 +150,6 @@ const GenericTable: React.FC<GenericTableProps> = ({
 
   return (
     <div className="space-y-6 animate-m3-sheet max-w-[1200px] mx-auto w-full px-2 pb-20">
-      {/* HEADER AJUSTADO PARA MÓVIL */}
       <div className="bg-[#417646] p-4 lg:p-8 rounded-[2.5rem] shadow-2xl flex flex-col gap-4 border border-white/10 text-white">
         <div className="flex flex-col md:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3 w-full md:w-auto">
@@ -158,6 +160,8 @@ const GenericTable: React.FC<GenericTableProps> = ({
           </div>
           
           <div className="flex flex-wrap items-center justify-center md:justify-end gap-2 w-full md:w-auto">
+            {beforeDateContent}
+            
             {enableDateFilter && onDateChange && (
               <div className="relative flex-1 min-w-[130px] md:flex-none md:w-40">
                 <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-300" size={16} />
@@ -176,13 +180,14 @@ const GenericTable: React.FC<GenericTableProps> = ({
                 className="h-11 px-4 bg-white text-[#417646] rounded-xl flex items-center justify-center gap-2 shadow-xl active:scale-90 transition-all font-black text-[10px] uppercase tracking-widest shrink-0"
               >
                 <Plus size={18} strokeWidth={3} />
-                <span className="hidden sm:inline">{addButtonLabel || 'Agregar'}</span>
+                {addButtonLabel && <span className="hidden sm:inline">{addButtonLabel}</span>}
               </button>
             )}
+
+            {afterAddContent}
           </div>
         </div>
 
-        {/* BUSCADOR Y EXTRA CONTENT EN SEGUNDA LÍNEA MÓVIL */}
         <div className="flex flex-col md:flex-row items-center gap-4 border-t border-white/10 pt-4">
           {showSearch && (
             <div className="relative w-full md:flex-1">
