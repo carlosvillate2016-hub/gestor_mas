@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v72) - AUTENTICACIÓN Y GESTIÓN DE DATOS
+ * GESTOR_MAS - API Bridge (v73) - AUTENTICACIÓN Y GESTIÓN DE DATOS
  */
 ob_start();
 error_reporting(0); 
@@ -15,7 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { exit; }
 // ======================================================
 // CONFIGURACIÓN DE SEGURIDAD
 // ======================================================
-$ADMIN_SECRET_CODE = "GESTOR2025"; // <--- ESTA ES LA CLAVE PARA CREAR ADMINS
+$ADMIN_SECRET_CODE = "GESTOR2025"; 
 
 function sendJson($data, $code = 200) {
     if (ob_get_length()) ob_clean();
@@ -32,17 +32,22 @@ try {
     $baseTable = $_GET['table'] ?? '';
     $providedAdminId = $_GET['admin_id'] ?? '';
 
-    // 1. ACCIÓN: LOGIN
+    // 1. ACCIÓN: LOGIN (Mejorado)
     if ($action === 'login') {
         $input = json_decode(file_get_contents("php://input"), true);
-        $email = $input['email'] ?? '';
-        $pass = $input['password'] ?? '';
+        $email = trim($input['email'] ?? '');
+        $pass = trim($input['password'] ?? '');
 
-        $stmt = $pdo->prepare("SELECT * FROM usuarios WHERE email = ?");
-        $stmt->execute([$email]);
+        if (empty($email) || empty($pass)) {
+            sendJson(["error" => "Email y contraseña son requeridos"], 400);
+        }
+
+        // Buscamos por email o por username para mayor compatibilidad
+        $stmt = $pdo->prepare("SELECT * FROM usuarios WHERE email = ? OR username = ? LIMIT 1");
+        $stmt->execute([$email, $email]);
         $user = $stmt->fetch();
 
-        if ($user && $pass === $user['password']) { // En producción usar password_verify
+        if ($user && $pass === $user['password']) {
             unset($user['password']);
             sendJson($user);
         } else {
@@ -53,12 +58,16 @@ try {
     // 2. ACCIÓN: SIGNUP (REGISTRO)
     if ($action === 'signup') {
         $input = json_decode(file_get_contents("php://input"), true);
-        $email = $input['email'] ?? '';
-        $pass = $input['password'] ?? '';
-        $nombre = $input['nombre'] ?? '';
+        $email = trim($input['email'] ?? '');
+        $pass = trim($input['password'] ?? '');
+        $nombre = trim($input['nombre'] ?? '');
         $rol = $input['rol'] ?? 'Vendedor';
-        $adminCode = $input['admin_code'] ?? '';
+        $adminCode = trim($input['admin_code'] ?? '');
         $adminAsignado = $input['admin_id_asignado'] ?? '';
+
+        if (empty($email) || empty($pass)) {
+            throw new Exception("Datos incompletos para el registro.");
+        }
 
         // Validar si es admin
         if ($rol === 'Administrador' && $adminCode !== $ADMIN_SECRET_CODE) {
@@ -74,7 +83,7 @@ try {
         sendJson(["success" => true, "message" => "Usuario creado"]);
     }
 
-    // 3. ACCIÓN: OBTENER ADMINISTRADORES (Para el selector de registro)
+    // 3. ACCIÓN: OBTENER ADMINISTRADORES
     if ($action === 'get_administradores') {
         $stmt = $pdo->query("SELECT admin_id as id, nombre FROM usuarios WHERE rol = 'Administrador' ORDER BY nombre ASC");
         sendJson(["success" => true, "data" => $stmt->fetchAll()]);
