@@ -42,12 +42,12 @@ const GenericTable: React.FC<GenericTableProps> = ({
   }, []);
   
   const getRowId = useCallback((row: any, index: number) => {
-    return row.id || row.presupuesto_id || row.numero || \`row-\${index}\`;
+    return row.id || row.presupuesto_id || row.numero || `row-${index}`;
   }, []);
 
   const findValueByColumnName = useCallback((row: any, colName: string) => {
     if (!row) return '-';
-    const normalize = (s: string) => String(s || '').toLowerCase().trim().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9]/g, '');
+    const normalize = (s: string) => String(s || '').toLowerCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, '');
     const normalizedCol = normalize(colName);
     
     const manualMap: any = {
@@ -114,16 +114,16 @@ const GenericTable: React.FC<GenericTableProps> = ({
         const datePart = String(val).includes(' ') ? String(val).split(' ')[0] : (String(val).includes('T') ? String(val).split('T')[0] : String(val));
         const parts = datePart.split('-');
         if (parts.length === 3) {
-          return \`\${parts[2].padStart(2, '0')}/\${parts[1].padStart(2, '0')}/\${parts[0]}\`;
+          return `${parts[2].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${parts[0]}`;
         }
       } catch (e) { return val; }
     }
     
     if (lowerCol.includes('total') || lowerCol.includes('precio') || lowerCol.includes('costo') || lowerCol === 'venta') {
-      return \`$ \${Number(val).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\`;
+      return `$ ${Number(val).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     }
 
-    if (lowerCol === 'porcentaje') return \`\${val}%\`;
+    if (lowerCol === 'porcentaje') return `${val}%`;
 
     if (lowerCol === 'estado') {
       const colors: any = { 
@@ -135,7 +135,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
         'Cobrado': 'bg-blue-100 text-blue-700',
         'Firmado': 'bg-purple-100 text-purple-700'
       };
-      return <span className={\`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest \${colors[val] || 'bg-gray-100 text-gray-500'}\`}>{val}</span>;
+      return <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest ${colors[val] || 'bg-gray-100 text-gray-500'}`}>{val}</span>;
     }
     return String(val);
   }, []);
@@ -207,7 +207,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
             const isSelected = selectedIds?.includes(rowId);
             const isFinalized = row.estado === 'Pagado' || row.estado === 'Cobrado';
             return (
-              <div key={rowId} className={\`bg-white p-6 rounded-[2rem] shadow-md border-2 transition-all \${isSelected ? 'border-emerald-500 bg-emerald-50/30' : 'border-transparent'}\`}>
+              <div key={rowId} className={`bg-white p-6 rounded-[2rem] shadow-md border-2 transition-all ${isSelected ? 'border-emerald-500 bg-emerald-50/30' : 'border-transparent'}`}>
                 <div className="flex justify-between items-start mb-4">
                   <div className="flex items-center gap-3">
                     {enableSelection && (
@@ -268,7 +268,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
                 const isSelected = selectedIds?.includes(rowId);
                 const isFinalized = row.estado === 'Pagado' || row.estado === 'Cobrado';
                 return (
-                  <tr key={rowId} className={\`hover:bg-slate-50/50 transition-colors \${isSelected ? 'bg-emerald-50/30' : ''}\`}>
+                  <tr key={rowId} className={`hover:bg-slate-50/50 transition-colors ${isSelected ? 'bg-emerald-50/30' : ''}`}>
                     <td className="px-6 py-5 text-center">
                       {enableSelection && (
                         <button onClick={() => toggleSelectRow(rowId)} className="text-emerald-600">
