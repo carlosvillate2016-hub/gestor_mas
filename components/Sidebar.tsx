@@ -77,7 +77,7 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, se
     <button
       onClick={() => handleNavigation(view)}
       className={`w-full text-left pl-14 pr-4 py-3 text-[10px] font-black uppercase tracking-widest transition-all rounded-2xl flex items-center gap-3 active:scale-95
-        ${currentView === view ? 'text-emerald-900 bg-emerald-200/60' : 'text-emerald-800/60 hover:text-emerald-900 hover:bg-emerald-200/30'}`}
+        ${currentView === view ? 'text-emerald-900 bg-emerald-300/40' : 'text-emerald-800/70 hover:text-emerald-900 hover:bg-emerald-200/50'}`}
     >
       {Icon && <Icon size={14} />}
       {label}
@@ -87,7 +87,7 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, se
   return (
     <>
       {isOpen && <div className="fixed inset-0 bg-black/40 z-[60] lg:hidden backdrop-blur-sm" onClick={() => setIsOpen(false)} />}
-      <div className={`fixed inset-y-0 left-0 w-72 bg-[#CCE5CF] z-[70] transition-transform duration-500 ease-in-out shadow-2xl flex flex-col lg:static lg:translate-x-0 lg:shadow-none border-r border-emerald-200/50 ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+      <div className={`fixed inset-y-0 left-0 w-72 bg-[#D1FAE5] z-[70] transition-transform duration-500 ease-in-out shadow-2xl flex flex-col lg:static lg:translate-x-0 lg:shadow-none border-r border-emerald-200/30 ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         <div className="h-24 flex items-center justify-between px-8 shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-emerald-700 rounded-2xl flex items-center justify-center text-white font-black shadow-lg">GM</div>
