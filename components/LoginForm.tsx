@@ -76,9 +76,7 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
         headers: {
           "Content-Type": "application/json"
         },
-        body: JSON.stringify(payload),
-        redirect: "follow",
-        credentials: "include"
+        body: JSON.stringify(payload)
       });
       
       const result = await response.json();

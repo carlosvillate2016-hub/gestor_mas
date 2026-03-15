@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v81) - LECTURA DE JSON ESTÁNDAR Y DEBUG
+ * GESTOR_MAS - API Bridge (v82) - COMPATIBILIDAD TOTAL JSON/POST
  */
 ob_start();
 error_reporting(E_ALL);
@@ -22,11 +22,21 @@ function sendJson($data, $code = 200) {
     exit;
 }
 
-// Lectura del cuerpo de la petición (JSON)
+// Lectura robusta del input
 $rawData = file_get_contents('php://input');
-$input = json_decode($rawData, true) ?: [];
+$input = json_decode($rawData, true);
 
-// Parámetros de acción y tabla
+// Fallback si no viene JSON (FormData o vacío)
+if (!$input) {
+    $input = $_POST;
+}
+
+// Asegurar que sea un array
+if (!$input) {
+    $input = [];
+}
+
+// Parámetros de acción y tabla (prioridad URL para acciones, body para datos)
 $action = $_GET['action'] ?? $input['action'] ?? '';
 $baseTable = $_GET['table'] ?? $input['table'] ?? '';
 $providedAdminId = $_GET['admin_id'] ?? $input['admin_id'] ?? '';
@@ -44,7 +54,9 @@ try {
                 "error" => "Email y contraseña son requeridos", 
                 "debug" => [
                     "method" => $_SERVER['REQUEST_METHOD'],
-                    "input_received" => !empty($rawData),
+                    "raw_body" => $rawData,
+                    "post" => $_POST,
+                    "input_received" => !empty($input),
                     "keys" => array_keys($input)
                 ]
             ], 400);
@@ -70,7 +82,7 @@ try {
         $email = trim($input['email'] ?? '');
         $pass = trim($input['password'] ?? '');
         $nombre = trim($input['nombre'] ?? '');
-        $rol = $input['rol'] ?? 'Vendedor';
+        $rol = $input['rol'] ?? 'Vendedor'; // Corregido: valor único por defecto
         $adminCode = trim($input['admin_code'] ?? '');
         $adminAsignado = $input['admin_id_asignado'] ?? '';
 
