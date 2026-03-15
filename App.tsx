@@ -21,7 +21,7 @@ import CompanyForm from './components/CompanyForm';
 import CajaView from './components/CajaView';
 import ClientFollowUpView from './components/ClientFollowUpView';
 import { ViewState } from './types';
-import { Menu, RefreshCw, Loader2, LogOut, Printer } from 'lucide-react';
+import { Menu, RefreshCw, Loader2, LogOut, Printer, User } from 'lucide-react';
 import { generateOrderPDF } from './lib/pdfGenerator';
 import { generateSalesPDF } from './lib/salesPdfGenerator';
 
@@ -83,7 +83,7 @@ const App: React.FC = () => {
 
     try {
       const results = await Promise.all(tables.map(async (t) => {
-        const res = await fetch(`${API_URL}?action=fetch&table=${t}&admin_id=${session.admin_id}`);
+        const res = await fetch(`${API_URL}?action=fetch&table= ${t}&admin_id=${session.admin_id}`);
         return await res.json();
       }));
 
@@ -301,7 +301,19 @@ const App: React.FC = () => {
         <header className="h-14 lg:h-16 glass px-4 flex items-center justify-between z-40 border-b border-black/5 shrink-0 pt-safe">
           <div className="flex items-center gap-3">
             <button onClick={() => setIsSidebarOpen(true)} className="lg:hidden p-2 text-emerald-700 hover:bg-emerald-600/20 rounded-xl transition-all active:scale-95"><Menu size={20} /></button>
-            <div className="flex items-center gap-2"><div className="w-8 h-8 bg-emerald-600 rounded-xl flex items-center justify-center shadow-lg"><span className="text-white font-black text-sm">GM</span></div><h1 className="text-sm lg:text-base font-black text-slate-900 tracking-tighter uppercase italic">GESTOR MAS V. 1.0.21</h1></div>
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 bg-emerald-600 rounded-xl flex items-center justify-center shadow-lg">
+                <span className="text-white font-black text-sm">GM</span>
+              </div>
+              <div className="flex flex-col">
+                <h1 className="text-xs lg:text-sm font-black text-slate-900 tracking-tighter uppercase leading-none truncate max-w-[150px] lg:max-w-none">
+                  {session.nombre}
+                </h1>
+                <span className="text-[8px] font-black text-emerald-700 uppercase tracking-widest mt-0.5">
+                  {session.rol}
+                </span>
+              </div>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <button onClick={() => syncData()} className={`p-2 bg-white rounded-xl shadow-sm hover:shadow-md transition-all active:scale-95 ${isSyncing ? 'animate-spin' : ''}`}><RefreshCw size={16} /></button>
