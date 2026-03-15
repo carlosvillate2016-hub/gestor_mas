@@ -126,7 +126,7 @@ try {
     $baseName = $nameMap[$baseTable] ?? $baseTable;
     $globalTables = ['usuarios', 'configuracion', 'caja', 'empresa', 'agentes', 'transportistas'];
     $isGlobal = in_array($baseTable, $globalTables);
-    $isJUser = ($adminId == '0ca6373096fdcc9b858b2edc942e0284' || $adminId == 'c2e0ab9bcd978e1560f67ec35772851dd880' || $adminId == '1' || $adminId == '573652235');
+    $isJUser = ($adminId == '0ca6373096fdcc9b858b2edc942e0284' || $adminId == '1' || $adminId == '573652235');
     $suffix = $isJUser ? '_j' : '_n';
     
     $tableName = $isGlobal ? $baseName : ($baseName . $suffix);

@@ -92,8 +92,8 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, se
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-emerald-700 rounded-2xl flex items-center justify-center text-white font-black shadow-lg">GM</div>
             <div className="flex flex-col">
-              <span className="font-black tracking-tighter text-xl text-emerald-900 leading-none">GESTOR MAS V.1.021</span>
-              <span className="text-[8px] font-black tracking-[0.3em] text-emerald-700 uppercase">System Plus</span>
+              <span className="font-black tracking-tighter text-xl text-emerald-900 leading-none">GESTOR-MAS</span>
+              <span className="text-[8px] font-black tracking-[0.3em] text-emerald-700 uppercase">System Plus v.1.0.21</span>
             </div>
           </div>
           <button className="text-emerald-800 hover:bg-emerald-200 p-2 rounded-xl lg:hidden" onClick={() => setIsOpen(false)}><X size={24} /></button>
