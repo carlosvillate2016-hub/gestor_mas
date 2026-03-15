@@ -1,14 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Mail, Loader2, Eye, EyeOff, ShieldCheck, ShieldAlert, UserPlus, LogIn, Database, AlertCircle } from 'lucide-react';
 
-const getApiUrl = () => {
-  if (window.location.port === '3000') {
-    return 'http://localhost:8000/api.php';
-  }
-  return './api.php';
-};
-
-const API_URL = getApiUrl();
+// Usamos una ruta relativa directa para evitar problemas de protocolo (http/https)
+const API_URL = 'api.php';
 
 interface LoginFormProps {
   onLoginSuccess: (user: any) => void;
@@ -61,11 +55,11 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
     
     try {
       const action = isLogin ? 'login' : 'signup';
+      // Enviamos la petición a la URL actual para evitar redirecciones de dominio/protocolo
       const response = await fetch(`${API_URL}?action=${action}`, {
         method: 'POST',
         headers: { 
-          'Content-Type': 'application/json',
-          'Accept': 'application/json'
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify({
           email: formData.email.trim(),
