@@ -92,7 +92,6 @@ const GenericTable: React.FC<GenericTableProps> = ({
       result = result.filter(row => Object.values(row).some(val => String(val).toLowerCase().includes(term)));
     }
 
-    // Ordenar de A a Z por la primera columna (Nombre/Descripción/Cliente)
     return result.sort((a, b) => {
       const valA = String(findValueByColumnName(a, columns[0])).toUpperCase();
       const valB = String(findValueByColumnName(b, columns[0])).toUpperCase();
@@ -148,17 +147,14 @@ const GenericTable: React.FC<GenericTableProps> = ({
 
   return (
     <div className="space-y-6 animate-m3-sheet max-w-[1200px] mx-auto w-full px-2 pb-20">
-      
       <div className="bg-[#417646] p-6 lg:px-8 lg:py-6 rounded-[2.5rem] shadow-2xl flex flex-col gap-4 border border-white/10 text-white">
         <div className="flex flex-col md:flex-row items-center justify-between gap-4">
-          
           <div className="flex items-center gap-3 shrink-0">
             <div className="w-10 h-10 bg-white/10 rounded-xl flex items-center justify-center border border-white/10">
               <List size={20} />
             </div>
             <h2 className="text-base font-black uppercase tracking-tight whitespace-nowrap">{title}</h2>
           </div>
-
           {showSearch && (
             <div className="relative flex-1 max-w-md w-full">
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-300" size={18} />
@@ -171,7 +167,6 @@ const GenericTable: React.FC<GenericTableProps> = ({
               />
             </div>
           )}
-
           <div className="flex items-center justify-end gap-3 shrink-0">
             {enableDateFilter && onDateChange && (
               <div className="relative w-40">
@@ -184,7 +179,6 @@ const GenericTable: React.FC<GenericTableProps> = ({
                 />
               </div>
             )}
-
             {onAdd && (
               <button 
                 onClick={onAdd} 
@@ -194,7 +188,6 @@ const GenericTable: React.FC<GenericTableProps> = ({
                 {addButtonLabel && <span className="hidden sm:inline">{addButtonLabel}</span>}
               </button>
             )}
-
             {extraHeaderContent}
           </div>
         </div>
@@ -205,7 +198,8 @@ const GenericTable: React.FC<GenericTableProps> = ({
           {paginatedData.map((row, idx) => {
             const rowId = getRowId(row, idx);
             const isSelected = selectedIds?.includes(rowId);
-            const isFinalized = row.estado === 'Pagado' || row.estado === 'Cobrado';
+            const status = String(row.estado || '').toUpperCase();
+            const isFinalized = status === 'PAGADO' || status === 'COBRADO';
             return (
               <div key={rowId} className={`bg-white p-6 rounded-[2rem] shadow-md border-2 transition-all ${isSelected ? 'border-emerald-500 bg-emerald-50/30' : 'border-transparent'}`}>
                 <div className="flex justify-between items-start mb-4">
@@ -221,7 +215,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
                   </div>
                   <div className="flex gap-2">
                     {isFinalized ? (
-                      <div className="px-4 py-2 bg-emerald-50 text-emerald-600 rounded-xl flex items-center gap-2 border border-emerald-100">
+                      <div className="px-4 py-2 bg-emerald-600 text-white rounded-2xl flex items-center gap-2 shadow-lg animate-m3-fade-in">
                         <CheckCircle2 size={14} />
                         <span className="text-[9px] font-black uppercase tracking-widest">FINALIZADO</span>
                       </div>
@@ -233,7 +227,6 @@ const GenericTable: React.FC<GenericTableProps> = ({
                     )}
                   </div>
                 </div>
-                
                 <div className="flex flex-wrap gap-2">
                   {columns.slice(1).map((col, cIdx) => (
                     <div key={cIdx} className="bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100 flex items-center gap-2">
@@ -266,7 +259,8 @@ const GenericTable: React.FC<GenericTableProps> = ({
               {paginatedData.map((row, rowIdx) => {
                 const rowId = getRowId(row, rowIdx);
                 const isSelected = selectedIds?.includes(rowId);
-                const isFinalized = row.estado === 'Pagado' || row.estado === 'Cobrado';
+                const status = String(row.estado || '').toUpperCase();
+                const isFinalized = status === 'PAGADO' || status === 'COBRADO';
                 return (
                   <tr key={rowId} className={`hover:bg-slate-50/50 transition-colors ${isSelected ? 'bg-emerald-50/30' : ''}`}>
                     <td className="px-6 py-5 text-center">
@@ -284,9 +278,9 @@ const GenericTable: React.FC<GenericTableProps> = ({
                     <td className="px-6 py-5 text-right">
                       <div className="flex justify-end gap-2">
                         {isFinalized ? (
-                          <div className="px-4 py-2 bg-emerald-50 text-emerald-600 rounded-xl flex items-center gap-2 border border-emerald-100">
-                            <CheckCircle2 size={14} />
-                            <span className="text-[9px] font-black uppercase tracking-widest">FINALIZADO</span>
+                          <div className="px-6 py-2 bg-emerald-600 text-white rounded-[2rem] flex items-center gap-2 shadow-lg animate-m3-fade-in border border-emerald-500">
+                            <CheckCircle2 size={16} />
+                            <span className="text-[10px] font-black uppercase tracking-widest">FINALIZADO</span>
                           </div>
                         ) : (
                           <>
@@ -303,7 +297,6 @@ const GenericTable: React.FC<GenericTableProps> = ({
           </table>
         </div>
       )}
-
       {totalPages > 1 && (
         <div className="flex justify-center items-center gap-6 py-4">
           <button onClick={() => setCurrentPage(p => Math.max(1, p-1))} className="p-4 bg-white rounded-2xl shadow-md text-emerald-700 active:scale-90 transition-all"><ChevronLeft size={20}/></button>
