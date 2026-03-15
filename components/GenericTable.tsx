@@ -129,6 +129,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
       const colors: any = { 
         'Pagado': 'bg-emerald-600 text-white',
         'A Pagar': 'bg-amber-100 text-amber-700',
+        'Pago Parcial': 'bg-blue-100 text-blue-700',
         'Pendiente': 'bg-slate-100 text-slate-600',
         'Anulado': 'bg-rose-100 text-rose-600',
         'Cobrado': 'bg-blue-100 text-blue-700',

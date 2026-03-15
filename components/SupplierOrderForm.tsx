@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { 
   X, Trash2, CheckCircle2, ShoppingCart, 
   Plus, ChevronDown, Save, Box, Loader2, AlertCircle,
-  ChevronUp, ChevronDown as ChevronDownIcon, Edit2, Search, RefreshCw, Layers, Lock, Copy, AlertTriangle, MapPin
+  ChevronUp, ChevronDown as ChevronDownIcon, Edit2, Search, RefreshCw, Layers, Lock, Copy, AlertTriangle, MapPin, GripVertical
 } from 'lucide-react';
 
 const getLocalDate = () => {
@@ -259,7 +259,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
                 className="w-full px-4 py-2.5 bg-white border-2 border-emerald-100 rounded-xl font-black text-xs"
               >
                 <option value="A Pagar">A Pagar</option>
-                <option value="Parcial">Parcial</option>
+                <option value="Pago Parcial">Pago Parcial</option>
                 <option value="Pagado">Pagado</option>
               </select>
             </div>
