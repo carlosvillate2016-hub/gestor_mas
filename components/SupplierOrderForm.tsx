@@ -2,7 +2,8 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { 
   X, Trash2, CheckCircle2, ShoppingCart, 
   Plus, ChevronDown, Save, Box, Loader2, AlertCircle,
-  ChevronUp, ChevronDown as ChevronDownIcon, Edit2, Search, RefreshCw, Layers, Lock, Copy, AlertTriangle, MapPin, GripVertical
+  ChevronUp, ChevronDown as ChevronDownIcon, Edit2, Search, RefreshCw, Layers, Lock, Copy, AlertTriangle, MapPin, GripVertical,
+  Calendar, ChevronRight
 } from 'lucide-react';
 
 const getLocalDate = () => {
