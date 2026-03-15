@@ -21,7 +21,7 @@ import CompanyForm from './components/CompanyForm';
 import CajaView from './components/CajaView';
 import ClientFollowUpView from './components/ClientFollowUpView';
 import { ViewState } from './types';
-import { Menu, RefreshCw, Loader2, LogOut, Printer } from 'lucide-react';
+import { Menu, RefreshCw, Loader2, LogOut, Printer, CheckCircle2 } from 'lucide-react';
 import { generateOrderPDF } from './lib/pdfGenerator';
 import { generateSalesPDF } from './lib/salesPdfGenerator';
 
@@ -177,10 +177,16 @@ const App: React.FC = () => {
     if (!session?.admin_id) return;
     setIsSyncing(true);
     try {
+      // CORRECCIÓN LÓGICA EDITAR: Asegurar que enviamos el ID correcto para evitar duplicados
+      const finalPayload = { ...payload };
+      if (table === 'presupuestos' && payload.presupuesto_id) {
+        finalPayload.id = payload.presupuesto_id;
+      }
+
       const res = await fetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(finalPayload)
       });
       const result = await res.json();
       if (result.error) throw new Error(result.error);
@@ -241,6 +247,20 @@ const App: React.FC = () => {
     });
   };
 
+  const handlePrintSelectedSales = async () => {
+    if (selectedBudgetIds.length === 0) return;
+    const selectedSales = data.budgets.filter((b: any) => selectedBudgetIds.includes(b.presupuesto_id));
+    
+    // Obtener datos de empresa para el PDF
+    const resEmp = await fetch(`${API_URL}?action=fetch&table=empresa&admin_id=${session.admin_id}`);
+    const empData = await resEmp.json();
+    const company = Array.isArray(empData) ? empData[0] : null;
+
+    generateSalesPDF(selectedSales, { printOnly: true, companyData: company });
+    setSelectedBudgetIds([]);
+    addToast("Enviando a impresora...");
+  };
+
   const filteredBudgets = useMemo(() => !selectedVentaDate ? data.budgets : data.budgets.filter((b: any) => b.fecha === selectedVentaDate), [data.budgets, selectedVentaDate]);
   const filteredOrders = useMemo(() => !selectedOrderDate ? data.orders : data.orders.filter((o: any) => o.fecha === selectedOrderDate), [data.orders, selectedOrderDate]);
   const totalVentasDia = useMemo(() => filteredBudgets.reduce((acc: number, b: any) => acc + (Number(b.total) || 0), 0), [filteredBudgets]);
@@ -299,6 +319,20 @@ const App: React.FC = () => {
           </div>
         </div>
       </main>
+
+      {/* BOTÓN FLOTANTE DE IMPRESIÓN MÚLTIPLE */}
+      {selectedBudgetIds.length > 0 && currentView === ViewState.VENTAS && (
+        <div className="fixed bottom-24 lg:bottom-10 left-1/2 -translate-x-1/2 z-[100] animate-m3-sheet">
+           <button 
+             onClick={handlePrintSelectedSales}
+             className="px-10 py-5 bg-slate-900 text-emerald-400 rounded-[2rem] font-black text-xs uppercase tracking-[0.2em] shadow-2xl flex items-center gap-4 border-2 border-emerald-500/30 active:scale-95 transition-all"
+           >
+              <Printer size={20} />
+              Imprimir {selectedBudgetIds.length} Seleccionados
+           </button>
+        </div>
+      )}
+
       <ConfirmDialog isOpen={deleteConfirm.isOpen} title={deleteConfirm.title} message={deleteConfirm.message} onConfirm={processDelete} onCancel={() => setDeleteConfirm(prev => ({ ...prev, isOpen: false }))} />
       <div className="fixed bottom-24 lg:bottom-8 right-4 lg:right-8 z-[1000] flex flex-col gap-2">
         {toasts.map(t => (
