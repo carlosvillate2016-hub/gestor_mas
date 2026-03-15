@@ -1,9 +1,11 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v73) - AUTENTICACIÓN Y GESTIÓN DE DATOS
+ * GESTOR_MAS - API Bridge (v74) - AUTENTICACIÓN Y GESTIÓN DE DATOS
  */
 ob_start();
-error_reporting(0); 
+// Habilitamos errores para diagnóstico temporal
+error_reporting(E_ALL);
+ini_set('display_errors', 1);
 
 header("Access-Control-Allow-Origin: *");
 header("Content-Type: application/json; charset=UTF-8");
@@ -12,9 +14,6 @@ header("Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-W
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { exit; }
 
-// ======================================================
-// CONFIGURACIÓN DE SEGURIDAD
-// ======================================================
 $ADMIN_SECRET_CODE = "GESTOR2025"; 
 
 function sendJson($data, $code = 200) {
@@ -32,7 +31,7 @@ try {
     $baseTable = $_GET['table'] ?? '';
     $providedAdminId = $_GET['admin_id'] ?? '';
 
-    // 1. ACCIÓN: LOGIN (Mejorado)
+    // 1. ACCIÓN: LOGIN
     if ($action === 'login') {
         $input = json_decode(file_get_contents("php://input"), true);
         $email = trim($input['email'] ?? '');
@@ -42,20 +41,25 @@ try {
             sendJson(["error" => "Email y contraseña son requeridos"], 400);
         }
 
-        // Buscamos por email o por username para mayor compatibilidad
-        $stmt = $pdo->prepare("SELECT * FROM usuarios WHERE email = ? OR username = ? LIMIT 1");
+        // Buscamos de forma insensible a mayúsculas y espacios
+        $stmt = $pdo->prepare("SELECT * FROM usuarios WHERE LOWER(TRIM(email)) = LOWER(?) OR LOWER(TRIM(username)) = LOWER(?) LIMIT 1");
         $stmt->execute([$email, $email]);
         $user = $stmt->fetch();
 
-        if ($user && $pass === $user['password']) {
+        if (!$user) {
+            sendJson(["error" => "El usuario no existe en el sistema"], 401);
+        }
+
+        // Comparación directa (asegúrate de que en la DB no haya espacios extra)
+        if ($pass === trim($user['password'])) {
             unset($user['password']);
             sendJson($user);
         } else {
-            sendJson(["error" => "Credenciales inválidas"], 401);
+            sendJson(["error" => "Contraseña incorrecta"], 401);
         }
     }
 
-    // 2. ACCIÓN: SIGNUP (REGISTRO)
+    // 2. ACCIÓN: SIGNUP
     if ($action === 'signup') {
         $input = json_decode(file_get_contents("php://input"), true);
         $email = trim($input['email'] ?? '');
@@ -65,16 +69,12 @@ try {
         $adminCode = trim($input['admin_code'] ?? '');
         $adminAsignado = $input['admin_id_asignado'] ?? '';
 
-        if (empty($email) || empty($pass)) {
-            throw new Exception("Datos incompletos para el registro.");
-        }
+        if (empty($email) || empty($pass)) throw new Exception("Datos incompletos.");
 
-        // Validar si es admin
         if ($rol === 'Administrador' && $adminCode !== $ADMIN_SECRET_CODE) {
             throw new Exception("Código de verificación de administrador incorrecto.");
         }
 
-        // Generar admin_id
         $newAdminId = ($rol === 'Administrador') ? md5(uniqid($email, true)) : $adminAsignado;
 
         $stmt = $pdo->prepare("INSERT INTO usuarios (admin_id, username, password, email, nombre, rol) VALUES (?, ?, ?, ?, ?, ?)");
@@ -83,13 +83,12 @@ try {
         sendJson(["success" => true, "message" => "Usuario creado"]);
     }
 
-    // 3. ACCIÓN: OBTENER ADMINISTRADORES
     if ($action === 'get_administradores') {
         $stmt = $pdo->query("SELECT admin_id as id, nombre FROM usuarios WHERE rol = 'Administrador' ORDER BY nombre ASC");
         sendJson(["success" => true, "data" => $stmt->fetchAll()]);
     }
 
-    // --- LÓGICA DE DATOS (FETCH, SAVE, DELETE) ---
+    // --- LÓGICA DE DATOS ---
 
     function resolveLatestAdminId($id, $pdo) {
         if (empty($id) || $id === 'undefined' || $id === 'null') {
@@ -156,7 +155,7 @@ try {
             foreach ($data as $c => $v) { $sets[] = "`$c` = ?"; $p[] = $v; }
             $p[] = $idVal;
             $sql = "UPDATE `$tableName` SET " . implode(", ", $sets) . " WHERE `$idField` = ?";
-            if ($hasAdminId) { $sql .= " AND admin_id = ?"; $p[] = $adminId; }
+            if ($hasAdminId) { $sql .= " AND admin_id = ?"; $p[] = $p[count($p)-2]; $p[count($p)-2] = $adminId; /* Reordenar para el WHERE */ }
             $pdo->prepare($sql)->execute($p);
             $finalId = $idVal;
         } else {
