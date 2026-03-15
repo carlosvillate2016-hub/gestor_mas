@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { 
   X, Trash2, CheckCircle2, ShoppingCart, 
   Plus, ChevronDown, Save, Box, Loader2, AlertCircle,
-  ChevronUp, Edit2, Search, RefreshCw, Layers, Lock, Copy, AlertTriangle, MapPin,
+  ChevronUp, ChevronDown as ChevronDownIcon, Edit2, Search, RefreshCw, Layers, Lock, Copy, AlertTriangle, MapPin, GripVertical,
   Calendar, ChevronRight
 } from 'lucide-react';
 
@@ -36,16 +36,10 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
   const isLocked = useMemo(() => ['Pagado'].includes(formData.estado), [formData.estado]);
 
-  const artMap = useMemo(() => {
-    const map = new Map<string, any>();
-    if (Array.isArray(articles)) {
-      articles.forEach((a: any) => map.set(String(a.id), a));
-    }
-    return map;
-  }, [articles]);
+  const artMap = useMemo(() => new Map<string, any>(articles.map((a: any) => [String(a.id), a])), [articles]);
 
   const filteredProviders = useMemo(() => {
-    let result = Array.isArray(providers) ? [...providers] : [];
+    let result = [...providers];
     if (providerSearch) {
       const term = providerSearch.toLowerCase();
       result = result.filter((p: any) => 
@@ -61,10 +55,10 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   }, [providers, providerSearch]);
 
   const availableArticles = useMemo(() => {
-    let list = Array.isArray(articles) ? [...articles] : [];
+    let list = [...articles];
     if (formData.proveedor) {
       const provNorm = formData.proveedor.trim().toUpperCase();
-      list = list.filter((a: any) => 
+      list = articles.filter((a: any) => 
         (a.proveedor || "").trim().toUpperCase() === provNorm
       );
     }
