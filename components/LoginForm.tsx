@@ -55,18 +55,22 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
     try {
       const action = isLogin ? 'login' : 'signup';
       
-      // Usamos FormData para máxima compatibilidad
-      const body = new FormData();
-      body.append('email', formData.email.trim());
-      body.append('password', formData.password.trim());
-      body.append('nombre', formData.nombre.trim());
-      body.append('rol', formData.rol);
-      body.append('admin_code', formData.admin_code.trim());
-      body.append('admin_id_asignado', formData.admin_id_asignado);
+      // Enviamos como JSON puro tal como sugeriste
+      const body = {
+        email: formData.email.trim(),
+        password: formData.password.trim(),
+        nombre: formData.nombre.trim(),
+        rol: formData.rol,
+        admin_code: formData.admin_code.trim(),
+        admin_id_asignado: formData.admin_id_asignado
+      };
 
       const response = await fetch(`${API_URL}?action=${action}`, {
         method: 'POST',
-        body: body
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(body)
       });
       
       const result = await response.json();

@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v79) - COMPATIBILIDAD TOTAL HOSTINGER
+ * GESTOR_MAS - API Bridge (v80) - LECTURA DE JSON ESTÁNDAR
  */
 ob_start();
 error_reporting(E_ALL);
@@ -22,35 +22,31 @@ function sendJson($data, $code = 200) {
     exit;
 }
 
-function getRequestData() {
-    // 1. Intentar leer JSON
-    $raw = file_get_contents("php://input");
-    $data = json_decode($raw, true) ?: [];
-    
-    // 2. Combinar con POST, GET y REQUEST para no perder nada en redirecciones
-    return array_merge($data, $_POST, $_GET, $_REQUEST);
-}
+// Implementación de la lógica sugerida por el usuario
+$rawData = file_get_contents('php://input');
+$input = json_decode($rawData, true) ?: [];
+
+// Fallback para parámetros en URL (action, table, admin_id)
+$action = $_GET['action'] ?? $input['action'] ?? '';
+$baseTable = $_GET['table'] ?? $input['table'] ?? '';
+$providedAdminId = $_GET['admin_id'] ?? $input['admin_id'] ?? '';
 
 try {
     require_once 'db_connect.php';
     if (!isset($pdo)) throw new Exception("Base de datos no disponible.");
 
-    $input = getRequestData();
-    $action = $input['action'] ?? $_GET['action'] ?? '';
-    $baseTable = $input['table'] ?? $_GET['table'] ?? '';
-    $providedAdminId = $input['admin_id'] ?? $_GET['admin_id'] ?? '';
-
     if ($action === 'login') {
-        $email = isset($input['email']) ? trim(strval($input['email'])) : '';
-        $pass = isset($input['password']) ? trim(strval($input['password'])) : '';
+        // Uso estricto de los datos del JSON
+        $email = $input['email'] ?? null;
+        $password = $input['password'] ?? null;
 
-        if (empty($email) || empty($pass)) {
+        if (!$email || !$password) {
             sendJson([
                 "error" => "Email y contraseña son requeridos", 
                 "debug" => [
-                    "received_keys" => array_keys($input),
                     "method" => $_SERVER['REQUEST_METHOD'],
-                    "https" => isset($_SERVER['HTTPS']) ? 'on' : 'off'
+                    "input_received" => !empty($rawData),
+                    "keys" => array_keys($input)
                 ]
             ], 400);
         }
@@ -63,7 +59,7 @@ try {
             sendJson(["error" => "El usuario no existe"], 401);
         }
 
-        if ($pass === trim($user['password'])) {
+        if ($password === trim($user['password'])) {
             unset($user['password']);
             sendJson($user);
         } else {
