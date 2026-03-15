@@ -177,7 +177,6 @@ const App: React.FC = () => {
     if (!session?.admin_id) return;
     setIsSyncing(true);
     try {
-      // CORRECCIÓN LÓGICA EDITAR: Asegurar que enviamos el ID correcto para evitar duplicados
       const finalPayload = { ...payload };
       if (table === 'presupuestos' && payload.presupuesto_id) {
         finalPayload.id = payload.presupuesto_id;
@@ -251,7 +250,6 @@ const App: React.FC = () => {
     if (selectedBudgetIds.length === 0) return;
     const selectedSales = data.budgets.filter((b: any) => selectedBudgetIds.includes(b.presupuesto_id));
     
-    // Obtener datos de empresa para el PDF
     const resEmp = await fetch(`${API_URL}?action=fetch&table=empresa&admin_id=${session.admin_id}`);
     const empData = await resEmp.json();
     const company = Array.isArray(empData) ? empData[0] : null;
@@ -300,7 +298,40 @@ const App: React.FC = () => {
               <>
                 {currentView === ViewState.PANEL && <Dashboard budgets={data.budgets} orders={data.orders} clients={data.clients} userName={session.nombre} userRole={session.rol} onNavigateToFollowUp={() => setCurrentView(ViewState.CLIENTES_SEGUIMIENTO)} />}
                 {currentView === ViewState.ARTICULOS && <GenericTable title="Inventario" columns={['Detalle', 'Costo', 'Venta', 'Porcentaje', 'Fecha']} data={data.articles} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('articulos', it.id, it.descripcion)} enableDateFilter={false} showSearch={true} />}
-                {currentView === ViewState.VENTAS && <GenericTable title="Ventas y Facturación" columns={['Nombre Comercial', 'Direccion', 'Telefono', 'Localidad', 'Importe Total', 'Fecha', 'Estado']} data={filteredBudgets} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('presupuestos', it.presupuesto_id, it.cliente)} enableDateFilter={true} selectedDate={selectedVentaDate} onDateChange={setSelectedVentaDate} enableSelection={true} selectedIds={selectedBudgetIds} onSelectionChange={setSelectedBudgetIds} extraHeaderContent={<div className="bg-white/10 px-4 py-2 rounded-xl border border-white/20 text-right min-w-[120px]"><p className="text-[7px] font-black uppercase text-emerald-100 tracking-widest">TOTAL DÍA</p><p className="text-sm font-black text-white tracking-tighter">$ {totalVentasDia.toLocaleString()}</p></div>} />}
+                {currentView === ViewState.VENTAS && (
+                  <GenericTable 
+                    title="Ventas y Facturación" 
+                    columns={['Nombre Comercial', 'Direccion', 'Telefono', 'Localidad', 'Importe Total', 'Fecha', 'Estado']} 
+                    data={filteredBudgets} 
+                    onAdd={() => setIsCreating(true)} 
+                    onEdit={setEditingItem} 
+                    onDelete={(it) => openDeleteConfirm('presupuestos', it.presupuesto_id, it.cliente)} 
+                    enableDateFilter={true} 
+                    selectedDate={selectedVentaDate} 
+                    onDateChange={setSelectedVentaDate} 
+                    enableSelection={true} 
+                    selectedIds={selectedBudgetIds} 
+                    onSelectionChange={setSelectedBudgetIds} 
+                    extraHeaderContent={
+                      <div className="flex items-center gap-3">
+                        <div className="bg-white/10 px-4 py-2 rounded-xl border border-white/20 text-right min-w-[120px]">
+                          <p className="text-[7px] font-black uppercase text-emerald-100 tracking-widest">TOTAL DÍA</p>
+                          <p className="text-sm font-black text-white tracking-tighter">$ {totalVentasDia.toLocaleString()}</p>
+                        </div>
+                        {selectedBudgetIds.length > 0 && (
+                          <button 
+                            onClick={handlePrintSelectedSales}
+                            className="h-11 px-4 bg-slate-900 text-emerald-400 rounded-xl flex items-center justify-center gap-2 shadow-xl active:scale-90 transition-all font-black text-[10px] uppercase tracking-widest border border-emerald-500/30"
+                          >
+                            <Printer size={18} />
+                            <span className="hidden sm:inline">Imprimir ({selectedBudgetIds.length})</span>
+                            <span className="sm:hidden">{selectedBudgetIds.length}</span>
+                          </button>
+                        )}
+                      </div>
+                    } 
+                  />
+                )}
                 {currentView === ViewState.PEDIDOS && <GenericTable title="Pedidos Compra" columns={['Nombre', 'Direccion', 'Total', 'Fecha', 'Estado']} data={filteredOrders} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('pedidos', it.id, it.proveedor)} enableDateFilter={true} selectedDate={selectedOrderDate} onDateChange={setSelectedOrderDate} showSearch={false} enableSelection={true} selectedIds={selectedOrderIds} onSelectionChange={setSelectedOrderIds} extraHeaderContent={<div className="bg-white/10 px-4 py-2 rounded-xl border border-white/20 text-right min-w-[120px]"><p className="text-[7px] font-black uppercase text-emerald-100 tracking-widest">TOTAL DÍA</p><p className="text-sm font-black text-white tracking-tighter">$ {totalPedidosDia.toLocaleString()}</p></div>} />}
                 {currentView === ViewState.CLIENTES_MANTENIMIENTO && <GenericTable title="Mantenimiento de Clientes" columns={['Nombre Comercial', 'Dirección', 'Teléfono', 'Localidad', 'Fecha']} data={data.clients} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('clientes', it.id, it.razon_social)} enableDateFilter={false} showSearch={true} />}
                 {currentView === ViewState.CLIENTES_SEGUIMIENTO && <ClientFollowUpView clients={data.clients} budgets={data.budgets} />}
@@ -319,20 +350,6 @@ const App: React.FC = () => {
           </div>
         </div>
       </main>
-
-      {/* BOTÓN FLOTANTE DE IMPRESIÓN MÚLTIPLE */}
-      {selectedBudgetIds.length > 0 && currentView === ViewState.VENTAS && (
-        <div className="fixed bottom-24 lg:bottom-10 left-1/2 -translate-x-1/2 z-[100] animate-m3-sheet">
-           <button 
-             onClick={handlePrintSelectedSales}
-             className="px-10 py-5 bg-slate-900 text-emerald-400 rounded-[2rem] font-black text-xs uppercase tracking-[0.2em] shadow-2xl flex items-center gap-4 border-2 border-emerald-500/30 active:scale-95 transition-all"
-           >
-              <Printer size={20} />
-              Imprimir {selectedBudgetIds.length} Seleccionados
-           </button>
-        </div>
-      )}
-
       <ConfirmDialog isOpen={deleteConfirm.isOpen} title={deleteConfirm.title} message={deleteConfirm.message} onConfirm={processDelete} onCancel={() => setDeleteConfirm(prev => ({ ...prev, isOpen: false }))} />
       <div className="fixed bottom-24 lg:bottom-8 right-4 lg:right-8 z-[1000] flex flex-col gap-2">
         {toasts.map(t => (
