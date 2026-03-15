@@ -34,10 +34,10 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const providerSearchRef = useRef<HTMLDivElement>(null);
 
   const isLocked = useMemo(() => ['Pagado'].includes(formData.estado), [formData.estado]);
-  const artMap = useMemo(() => new Map<string, any>(articles.map((a: any) => [String(a.id), a])), [articles]);
+  const artMap = useMemo(() => new Map<string, any>((articles || []).map((a: any) => [String(a.id), a])), [articles]);
 
   const filteredProviders = useMemo(() => {
-    let result = [...providers];
+    let result = Array.isArray(providers) ? [...providers] : [];
     if (providerSearch) {
       const term = providerSearch.toLowerCase();
       result = result.filter((p: any) => 
@@ -49,10 +49,10 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   }, [providers, providerSearch]);
 
   const availableArticles = useMemo(() => {
-    let list = [...articles];
+    let list = Array.isArray(articles) ? [...articles] : [];
     if (formData.proveedor) {
       const provNorm = formData.proveedor.trim().toUpperCase();
-      list = articles.filter((a: any) => (a.proveedor || "").trim().toUpperCase() === provNorm);
+      list = list.filter((a: any) => (a.proveedor || "").trim().toUpperCase() === provNorm);
     }
     return list.sort((a, b) => (a.descripcion || "").localeCompare(b.descripcion || "", 'es'));
   }, [articles, formData.proveedor]);
@@ -163,7 +163,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   };
 
   return (
-    <div className="fixed inset-0 z-[100] bg-black/40 backdrop-blur-sm flex items-center justify-center p-0 lg:p-4 animate-m3-sheet">
+    <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-md flex items-center justify-center p-0 lg:p-4 animate-m3-sheet">
       <div className="w-full h-full lg:max-w-6xl lg:max-h-[92vh] bg-[#FAF3E1] lg:rounded-[3rem] shadow-2xl overflow-hidden flex flex-col relative border border-white/20">
         
         <header className="px-6 py-4 flex justify-between items-center bg-slate-900 text-white shrink-0">
