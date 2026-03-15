@@ -28,6 +28,13 @@ import { generateSalesPDF } from './lib/salesPdfGenerator';
 const API_URL = './api.php';
 
 const App: React.FC = () => {
+  // --- REDIRECCIÓN CRÍTICA A HTTPS ---
+  useEffect(() => {
+    if (window.location.protocol === 'http:' && !window.location.hostname.includes('localhost')) {
+      window.location.href = window.location.href.replace('http:', 'https:');
+    }
+  }, []);
+
   const [session, setSession] = useState<any>(null);
   const [isAuthChecking, setIsAuthChecking] = useState(true);
   const [currentView, setCurrentView] = useState<ViewState>(ViewState.PANEL);
@@ -108,7 +115,6 @@ const App: React.FC = () => {
       const resOrders = await fetch(`${API_URL}?action=fetch&table=pedidos&admin_id=${session.admin_id}`);
       const serverOrders = await resOrders.json();
       
-      // Eliminar pedidos previos vinculados que NO estén pagados para evitar duplicados al editar
       if (Array.isArray(serverOrders)) {
         const toDelete = serverOrders.filter(o => String(o.presupuesto_id) === String(budgetId) && o.estado !== 'Pagado');
         for (const order of toDelete) {
