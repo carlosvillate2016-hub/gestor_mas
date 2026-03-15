@@ -22,16 +22,9 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
   const [administradores, setAdministradores] = useState<Array<{id: string, nombre: string}>>([]);
   const [showPassword, setShowPassword] = useState(false);
 
-  // Función para obtener la URL absoluta en HTTPS y evitar redirecciones que rompan el POST
   const getSecureApiUrl = (action: string) => {
-    const protocol = 'https:'; // Forzamos HTTPS
-    const host = window.location.host;
-    const path = window.location.pathname.replace(/\/[^\/]*$/, '');
-    // Si estamos en localhost, mantenemos el protocolo actual para desarrollo
-    if (host.includes('localhost')) {
-      return `./api.php?action=${action}`;
-    }
-    return `${protocol}//${host}${path}/api.php?action=${action}`;
+    const base = window.location.origin;
+    return `${base}/api.php?action=${action}`;
   };
 
   useEffect(() => {
@@ -67,24 +60,25 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
       const action = isLogin ? 'login' : 'signup';
       const apiUrl = getSecureApiUrl(action);
       
-      // Estructura JSON exacta solicitada
       const payload = {
         email: formData.email.trim(),
         password: formData.password.trim(),
-        nombre: formData.nombre.trim(),
+        nombre: formData.nombre?.trim() || "",
         rol: formData.rol,
-        admin_code: formData.admin_code.trim(),
-        admin_id_asignado: formData.admin_id_asignado
+        admin_code: formData.admin_code?.trim() || "",
+        admin_id_asignado: formData.admin_id_asignado || ""
       };
 
-      // Configuración de Fetch según estándares técnicos para evitar Method GET
+      console.log("Payload enviado:", payload);
+
       const response = await fetch(apiUrl, {
-        method: 'POST', // ¡Obligatorio!
+        method: "POST",
         headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json'
+          "Content-Type": "application/json"
         },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
+        redirect: "follow",
+        credentials: "include"
       });
       
       const result = await response.json();

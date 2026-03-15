@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v80) - LECTURA DE JSON ESTÁNDAR
+ * GESTOR_MAS - API Bridge (v81) - LECTURA DE JSON ESTÁNDAR Y DEBUG
  */
 ob_start();
 error_reporting(E_ALL);
@@ -22,11 +22,11 @@ function sendJson($data, $code = 200) {
     exit;
 }
 
-// Implementación de la lógica sugerida por el usuario
+// Lectura del cuerpo de la petición (JSON)
 $rawData = file_get_contents('php://input');
 $input = json_decode($rawData, true) ?: [];
 
-// Fallback para parámetros en URL (action, table, admin_id)
+// Parámetros de acción y tabla
 $action = $_GET['action'] ?? $input['action'] ?? '';
 $baseTable = $_GET['table'] ?? $input['table'] ?? '';
 $providedAdminId = $_GET['admin_id'] ?? $input['admin_id'] ?? '';
@@ -36,7 +36,6 @@ try {
     if (!isset($pdo)) throw new Exception("Base de datos no disponible.");
 
     if ($action === 'login') {
-        // Uso estricto de los datos del JSON
         $email = $input['email'] ?? null;
         $password = $input['password'] ?? null;
 
