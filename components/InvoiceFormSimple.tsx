@@ -1,11 +1,20 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { 
   X, Trash2, Package, Camera, Search, MapPin, 
-  Loader2, DollarSign, PlusCircle, UserPlus
+  Loader2, DollarSign, PlusCircle, UserPlus, GripVertical
 } from 'lucide-react';
 
 const getLocalDateISO = () => {
-  return new Date().toLocaleDateString('sv-SE');
+  return new Intl.DateTimeFormat('sv-SE', { 
+    timeZone: 'America/Argentina/Buenos_Aires' 
+  }).format(new Date());
+};
+
+const formatCurrency = (val: number) => {
+  return val.toLocaleString('es-AR', { 
+    minimumFractionDigits: 2, 
+    maximumFractionDigits: 2 
+  });
 };
 
 const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = [], articles = [], agents = [] }: any) => {
@@ -15,6 +24,8 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   const [productSearch, setProductSearch] = useState('');
   const [showProductResults, setShowProductResults] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   
   const clientSearchRef = useRef<HTMLDivElement>(null);
   const productSearchRef = useRef<HTMLDivElement>(null);
@@ -43,20 +54,24 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   const [items, setItems] = useState<any[]>([]);
   const [selection, setSelection] = useState({ id: '', bultos: 1, qty: 1, price: 0, disc: 0 });
 
+  const isEdit = !!initialData;
+  const isLocked = useMemo(() => formData.estado === 'Cobrado', [formData.estado]);
+
+  // Lógica de Arrastre (Draggable) - Posición centrada adaptable
   const [position, setPosition] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
 
   useEffect(() => {
     const width = Math.min(window.innerWidth * 0.9, 1152);
-    const height = Math.min(window.innerHeight * 0.9, 800);
+    const height = Math.min(window.innerHeight * 0.9, 850);
     const centerX = (window.innerWidth - width) / 2;
     const centerY = (window.innerHeight - height) / 2;
     setPosition({ x: Math.max(0, centerX), y: Math.max(0, centerY) });
   }, []);
 
   const handleMouseDown = (e: React.MouseEvent) => {
-    if ((e.target as HTMLElement).closest('button') || (e.target as HTMLElement).closest('input') || (e.target as HTMLElement).closest('select')) return;
+    if ((e.target as HTMLElement).closest('button') || (e.target as HTMLElement).closest('input') || (e.target as HTMLElement).closest('select') || (e.target as HTMLElement).closest('table')) return;
     setIsDragging(true);
     setDragStart({ x: e.clientX - position.x, y: e.clientY - position.y });
   };
@@ -82,6 +97,12 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       document.removeEventListener('mouseup', handleMouseUp);
     };
   }, [isDragging, handleMouseMove, handleMouseUp]);
+
+  const sortedArticles = useMemo(() => {
+    return [...(articles || [])].sort((a, b) => 
+      (a.descripcion || "").localeCompare(b.descripcion || "", 'es', { sensitivity: 'base' })
+    );
+  }, [articles]);
 
   useEffect(() => {
     if (initialData) {
@@ -116,19 +137,14 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     }
   }, [initialData, nextId, today]);
 
-  const subtotal = useMemo(() => items.reduce((sum, it) => sum + (it.totalLinea || 0), 0), [items]);
-  const discountAmount = useMemo(() => subtotal * (formData.descuento_global / 100), [subtotal, formData.descuento_global]);
+  const subtotal = useMemo(() => items.reduce((sum, it) => sum + (Number(it.totalLinea) || 0), 0), [items]);
+  const discountAmount = useMemo(() => subtotal * (Number(formData.descuento_global || 0) / 100), [subtotal, formData.descuento_global]);
   const totalFinal = useMemo(() => subtotal - discountAmount, [subtotal, discountAmount]);
 
   const filteredClients = useMemo(() => {
     const term = clientSearch.toLowerCase().trim();
-    return clients.filter((c: any) => (c.direccion?.toLowerCase().includes(term)) || (c.razon_social?.toLowerCase().includes(term))).slice(0, 25);
+    return (clients || []).filter((c: any) => (c.direccion?.toLowerCase().includes(term)) || (c.razon_social?.toLowerCase().includes(term))).slice(0, 25);
   }, [clients, clientSearch]);
-
-  const filteredArticles = useMemo(() => {
-    const term = productSearch.toLowerCase().trim();
-    return articles.filter((a: any) => (a.descripcion?.toLowerCase().includes(term)) || (a.categoria?.toLowerCase().includes(term))).slice(0, 25);
-  }, [articles, productSearch]);
 
   const selectClient = (c: any) => {
     setFormData(prev => ({
@@ -149,13 +165,14 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   };
 
   const updateItemField = (idx: number, field: string, value: any) => {
+    if (isLocked) return;
     const newItems = [...items];
     const it = { ...newItems[idx], [field]: value };
     const art = articles.find((a: any) => String(a.id) === String(it.articleId));
     const ub = art?.unidad_bulto || 1;
 
     if (field === 'cantidad') {
-      it.bultos = Number(value) % ub === 0 ? Number(value) / ub : 0;
+      it.bultos = Number(value) % ub === 0 ? Number(value) / ub : Number((Number(value) / ub).toFixed(1));
     } else if (field === 'bultos') {
       it.cantidad = Number(value) * ub;
     }
@@ -165,26 +182,65 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   };
 
   const handleInsertItem = () => {
-    if (!selection.id) return;
-    const art = articles.find(a => String(a.id) === selection.id);
-    if (!art) return;
-    
-    // IMPORTANTE: Se guarda el proveedor directamente en el item para que App.tsx no tenga que buscarlo
-    const newItem = {
-      id: Date.now(),
-      articleId: art.id,
-      descripcion: art.descripcion,
-      cantidad: Number(selection.qty),
-      bultos: Number(selection.bultos),
-      precioUnitario: Number(selection.price),
-      descuento: Number(selection.disc),
-      totalLinea: Number(selection.qty) * Number(selection.price) * (1 - Number(selection.disc) / 100),
-      proveedor: art.proveedor || 'S/D'
-    };
-    
+    if (!selection.id || isLocked) return;
+    let newItem: any;
+    if (selection.id === 'manual_blank') {
+      newItem = {
+        id: Date.now(),
+        articleId: null,
+        descripcion: 'CARGA MANUAL...',
+        cantidad: 1,
+        bultos: 0,
+        precioUnitario: 0,
+        descuento: 0,
+        totalLinea: 0,
+        proveedor: 'MANUAL'
+      };
+    } else {
+      const art = articles.find(a => String(a.id) === selection.id);
+      if (!art) return;
+      newItem = {
+        id: Date.now(),
+        articleId: art.id,
+        descripcion: art.descripcion,
+        cantidad: Number(selection.qty),
+        bultos: Number(selection.bultos),
+        precioUnitario: Number(selection.price),
+        descuento: Number(selection.disc),
+        totalLinea: Number(selection.qty) * Number(selection.price) * (1 - Number(selection.disc) / 100),
+        proveedor: art.proveedor || 'S/D'
+      };
+    }
     setItems([...items, newItem]);
     setSelection({ id: '', bultos: 1, qty: 1, price: 0, disc: 0 });
     setProductSearch('');
+  };
+
+  const handleDragStart = (idx: number) => setDraggedIndex(idx);
+  const handleDragOver = (e: React.DragEvent, idx: number) => {
+    e.preventDefault();
+    if (draggedIndex === null || draggedIndex === idx) return;
+    const newItems = [...items];
+    const item = newItems.splice(draggedIndex, 1)[0];
+    newItems.splice(idx, 0, item);
+    setDraggedIndex(idx);
+    setItems(newItems);
+  };
+
+  const handleStatusChange = (e: any) => {
+    const val = e.target.value;
+    if (val === 'Cobrado') {
+      setShowPaymentModal(true);
+    } else {
+      setFormData({...formData, estado: val});
+    }
+  };
+
+  const confirmCobro = async () => {
+    setIsSaving(true);
+    try {
+      await onSave({ ...formData, items, total: totalFinal, estado: 'Cobrado' });
+    } catch (e) { console.error(e); } finally { setIsSaving(false); }
   };
 
   return (
@@ -192,8 +248,9 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       <div 
         className="w-full max-w-6xl max-h-[95vh] bg-[#FAF3E1] rounded-[1.5rem] shadow-2xl border border-white/20 overflow-hidden flex flex-col animate-m3-sheet"
         style={{ position: 'absolute', left: `${position.x}px`, top: `${position.y}px`, cursor: isDragging ? 'grabbing' : 'default' }}
+        onMouseDown={handleMouseDown}
       >
-        <header className="px-6 py-6 flex justify-between items-center bg-[#2D3132] text-white shrink-0 cursor-move" onMouseDown={handleMouseDown}>
+        <header className="px-6 py-6 flex justify-between items-center bg-[#2D3132] text-white shrink-0 cursor-move">
           <div className="flex items-center gap-3">
             <div className="p-1.5 bg-[#417646] rounded-md shadow-sm"><Package size={16} /></div>
             <h2 className="text-[10px] font-black uppercase tracking-[0.2em] leading-none">Ventas y Presupuestos</h2>
@@ -223,33 +280,36 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
               <select value={formData.condicion} onChange={e => setFormData({...formData, condicion: e.target.value})} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-black text-[10px] outline-none">
                 <option value="Contado">Contado</option>
                 <option value="Transferencia">Transferencia</option>
+                <option value="Cta. Cte.">Cta. Cte.</option>
               </select>
             </div>
             <div className="space-y-1">
               <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Estado</label>
-              <select value={formData.estado} onChange={e => setFormData({...formData, estado: e.target.value})} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-black text-[10px] outline-none">
+              <select value={formData.estado} onChange={handleStatusChange} disabled={isLocked} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-black text-[10px] outline-none">
                 <option value="Pendiente">Pendiente</option>
                 <option value="Firmado">Firmado</option>
                 <option value="Cobrado">Cobrado</option>
+                <option value="Anulado">Anulado</option>
               </select>
             </div>
           </div>
 
           <div className="bg-white p-4 rounded-xl shadow-sm space-y-4">
             <div className="relative" ref={clientSearchRef}>
-              <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-2 block">Dirección de Entrega / Cliente (Editable)</label>
+              <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-2 block">Dirección de Entrega / Cliente {isEdit && '(Bloqueado)'}</label>
               <div className="relative">
                 <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 text-[#417646]" size={16} />
                 <input 
                   type="text" 
                   value={clientSearch}
+                  disabled={isEdit || isLocked}
                   onChange={(e) => { setClientSearch(e.target.value); setShowClientResults(true); setFormData(prev => ({ ...prev, direccion: e.target.value })); }}
-                  onFocus={() => setShowClientResults(true)}
+                  onFocus={() => !isEdit && setShowClientResults(true)}
                   placeholder="Escriba dirección o nombre..."
-                  className="w-full pl-11 pr-4 py-3 bg-white border border-slate-200 rounded-xl font-black text-[10px] outline-none"
+                  className={`w-full pl-11 pr-4 py-3 bg-white border border-slate-200 rounded-xl font-black text-[10px] outline-none ${isEdit ? 'opacity-50 cursor-not-allowed' : ''}`}
                 />
               </div>
-              {showClientResults && (
+              {showClientResults && !isEdit && (
                 <div className="absolute left-0 right-0 top-full mt-1 z-[150] bg-white rounded-xl shadow-2xl border border-black/5 max-h-[250px] overflow-y-auto">
                   {filteredClients.map((c: any) => (
                     <button key={c.id} onClick={() => selectClient(c)} className="w-full text-left p-3 hover:bg-emerald-50 border-b border-slate-50 text-[10px] font-black uppercase">
@@ -269,12 +329,18 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                 value={productSearch}
                 onChange={(e) => { setProductSearch(e.target.value); setShowProductResults(true); }}
                 onFocus={() => setShowProductResults(true)}
-                placeholder="BUSCAR PRODUCTOS..."
+                placeholder="BUSCAR PRODUCTOS (A-Z)..."
                 className="w-full pl-11 pr-4 py-4 bg-white border-none rounded-xl font-black text-[11px] outline-none"
               />
               {showProductResults && (
                 <div className="absolute left-0 right-0 top-full mt-2 z-[99999] bg-white rounded-xl shadow-2xl border border-black/5 max-h-[300px] overflow-y-auto">
-                   {filteredArticles.map((a: any) => (
+                   <button 
+                     onClick={() => { setProductSearch('CARGA MANUAL...'); setSelection({ id: 'manual_blank', price: 0, qty: 1, bultos: 0, disc: 0 }); setShowProductResults(false); }}
+                     className="w-full text-left p-4 bg-blue-50 hover:bg-blue-100 border-b border-blue-200 flex justify-between items-center group"
+                   >
+                     <span className="text-[11px] font-black text-blue-700 uppercase">+ AGREGAR ITEM MANUAL</span>
+                   </button>
+                   {sortedArticles.map((a: any) => (
                      <button 
                        key={a.id} 
                        onClick={() => { 
@@ -285,7 +351,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                        className="w-full text-left p-4 hover:bg-emerald-50 border-b border-slate-50 flex justify-between items-center"
                      >
                         <span className="text-[11px] font-black text-slate-700 uppercase">{a.descripcion}</span>
-                        <span className="text-[9px] font-black text-emerald-600">$ {a.precio_venta.toLocaleString()}</span>
+                        <span className="text-[9px] font-black text-emerald-600">$ {formatCurrency(Number(a.precio_venta))}</span>
                      </button>
                    ))}
                 </div>
@@ -306,11 +372,11 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                       value={inp.val} 
                       onChange={e => {
                         const val = Number(e.target.value);
-                        if (selection.id) {
+                        if (selection.id && selection.id !== 'manual_blank') {
                           const art = articles.find(a => String(a.id) === selection.id);
                           const ub = art?.unidad_bulto || 1;
                           if (inp.field === 'bultos') setSelection({...selection, bultos: val, qty: val * ub});
-                          else if (inp.field === 'qty') setSelection({...selection, qty: val, bultos: val % ub === 0 ? val / ub : 0});
+                          else if (inp.field === 'qty') setSelection({...selection, qty: val, bultos: val % ub === 0 ? val / ub : Number((val / ub).toFixed(1))});
                           else setSelection({...selection, [inp.field]: val});
                         } else {
                           setSelection({...selection, [inp.field]: val});
@@ -322,73 +388,107 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                ))}
             </div>
 
-            <button onClick={handleInsertItem} disabled={!selection.id} className="w-full py-4 bg-[#2D3132]/60 text-white rounded-xl font-black text-[10px] uppercase tracking-[0.2em] transition-all">
+            <button onClick={handleInsertItem} disabled={!selection.id || isLocked} className="w-full py-4 bg-[#2D3132]/60 text-white rounded-xl font-black text-[10px] uppercase tracking-[0.2em] transition-all">
                INSERTAR EN LISTADO
             </button>
           </div>
 
-          <div className="bg-white p-4 rounded-xl shadow-sm overflow-x-auto">
-             <table className="w-full text-[10px]">
-               <thead>
-                 <tr className="border-b">
-                   <th className="text-left p-2 font-black text-slate-700">Detalle</th>
-                   <th className="text-center p-2 font-black text-slate-700">Bultos</th>
-                   <th className="text-center p-2 font-black text-slate-700">Unidades</th>
-                   <th className="text-center p-2 font-black text-slate-700">P. Unitario</th>
-                   <th className="text-center p-2 font-black text-slate-700">Total</th>
-                   <th className="text-center p-2 font-black text-slate-700"></th>
-                 </tr>
-               </thead>
-               <tbody>
-                 {items.map((it, idx) => (
-                   <tr key={idx} className="border-b">
-                     <td className="p-2 font-black uppercase text-slate-800">{it.descripcion}</td>
-                     <td className="p-2 text-center">
-                        <input type="number" value={it.bultos} onChange={e => updateItemField(idx, 'bultos', e.target.value)} className="w-12 text-center outline-none bg-slate-50 rounded" />
-                     </td>
-                     <td className="p-2 text-center">
-                        <input type="number" value={it.cantidad} onChange={e => updateItemField(idx, 'cantidad', e.target.value)} className="w-12 text-center outline-none bg-slate-50 rounded" />
-                     </td>
-                     <td className="p-2 text-center">
-                        <input type="number" value={it.precioUnitario} onChange={e => updateItemField(idx, 'precioUnitario', e.target.value)} className="w-20 text-center outline-none bg-slate-50 rounded" />
-                     </td>
-                     <td className="p-2 text-center font-black text-emerald-700">$ {it.totalLinea.toLocaleString()}</td>
-                     <td className="p-2 text-center">
-                       <button onClick={() => setItems(items.filter((_, i) => i !== idx))} className="text-rose-400 p-1 hover:bg-rose-50 rounded"><Trash2 size={12} /></button>
-                     </td>
-                   </tr>
-                 ))}
-               </tbody>
-             </table>
-          </div>
-
-          <div className="bg-white p-6 rounded-xl shadow-sm flex flex-col md:flex-row justify-between items-center gap-6">
-            <div className="flex gap-8">
-              <div className="text-center">
-                <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Subtotal</p>
-                <p className="text-sm font-black text-slate-700">$ {subtotal.toLocaleString()}</p>
-              </div>
-              <div className="text-center">
-                <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Desc. Global %</p>
-                <input type="number" value={formData.descuento_global} onChange={e => setFormData({...formData, descuento_global: Number(e.target.value)})} className="w-16 text-center font-black text-sm border-b-2 border-emerald-500 outline-none" />
-              </div>
-            </div>
-            
-            <div className="bg-emerald-600 text-white px-10 py-4 rounded-2xl text-center shadow-xl">
-              <p className="text-[8px] font-black uppercase tracking-widest opacity-70">Total Final</p>
-              <p className="text-2xl font-black tracking-tighter">$ {totalFinal.toLocaleString()}</p>
-            </div>
-
-            <button 
-              onClick={() => { setIsSaving(true); onSave({...formData, items, total: totalFinal}).finally(() => setIsSaving(false)); }}
-              disabled={items.length === 0 || isSaving}
-              className="px-10 py-4 bg-[#417646] text-white rounded-xl font-black text-xs uppercase tracking-widest shadow-lg active:scale-95 transition-all flex items-center gap-2"
-            >
-              {isSaving ? <Loader2 className="animate-spin" size={16} /> : 'Confirmar Venta'}
-            </button>
+          <div className="space-y-2 pb-32">
+             {items.map((it, idx) => (
+               <div 
+                 key={idx} 
+                 draggable
+                 onDragStart={() => handleDragStart(idx)}
+                 onDragOver={(e) => handleDragOver(e, idx)}
+                 onDragEnd={() => setDraggedIndex(null)}
+                 className={`bg-white p-4 rounded-2xl shadow-sm border border-black/5 flex items-center gap-4 group transition-all ${draggedIndex === idx ? 'opacity-30 scale-95' : 'hover:border-emerald-200'}`}
+               >
+                 <div className="cursor-grab active:cursor-grabbing text-slate-300 group-hover:text-emerald-500 transition-colors">
+                    <GripVertical size={18} />
+                 </div>
+                 
+                 <div className="flex-1 min-w-0 flex flex-col lg:flex-row lg:items-center gap-4">
+                    <div className="flex-1">
+                       <p className="text-[6px] font-black text-slate-400 uppercase tracking-widest mb-0.5">Detalle</p>
+                       <input value={it.descripcion} onChange={e => updateItemField(idx, 'descripcion', e.target.value)} disabled={isLocked} className="w-full font-black text-[11px] uppercase outline-none bg-transparent text-slate-800" />
+                    </div>
+                    <div className="grid grid-cols-4 gap-4 lg:w-[450px]">
+                       <div className="text-center">
+                          <p className="text-[6px] font-black text-slate-400 uppercase tracking-widest">Bultos</p>
+                          <input type="number" value={it.bultos} onChange={e => updateItemField(idx, 'bultos', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-[11px] bg-slate-50 rounded py-1" />
+                       </div>
+                       <div className="text-center">
+                          <p className="text-[6px] font-black text-slate-400 uppercase tracking-widest">Unidades</p>
+                          <input type="number" value={it.cantidad} onChange={e => updateItemField(idx, 'cantidad', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-[11px] bg-slate-50 rounded py-1" />
+                       </div>
+                       <div className="text-center">
+                          <p className="text-[6px] font-black text-slate-400 uppercase tracking-widest">P. Unitario</p>
+                          <input type="number" value={it.precioUnitario} onChange={e => updateItemField(idx, 'precioUnitario', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-[11px] bg-slate-50 rounded py-1" />
+                       </div>
+                       <div className="text-right">
+                          <p className="text-[6px] font-black text-emerald-600 uppercase tracking-widest">Total</p>
+                          <p className="font-black text-[11px] text-emerald-700 tracking-tighter">$ {formatCurrency(Number(it.totalLinea))}</p>
+                       </div>
+                    </div>
+                 </div>
+                 <button onClick={() => setItems(items.filter((_, i) => i !== idx))} disabled={isLocked} className="p-2 text-rose-300 hover:text-rose-500 opacity-0 group-hover:opacity-100 transition-all"><Trash2 size={16} /></button>
+               </div>
+             ))}
           </div>
         </div>
+
+        <footer className="shrink-0 bg-white border-t p-6 lg:px-10 shadow-2xl flex items-center justify-between">
+            <div className="bg-emerald-50 px-6 py-3 rounded-2xl border border-emerald-100">
+                <span className="text-[8px] font-black text-emerald-600 uppercase tracking-widest mb-0.5 block">Total Operación</span>
+                <h3 className="text-xl font-black text-slate-900 tracking-tighter">$ {formatCurrency(totalFinal)}</h3>
+            </div>
+
+            <div className="flex gap-2">
+               <button onClick={onCancel} className="px-6 py-4 bg-slate-100 text-slate-500 rounded-xl font-black text-[10px] uppercase tracking-widest">Cerrar</button>
+               {!isLocked && (
+                 <button 
+                   onClick={() => onSave({...formData, items, total: totalFinal})}
+                   disabled={items.length === 0 || isSaving}
+                   className="px-8 py-4 bg-[#417646] text-white rounded-xl font-black text-xs uppercase tracking-widest shadow-lg active:scale-95 transition-all flex items-center gap-2"
+                 >
+                   {isSaving ? <Loader2 className="animate-spin" size={16} /> : 'Confirmar Venta'}
+                 </button>
+               )}
+            </div>
+        </footer>
       </div>
+
+      {/* MODAL EMERGENTE DE COBRO (COLOR ROJO) */}
+      {showPaymentModal && (
+        <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
+           <div className="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-sm overflow-hidden animate-m3-sheet border-4 border-rose-600">
+              <div className="p-8 flex flex-col items-center text-center">
+                 <div className="w-16 h-16 bg-rose-50 text-rose-600 rounded-[1.5rem] flex items-center justify-center mb-6">
+                    <DollarSign size={32} />
+                 </div>
+                 <h4 className="text-lg font-black text-rose-600 uppercase tracking-tighter mb-4">Confirmar Cobro</h4>
+                 <p className="text-[11px] font-bold text-slate-700 leading-relaxed uppercase mb-8">
+                    ¿Desea cobrar el presupuesto nº <span className="text-rose-600">#{formData.numero || 'AUTO'}</span> de <span className="text-rose-600">{formData.nombre_comercial || formData.cliente}</span> por un importe de <span className="text-rose-600">$ {formatCurrency(totalFinal)}</span>? si acepta quedará cancelada definitivamente.
+                 </p>
+                 <div className="flex gap-3 w-full">
+                    <button 
+                      onClick={confirmCobro}
+                      disabled={isSaving}
+                      className="flex-1 py-4 bg-rose-600 text-white font-black rounded-2xl shadow-xl active:scale-95 transition-all uppercase text-[10px] tracking-widest"
+                    >
+                       Cobrar Presupuesto
+                    </button>
+                    <button 
+                      onClick={() => setShowPaymentModal(false)}
+                      className="flex-1 py-4 bg-slate-100 text-slate-500 font-black rounded-2xl hover:bg-slate-200 transition-all uppercase text-[10px] tracking-widest"
+                    >
+                       Cancelar
+                    </button>
+                 </div>
+              </div>
+           </div>
+        </div>
+      )}
     </div>
   );
 };
