@@ -362,6 +362,7 @@ const App: React.FC = () => {
                     title="Pedidos Compra" 
                     columns={['Nombre', 'Direccion', 'Total', 'Fecha', 'Estado']} 
                     data={filteredOrders} 
+                    onAdd={() => setIsCreating(true)} 
                     onEdit={setEditingItem} 
                     onDelete={(it) => openDeleteConfirm('pedidos', it.id, it.proveedor)} 
                     enableDateFilter={true} 
