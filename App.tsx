@@ -28,7 +28,6 @@ import { generateSalesPDF } from './lib/salesPdfGenerator';
 const API_URL = './api.php';
 
 const App: React.FC = () => {
-  // --- REDIRECCIÓN CRÍTICA A HTTPS ---
   useEffect(() => {
     if (window.location.protocol === 'http:' && !window.location.hostname.includes('localhost')) {
       window.location.href = window.location.href.replace('http:', 'https:');
@@ -108,76 +107,86 @@ const App: React.FC = () => {
 
   useEffect(() => { if (session?.admin_id) syncData(); }, [session, syncData]);
 
-  const syncOrdersWithBudget = async (budget: any, budgetId: any) => {
-    if (!budgetId || !session?.admin_id) return;
+  const syncOrdersWithBudget = async (budgetDate: string) => {
+    if (!budgetDate || !session?.admin_id) return;
 
     try {
+      const resBudgets = await fetch(`${API_URL}?action=fetch&table=presupuestos&admin_id=${session.admin_id}`);
+      const allBudgets = await resBudgets.json();
       const resOrders = await fetch(`${API_URL}?action=fetch&table=pedidos&admin_id=${session.admin_id}`);
-      const serverOrders = await resOrders.json();
-      
-      if (Array.isArray(serverOrders)) {
-        const toDelete = serverOrders.filter(o => String(o.presupuesto_id) === String(budgetId) && o.estado !== 'Pagado');
-        for (const order of toDelete) {
-          await fetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
-        }
-      }
+      const allOrders = await resOrders.json();
 
-      const items = Array.isArray(budget.items) ? budget.items : [];
-      const providerMap = new Map<string, any[]>();
+      if (!Array.isArray(allBudgets) || !Array.isArray(allOrders)) return;
 
-      items.forEach(it => {
-        const pName = (it.proveedor || 'S/D').trim().toUpperCase();
-        if (['S/D', 'VARIOS', 'MANUAL', ''].includes(pName)) return;
-        if (!providerMap.has(pName)) providerMap.set(pName, []);
-        providerMap.get(pName)?.push(it);
+      const dateBudgets = allBudgets.filter(b => b.fecha === budgetDate && b.estado !== 'Anulado');
+      const providerItemsMap = new Map<string, any[]>();
+
+      dateBudgets.forEach(b => {
+        const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
+        items.forEach((it: any) => {
+          const pName = (it.proveedor || 'S/D').trim().toUpperCase();
+          if (['S/D', 'VARIOS', 'MANUAL', ''].includes(pName)) return;
+          if (!providerItemsMap.has(pName)) providerItemsMap.set(pName, []);
+          providerItemsMap.get(pName)?.push(it);
+        });
       });
 
-      for (const [pName, pItems] of Array.from(providerMap.entries())) {
+      const processedOrderIds = new Set<number>();
+
+      for (const [pName, pItems] of Array.from(providerItemsMap.entries())) {
         const provider = data.providers.find((p: any) => (p.razon_social || "").trim().toUpperCase() === pName);
         if (!provider) continue;
 
         const consolidatedItems: any[] = [];
         pItems.forEach(it => {
-          const art = data.articles.find((a: any) => String(a.id) === String(it.articleId));
-          const cost = art ? Number(art.costo) : Number(it.precioUnitario || 0);
-          const qty = Number(it.cantidad) || 0;
-          const subTotal = cost * qty;
-
           const existing = consolidatedItems.find(i => String(i.articleId) === String(it.articleId));
           if (existing) {
-            existing.cantidad += qty;
-            existing.totalLinea += subTotal;
+            existing.cantidad += Number(it.cantidad || 0);
+            existing.bultos += Number(it.bultos || 0);
           } else {
-            consolidatedItems.push({
-              ...it,
-              cantidad: qty,
-              totalLinea: subTotal,
-              precioUnitario: cost
-            });
+            consolidatedItems.push({ ...it, cantidad: Number(it.cantidad || 0), bultos: Number(it.bultos || 0) });
           }
         });
 
-        let orderTotal = consolidatedItems.reduce((acc, i) => acc + i.totalLinea, 0);
+        consolidatedItems.forEach(it => {
+          const art = data.articles.find((a: any) => String(a.id) === String(it.articleId));
+          it.precioUnitario = art ? Number(art.costo) : Number(it.precioUnitario || 0);
+          it.totalLinea = Math.round(it.cantidad * it.precioUnitario * 100) / 100;
+        });
 
-        await fetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
+        const orderTotal = consolidatedItems.reduce((acc, i) => acc + i.totalLinea, 0);
+        const existingOrder = allOrders.find(o => o.fecha === budgetDate && (o.proveedor || "").trim().toUpperCase() === pName && o.estado !== 'Pagado');
+
+        const payload = {
+          id: existingOrder ? existingOrder.id : null,
+          proveedor: provider.razon_social,
+          proveedor_id: provider.id,
+          proveedor_telefono: provider.telefono || '',
+          proveedor_localidad: provider.localidad || '',
+          proveedor_direccion: provider.direccion || '',
+          fecha: budgetDate,
+          total: Math.round(orderTotal * 100) / 100,
+          estado: existingOrder ? existingOrder.estado : 'A Pagar',
+          items: consolidatedItems
+        };
+
+        const res = await fetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            proveedor: provider.razon_social,
-            proveedor_id: provider.id,
-            proveedor_telefono: provider.telefono || '',
-            proveedor_localidad: provider.localidad || '',
-            proveedor_direccion: provider.direccion || '',
-            fecha: budget.fecha,
-            total: Math.round(orderTotal * 100) / 100,
-            estado: 'A Pagar',
-            items: consolidatedItems,
-            presupuesto_id: budgetId
-          })
+          body: JSON.stringify(payload)
         });
+        const saved = await res.json();
+        if (saved.last_id) processedOrderIds.add(Number(saved.last_id));
+        else if (existingOrder) processedOrderIds.add(Number(existingOrder.id));
       }
+
+      const ordersToDelete = allOrders.filter(o => o.fecha === budgetDate && o.estado !== 'Pagado' && !processedOrderIds.has(Number(o.id)));
+      for (const o of ordersToDelete) {
+        await fetch(`${API_URL}?action=delete&table=pedidos&id=${o.id}&admin_id=${session.admin_id}`);
+      }
+
     } catch (e) {
-      console.error("Error in provider split:", e);
+      console.error("Error consolidando pedidos:", e);
     }
   };
 
@@ -203,10 +212,8 @@ const App: React.FC = () => {
       addToast("Operación exitosa");
 
       if (table === 'presupuestos') {
-        const bId = payload.presupuesto_id || result.last_id;
-        syncOrdersWithBudget(payload, bId).then(() => {
-          syncData();
-        });
+        await syncOrdersWithBudget(payload.fecha);
+        syncData();
       } else {
         syncData();
       }
@@ -227,18 +234,19 @@ const App: React.FC = () => {
     setDeleteConfirm(prev => ({ ...prev, isOpen: false }));
     
     try {
+      let targetDate = null;
       if (table === 'presupuestos') {
-        const resOrders = await fetch(`${API_URL}?action=fetch&table=pedidos&admin_id=${session.admin_id}`);
-        const serverOrders = await resOrders.json();
-        if (Array.isArray(serverOrders)) {
-          const associated = serverOrders.filter(o => String(o.presupuesto_id) === String(id));
-          for (const order of associated) {
-            await fetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
-          }
-        }
+        const budget = data.budgets.find((b: any) => String(b.presupuesto_id) === String(id));
+        if (budget) targetDate = budget.fecha;
       }
+
       await fetch(`${API_URL}?action=delete&table=${table}&id=${id}&admin_id=${session.admin_id}`);
       addToast("Registro eliminado");
+      
+      if (targetDate) {
+        await syncOrdersWithBudget(targetDate);
+      }
+      
       await syncData();
     } catch (e: any) { 
       addToast(e.message, "error"); 
