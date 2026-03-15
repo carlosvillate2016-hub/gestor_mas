@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v82) - COMPATIBILIDAD TOTAL JSON/POST
+ * GESTOR_MAS - API Bridge (v83) - CORRECCIÓN DE ID Y TEST ENDPOINT
  */
 ob_start();
 error_reporting(E_ALL);
@@ -22,21 +22,9 @@ function sendJson($data, $code = 200) {
     exit;
 }
 
-// Lectura robusta del input
 $rawData = file_get_contents('php://input');
-$input = json_decode($rawData, true);
+$input = json_decode($rawData, true) ?: $_POST ?: [];
 
-// Fallback si no viene JSON (FormData o vacío)
-if (!$input) {
-    $input = $_POST;
-}
-
-// Asegurar que sea un array
-if (!$input) {
-    $input = [];
-}
-
-// Parámetros de acción y tabla (prioridad URL para acciones, body para datos)
 $action = $_GET['action'] ?? $input['action'] ?? '';
 $baseTable = $_GET['table'] ?? $input['table'] ?? '';
 $providedAdminId = $_GET['admin_id'] ?? $input['admin_id'] ?? '';
@@ -45,21 +33,22 @@ try {
     require_once 'db_connect.php';
     if (!isset($pdo)) throw new Exception("Base de datos no disponible.");
 
+    // --- ACCIÓN DE TEST PARA DIAGNÓSTICO ---
+    if ($action === 'test') {
+        sendJson([
+            "status" => "online",
+            "database" => "connected",
+            "php_version" => PHP_VERSION,
+            "server" => $_SERVER['SERVER_SOFTWARE']
+        ]);
+    }
+
     if ($action === 'login') {
         $email = $input['email'] ?? null;
         $password = $input['password'] ?? null;
 
         if (!$email || !$password) {
-            sendJson([
-                "error" => "Email y contraseña son requeridos", 
-                "debug" => [
-                    "method" => $_SERVER['REQUEST_METHOD'],
-                    "raw_body" => $rawData,
-                    "post" => $_POST,
-                    "input_received" => !empty($input),
-                    "keys" => array_keys($input)
-                ]
-            ], 400);
+            sendJson(["error" => "Email y contraseña requeridos"], 400);
         }
 
         $stmt = $pdo->prepare("SELECT * FROM usuarios WHERE LOWER(email) = LOWER(?) OR LOWER(username) = LOWER(?) LIMIT 1");
@@ -70,7 +59,7 @@ try {
             sendJson(["error" => "El usuario no existe"], 401);
         }
 
-        if ($password === trim($user['password'])) {
+        if (trim($password) === trim($user['password'])) {
             unset($user['password']);
             sendJson($user);
         } else {
@@ -82,7 +71,7 @@ try {
         $email = trim($input['email'] ?? '');
         $pass = trim($input['password'] ?? '');
         $nombre = trim($input['nombre'] ?? '');
-        $rol = $input['rol'] ?? 'Vendedor'; // Corregido: valor único por defecto
+        $rol = $input['rol'] ?? 'Vendedor';
         $adminCode = trim($input['admin_code'] ?? '');
         $adminAsignado = $input['admin_id_asignado'] ?? '';
 
@@ -125,7 +114,11 @@ try {
     $qCols = $pdo->query("DESCRIBE `$tableName` ");
     $validColumns = $qCols->fetchAll(PDO::FETCH_COLUMN);
     $hasAdminId = in_array('admin_id', $validColumns);
-    $idField = in_array('presupuesto_id', $validColumns) ? 'presupuesto_id' : 'id';
+    
+    // --- CORRECCIÓN CRÍTICA: DETECCIÓN DE COLUMNA DE ORDENAMIENTO ---
+    $idField = 'admin_id'; // Fallback seguro
+    if (in_array('presupuesto_id', $validColumns)) $idField = 'presupuesto_id';
+    else if (in_array('id', $validColumns)) $idField = 'id';
 
     if ($action === 'fetch') {
         $sql = "SELECT * FROM `$tableName`";
@@ -166,7 +159,8 @@ try {
     }
 
     if ($action === 'delete') {
-        $idToDelete = $_GET['id'];
+        $idToDelete = $_GET['id'] ?? $input['id'] ?? null;
+        if (!$idToDelete) throw new Exception("ID requerido para eliminar.");
         $sql = "DELETE FROM `$tableName` WHERE `$idField` = ?";
         if ($hasAdminId) { $stmt = $pdo->prepare($sql . " AND admin_id = ?"); $stmt->execute([$idToDelete, $adminId]); }
         else { $stmt = $pdo->prepare($sql); $stmt->execute([$idToDelete]); }
