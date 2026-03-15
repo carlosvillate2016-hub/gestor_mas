@@ -175,7 +175,10 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const ub = art ? (Number(art.unidad_bulto) || 1) : 1;
       
       if (field === 'bultos') it.cantidad = numVal * ub;
-      if (field === 'cantidad') it.bultos = (numVal % ub === 0) ? numVal / ub : (numVal / ub).toFixed(1);
+      if (field === 'cantidad') {
+        const calcBultos = numVal / ub;
+        it.bultos = Number.isInteger(calcBultos) ? calcBultos : Number(calcBultos.toFixed(1));
+      }
       
       it.total_costo = Math.round(it.cantidad * it.costo_unitario * 100) / 100;
     }
