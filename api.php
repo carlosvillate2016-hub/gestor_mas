@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v84) - FIX TABLE NAME & LOGIN
+ * GESTOR_MAS - API Bridge (v85) - HYBRID AUTH SYSTEM
  */
 ob_start();
 error_reporting(E_ALL);
@@ -43,7 +43,7 @@ try {
 
     if ($action === 'login') {
         $email = trim($input['email'] ?? '');
-        $password = trim($input['password'] ?? '');
+        $password = $input['password'] ?? ''; // No trim para permitir espacios si existen
 
         if (empty($email) || empty($password)) {
             sendJson(["error" => "Email y contraseña requeridos"], 400);
@@ -57,8 +57,24 @@ try {
             sendJson(["error" => "El usuario no existe"], 401);
         }
 
-        // Comparación robusta de contraseñas
-        if ($password === trim($user['password'])) {
+        $dbPass = $user['password'];
+        $isValid = false;
+
+        // --- SISTEMA DE VALIDACIÓN MULTI-FORMATO ---
+        // 1. Comparación directa (Texto plano)
+        if ($password === $dbPass || trim($password) === trim($dbPass)) {
+            $isValid = true;
+        } 
+        // 2. Bcrypt (Estándar moderno)
+        else if (password_verify($password, $dbPass)) {
+            $isValid = true;
+        }
+        // 3. MD5 (Legacy / Migraciones)
+        else if (md5($password) === $dbPass) {
+            $isValid = true;
+        }
+
+        if ($isValid) {
             unset($user['password']);
             sendJson($user);
         } else {
@@ -68,7 +84,7 @@ try {
 
     if ($action === 'signup') {
         $email = trim($input['email'] ?? '');
-        $pass = trim($input['password'] ?? '');
+        $pass = $input['password'] ?? '';
         $nombre = trim($input['nombre'] ?? '');
         $rol = $input['rol'] ?? 'Vendedor';
         $adminCode = trim($input['admin_code'] ?? '');
@@ -77,9 +93,12 @@ try {
         if (empty($email) || empty($pass)) throw new Exception("Datos incompletos.");
         if ($rol === 'Administrador' && $adminCode !== $ADMIN_SECRET_CODE) throw new Exception("Código incorrecto.");
 
+        // Hasheamos la contraseña para nuevos usuarios
+        $hashedPass = password_hash($pass, PASSWORD_DEFAULT);
         $newAdminId = ($rol === 'Administrador') ? md5(uniqid($email, true)) : $adminAsignado;
+        
         $stmt = $pdo->prepare("INSERT INTO usuarios (admin_id, username, password, email, nombre, rol) VALUES (?, ?, ?, ?, ?, ?)");
-        $stmt->execute([$newAdminId, $email, $pass, $email, $nombre, $rol]);
+        $stmt->execute([$newAdminId, $email, $hashedPass, $email, $nombre, $rol]);
         sendJson(["success" => true]);
     }
 
@@ -88,14 +107,10 @@ try {
         sendJson(["success" => true, "data" => $stmt->fetchAll()]);
     }
 
-    // --- VALIDACIÓN DE TABLA PARA ACCIONES DE DATOS ---
     if (in_array($action, ['fetch', 'save', 'delete'])) {
-        if (empty($baseTable)) {
-            throw new Exception("El parámetro 'table' es requerido para esta acción.");
-        }
+        if (empty($baseTable)) throw new Exception("Tabla requerida.");
     }
 
-    // --- LÓGICA DE MAPEO DE TABLAS ---
     function resolveLatestAdminId($id, $pdo) {
         if (empty($id) || $id === 'undefined' || $id === 'null') {
             $stmt = $pdo->query("SELECT admin_id FROM usuarios WHERE rol = 'Administrador' ORDER BY id DESC LIMIT 1");
@@ -116,13 +131,12 @@ try {
     
     $tableName = $isGlobal ? $baseName : ($baseName . $suffix);
     
-    // Verificación de existencia física de la tabla
     if (!empty($tableName)) {
         $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
         if ($check->rowCount() == 0) { $tableName = $baseName; }
     }
 
-    if (empty($tableName)) throw new Exception("No se pudo determinar el nombre de la tabla.");
+    if (empty($tableName)) throw new Exception("Tabla no válida.");
 
     $qCols = $pdo->query("DESCRIBE `$tableName` ");
     $validColumns = $qCols->fetchAll(PDO::FETCH_COLUMN);
@@ -172,7 +186,7 @@ try {
 
     if ($action === 'delete') {
         $idToDelete = $_GET['id'] ?? $input['id'] ?? null;
-        if (!$idToDelete) throw new Exception("ID requerido para eliminar.");
+        if (!$idToDelete) throw new Exception("ID requerido.");
         $sql = "DELETE FROM `$tableName` WHERE `$idField` = ?";
         if ($hasAdminId) { $stmt = $pdo->prepare($sql . " AND admin_id = ?"); $stmt->execute([$idToDelete, $adminId]); }
         else { $stmt = $pdo->prepare($sql); $stmt->execute([$idToDelete]); }

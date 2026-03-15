@@ -62,20 +62,16 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
       
       const payload = {
         email: formData.email.trim(),
-        password: formData.password.trim(),
+        password: formData.password, // NO TRIM para permitir espacios intencionales
         nombre: formData.nombre?.trim() || "",
         rol: formData.rol,
         admin_code: formData.admin_code?.trim() || "",
         admin_id_asignado: formData.admin_id_asignado || ""
       };
 
-      console.log("Payload enviado:", payload);
-
       const response = await fetch(apiUrl, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload)
       });
       
