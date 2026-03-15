@@ -20,7 +20,7 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
     email: '', 
     password: '', 
     nombre: '', 
-    rol: '',
+    rol: 'Vendedor',
     admin_id_asignado: '',
     isAdminCreation: false,
     admin_code: ''
@@ -29,6 +29,7 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
   const [isLogin, setIsLogin] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(error || null);
   const [administradores, setAdministradores] = useState<Array<{id: string, nombre: string}>>([]);
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     if (!isLogin) {
@@ -50,6 +51,11 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!formData.email || !formData.password) {
+      setErrorMsg("Por favor complete todos los campos");
+      return;
+    }
+
     setIsLoading(true);
     setErrorMsg(null);
     
@@ -57,8 +63,18 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
       const action = isLogin ? 'login' : 'signup';
       const response = await fetch(`${API_URL}?action=${action}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData)
+        headers: { 
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
+        body: JSON.stringify({
+          email: formData.email.trim(),
+          password: formData.password.trim(),
+          nombre: formData.nombre.trim(),
+          rol: formData.rol,
+          admin_code: formData.admin_code.trim(),
+          admin_id_asignado: formData.admin_id_asignado
+        })
       });
       
       const result = await response.json();
@@ -120,8 +136,14 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
                 )}
               </>
             )}
-            <input type="email" value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})} className="w-full px-6 py-5 bg-gray-50 border-2 border-transparent focus:border-emerald-500 rounded-2xl outline-none font-black text-sm" placeholder="Email" required />
-            <input type="password" value={formData.password} onChange={e => setFormData({...formData, password: e.target.value})} className="w-full px-6 py-5 bg-gray-50 border-2 border-transparent focus:border-emerald-500 rounded-2xl outline-none font-black text-sm" placeholder="Contraseña" required />
+            <input type="email" value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})} className="w-full px-6 py-5 bg-gray-50 border-2 border-transparent focus:border-emerald-500 rounded-2xl outline-none font-black text-sm" placeholder="Email o Usuario" required />
+            
+            <div className="relative">
+              <input type={showPassword ? "text" : "password"} value={formData.password} onChange={e => setFormData({...formData, password: e.target.value})} className="w-full px-6 py-5 bg-gray-50 border-2 border-transparent focus:border-emerald-500 rounded-2xl outline-none font-black text-sm" placeholder="Contraseña" required />
+              <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-6 top-1/2 -translate-y-1/2 text-slate-400">
+                {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+              </button>
+            </div>
             
             <button type="submit" disabled={isLoading} className={`w-full py-5 rounded-[2rem] font-black text-white uppercase tracking-widest shadow-2xl flex items-center justify-center gap-3 active:scale-95 transition-all mt-4 ${isLogin ? 'bg-emerald-600' : 'bg-slate-900'}`}>
               {isLoading ? <Loader2 className="animate-spin" /> : <LogIn size={20} />}

@@ -1,9 +1,8 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v74) - AUTENTICACIÓN Y GESTIÓN DE DATOS
+ * GESTOR_MAS - API Bridge (v75) - AUTENTICACIÓN Y GESTIÓN DE DATOS
  */
 ob_start();
-// Habilitamos errores para diagnóstico temporal
 error_reporting(E_ALL);
 ini_set('display_errors', 1);
 
@@ -23,6 +22,12 @@ function sendJson($data, $code = 200) {
     exit;
 }
 
+// Función para obtener el input JSON de forma segura
+function getJsonInput() {
+    $raw = file_get_contents("php://input");
+    return json_decode($raw, true) ?: [];
+}
+
 try {
     require_once 'db_connect.php';
     if (!isset($pdo)) throw new Exception("Base de datos no disponible.");
@@ -33,24 +38,22 @@ try {
 
     // 1. ACCIÓN: LOGIN
     if ($action === 'login') {
-        $input = json_decode(file_get_contents("php://input"), true);
+        $input = getJsonInput();
         $email = trim($input['email'] ?? '');
         $pass = trim($input['password'] ?? '');
 
         if (empty($email) || empty($pass)) {
-            sendJson(["error" => "Email y contraseña son requeridos"], 400);
+            sendJson(["error" => "Email y contraseña son requeridos. Recibido: " . json_encode($input)], 400);
         }
 
-        // Buscamos de forma insensible a mayúsculas y espacios
         $stmt = $pdo->prepare("SELECT * FROM usuarios WHERE LOWER(TRIM(email)) = LOWER(?) OR LOWER(TRIM(username)) = LOWER(?) LIMIT 1");
         $stmt->execute([$email, $email]);
         $user = $stmt->fetch();
 
         if (!$user) {
-            sendJson(["error" => "El usuario no existe en el sistema"], 401);
+            sendJson(["error" => "El usuario no existe"], 401);
         }
 
-        // Comparación directa (asegúrate de que en la DB no haya espacios extra)
         if ($pass === trim($user['password'])) {
             unset($user['password']);
             sendJson($user);
@@ -61,7 +64,7 @@ try {
 
     // 2. ACCIÓN: SIGNUP
     if ($action === 'signup') {
-        $input = json_decode(file_get_contents("php://input"), true);
+        $input = getJsonInput();
         $email = trim($input['email'] ?? '');
         $pass = trim($input['password'] ?? '');
         $nombre = trim($input['nombre'] ?? '');
@@ -72,7 +75,7 @@ try {
         if (empty($email) || empty($pass)) throw new Exception("Datos incompletos.");
 
         if ($rol === 'Administrador' && $adminCode !== $ADMIN_SECRET_CODE) {
-            throw new Exception("Código de verificación de administrador incorrecto.");
+            throw new Exception("Código de verificación incorrecto.");
         }
 
         $newAdminId = ($rol === 'Administrador') ? md5(uniqid($email, true)) : $adminAsignado;
@@ -89,7 +92,6 @@ try {
     }
 
     // --- LÓGICA DE DATOS ---
-
     function resolveLatestAdminId($id, $pdo) {
         if (empty($id) || $id === 'undefined' || $id === 'null') {
             $stmt = $pdo->query("SELECT admin_id FROM usuarios WHERE rol = 'Administrador' ORDER BY id DESC LIMIT 1");
@@ -137,7 +139,7 @@ try {
     }
 
     if ($action === 'save') {
-        $input = json_decode(file_get_contents("php://input"), true);
+        $input = getJsonInput();
         $idVal = $input[$idField] ?? $input['id'] ?? null;
         
         $data = [];
@@ -155,7 +157,7 @@ try {
             foreach ($data as $c => $v) { $sets[] = "`$c` = ?"; $p[] = $v; }
             $p[] = $idVal;
             $sql = "UPDATE `$tableName` SET " . implode(", ", $sets) . " WHERE `$idField` = ?";
-            if ($hasAdminId) { $sql .= " AND admin_id = ?"; $p[] = $p[count($p)-2]; $p[count($p)-2] = $adminId; /* Reordenar para el WHERE */ }
+            if ($hasAdminId) { $sql .= " AND admin_id = ?"; $p[] = $adminId; }
             $pdo->prepare($sql)->execute($p);
             $finalId = $idVal;
         } else {
