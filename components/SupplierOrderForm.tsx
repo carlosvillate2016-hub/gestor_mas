@@ -109,11 +109,34 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
   const sortItemsByCategory = () => {
     const PRIORITY = [
-      'CAMISETAS', 'CAMISETAS CIUDAD', 'BOLSAS DE TELA', 'BOLSAS DE TELA PARA VINO', 'BOLSAS DE PAPEL PARA VINO',
-      'ARRANQUES CHICOS', 'ARRANQUES GRUESOS', 'ARRANQUES FINOS', 'PAPELES', 'LAMINAS', 'LAMIMAS', 'FILM',
-      'ETIQUETA BALANZA', 'TICKET', 'RESIDUOS', 'CONSORCIO', 'FREEZER Y HORNO', 'FREESER Y HORNO',
-      'ROLLOS HOGAREÑOS', 'ROLLOS OGAREÑOS', 'EXPANDIDOS', 'BANDEJAS MICRO', 'ETIQUETA MOTEX',
-      'CINTAS', 'DESCARTABLES', 'POLIPROPILENO', 'HILOS', 'RESMAS'
+      'CAMISETAS',
+      'CAMISETAS CIUDAD',
+      'BOLSAS DE TELA',
+      'BOLSAS DE TELA PARA VINO',
+      'BOLSAS DE PAPEL PARA VINO',
+      'ARRANQUES CHICOS',
+      'ARRANQUES GRUESOS',
+      'ARRANQUES FINOS',
+      'PAPELES',
+      'LAMIMAS',
+      'LAMINAS',
+      'FILM',
+      'ETIQUETA BALANZA',
+      'TICKET',
+      'RESIDUOS',
+      'CONSORCIO',
+      'FREESER Y HORNO',
+      'FREEZER Y HORNO',
+      'ROLLOS OGAREÑOS',
+      'ROLLOS HOGAREÑOS',
+      'EXPANDIDOS',
+      'BANDEJAS MICRO',
+      'ETIQUETA MOTEX',
+      'CINTAS',
+      'DESCARTABLES',
+      'POLIPROPILENO',
+      'HILOS',
+      'RESMAS'
     ];
 
     const normalize = (s: string) => String(s || '').toUpperCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "");

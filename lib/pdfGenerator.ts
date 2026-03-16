@@ -164,7 +164,7 @@ export const generateOrderPDF = (orderOrOrders: any | any[], options: { printOnl
     if (typeof rawItems === 'string') { try { rawItems = JSON.parse(rawItems); } catch (e) { rawItems = []; } }
     const itemsList = Array.isArray(rawItems) ? [...rawItems] : [];
     
-    // LISTA DE PRIORIDAD ACTUALIZADA SEGÚN SOLICITUD
+    // LISTA DE PRIORIDAD ACTUALIZADA SEGÚN SOLICITUD EXACTA
     const PRIORITY = [
       'CAMISETAS',
       'CAMISETAS CIUDAD',
@@ -175,17 +175,17 @@ export const generateOrderPDF = (orderOrOrders: any | any[], options: { printOnl
       'ARRANQUES GRUESOS',
       'ARRANQUES FINOS',
       'PAPELES',
-      'LAMINAS',
       'LAMIMAS',
+      'LAMINAS',
       'FILM',
       'ETIQUETA BALANZA',
       'TICKET',
       'RESIDUOS',
       'CONSORCIO',
-      'FREEZER Y HORNO',
       'FREESER Y HORNO',
-      'ROLLOS HOGAREÑOS',
+      'FREEZER Y HORNO',
       'ROLLOS OGAREÑOS',
+      'ROLLOS HOGAREÑOS',
       'EXPANDIDOS',
       'BANDEJAS MICRO',
       'ETIQUETA MOTEX',
