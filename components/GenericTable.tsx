@@ -71,7 +71,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
       'cliente': row.cliente || row.nombre_comercial || row.razon_social,
       'telefono': row.cliente_tel || row.telefono,
       'localidad': row.cliente_localidad || row.localidad,
-      'direccion': row.proveedor_direccion || row.direccion,
+      'direccion': row.proveedor_direccion || row.direccion || row.direccion_entrega,
       'zona': row.zona,
       'comision': row.comision,
       'patente': row.patente,
@@ -90,9 +90,30 @@ const GenericTable: React.FC<GenericTableProps> = ({
   const filteredData = useMemo(() => {
     let result = Array.isArray(data) ? [...data] : [];
     
-    if (showSearch && searchTerm.trim()) {
-      const term = searchTerm.toLowerCase().trim();
-      result = result.filter(row => Object.values(row).some(val => String(val).toLowerCase().includes(term)));
+    if (showSearch && searchTerm) {
+      // Normalizamos el término de búsqueda para ignorar acentos
+      const term = searchTerm.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      
+      result = result.filter(row => {
+        // Campos prioritarios para búsqueda: Nombre/Descripción y Dirección
+        const searchFields = [
+          row.descripcion,
+          row.razon_social,
+          row.nombre_comercial,
+          row.nombre,
+          row.cliente,
+          row.direccion,
+          row.proveedor_direccion,
+          row.localidad,
+          row.empresa
+        ];
+
+        return searchFields.some(field => 
+          field && String(field).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(term)
+        ) || Object.values(row).some(val => 
+          val && String(val).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(term)
+        );
+      });
     }
 
     return result.sort((a, b) => {
@@ -195,8 +216,11 @@ const GenericTable: React.FC<GenericTableProps> = ({
               <input 
                 type="text"
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="BUSCAR..."
+                onChange={(e) => {
+                  setSearchTerm(e.target.value);
+                  setCurrentPage(1); // Resetear a la primera página al buscar
+                }}
+                placeholder="BUSCAR POR NOMBRE O DIRECCIÓN..."
                 className="w-full pl-11 pr-4 py-2.5 bg-black/10 border border-white/5 rounded-xl font-black text-xs outline-none text-white placeholder:text-emerald-300/40 uppercase"
               />
             </div>
