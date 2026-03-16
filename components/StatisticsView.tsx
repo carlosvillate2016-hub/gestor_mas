@@ -122,29 +122,54 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     const safeArticles = Array.isArray(articles) ? articles : [];
     const safeOrders = Array.isArray(orders) ? orders : [];
 
+    // 1. Cálculo de Rentabilidad (Ventas) - Ignorando Cargas Manuales
     safeBudgets.forEach(b => {
       if (b.estado === 'Anulado' || !b.fecha) return;
       const parts = b.fecha.split('-');
       const mIdx = parseInt(parts[1]) - 1;
       const dNum = parseInt(parts[2]);
+      
       if (mIdx >= 0 && mIdx < 12) {
         let cost = 0;
+        let revenue = 0;
         const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
+        
         items.forEach((it: any) => {
-          const art = safeArticles.find((a: any) => String(a.id) === String(it.articleId));
-          cost += (Number(it.cantidad || 0) * Number(art?.costo || 0));
+          // Solo procesar si tiene un articleId (no es manual)
+          if (it.articleId) {
+            const art = safeArticles.find((a: any) => String(a.id) === String(it.articleId));
+            if (art) {
+              cost += (Number(it.cantidad || 0) * Number(art.costo || 0));
+              revenue += Number(it.totalLinea || 0);
+            }
+          }
         });
-        const profit = Math.round(Number(b.total || 0) - cost);
+
+        const profit = Math.round(revenue - cost);
         months[mIdx][`d${dNum}`] += profit;
         months[mIdx].total += profit;
         if (profit !== 0) activeDaysSet.add(dNum);
-        if (b.fecha.startsWith(currentMonthStr)) vAcc += Number(b.total || 0);
+        
+        // Acumulador para el widget de ventas del mes (solo productos registrados)
+        if (b.fecha.startsWith(currentMonthStr)) vAcc += revenue;
       }
     });
 
+    // 2. Cálculo de Compras - Ignorando Cargas Manuales
     safeOrders.forEach(o => {
       if (o.estado === 'Anulado' || !o.fecha) return;
-      if (o.fecha.startsWith(currentMonthStr)) cAcc += Number(o.total || 0);
+      
+      let orderEffectiveTotal = 0;
+      const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
+      
+      items.forEach((it: any) => {
+        // Solo sumar si tiene articleId (no es manual)
+        if (it.articleId) {
+          orderEffectiveTotal += Number(it.total_costo || it.totalLinea || 0);
+        }
+      });
+
+      if (o.fecha.startsWith(currentMonthStr)) cAcc += orderEffectiveTotal;
     });
 
     return { 
@@ -164,10 +189,14 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     safeBudgets.filter(b => b.estado !== 'Anulado').forEach(b => {
       const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
       items.forEach((it: any) => {
+        // Ignorar ítems manuales en el top de productos
+        if (!it.articleId) return;
+
         const art = safeArticles.find((a: any) => String(a.id) === String(it.articleId));
         const desc = it.descripcion?.toUpperCase() || 'SIN NOMBRE';
         const qty = Number(it.cantidad || 0);
         const gain = (Number(it.precioUnitario || 0) - Number(art?.costo || 0)) * qty;
+        
         profitMap.set(desc, (profitMap.get(desc) || 0) + gain);
         volumeMap.set(desc, (volumeMap.get(desc) || 0) + qty);
       });
@@ -180,10 +209,24 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
   const providerStats = useMemo(() => {
     const map = new Map();
     const safeOrders = Array.isArray(orders) ? orders : [];
+    
     safeOrders.filter(o => o.estado !== 'Anulado').forEach(o => {
       const prov = o.proveedor || 'S/D';
-      map.set(prov, (map.get(prov) || 0) + Number(o.total || 0));
+      const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
+      
+      let effectiveTotal = 0;
+      items.forEach((it: any) => {
+        // Solo sumar ítems que no sean manuales
+        if (it.articleId) {
+          effectiveTotal += Number(it.total_costo || it.totalLinea || 0);
+        }
+      });
+
+      if (effectiveTotal > 0) {
+        map.set(prov, (map.get(prov) || 0) + effectiveTotal);
+      }
     });
+
     return Array.from(map.entries())
       .map(([name, value]) => ({ name, value }))
       .sort((a, b) => b.value - a.value)
@@ -195,14 +238,14 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
         <StatWidget 
-          title="Ventas Mes" 
+          title="Ventas Mes (Productos)" 
           value={`$${totalVentasMes.toLocaleString()}`} 
           icon={TrendingUp} 
           gradient="bg-gradient-to-br from-emerald-500 to-teal-700" 
           borderShadow="border-teal-900 shadow-emerald-500/20"
         />
         <StatWidget 
-          title="Compras Mes" 
+          title="Compras Mes (Productos)" 
           value={`$${totalComprasMes.toLocaleString()}`} 
           icon={ShoppingBag} 
           gradient="bg-gradient-to-br from-blue-500 to-indigo-700" 
@@ -225,7 +268,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       </div>
 
       <div className="premium-card p-6 lg:p-10 bg-white shadow-2xl border border-black/5">
-        <SectionHeader title="Balance Anual de Rentabilidad" icon={Calendar} />
+        <SectionHeader title="Balance Anual de Rentabilidad (Sin Manuales)" icon={Calendar} />
         <div className="h-[450px] lg:h-[600px] w-full overflow-x-auto scrollbar-hide">
           <div style={{ minWidth: '900px', height: '100%' }}>
             <ResponsiveContainer width="100%" height="100%">
