@@ -4,6 +4,10 @@ import {
   Loader2, DollarSign, PlusCircle, UserPlus, GripVertical, Percent
 } from 'lucide-react';
 
+/**
+ * InvoiceFormSimple - v1.0.2 - Sincronización forzada
+ */
+
 const getLocalDateISO = () => {
   return new Intl.DateTimeFormat('sv-SE', { 
     timeZone: 'America/Argentina/Buenos_Aires' 
@@ -177,7 +181,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   const handleClientInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
     setClientSearch(val);
-    // Si ya hay un cliente seleccionado, actualizamos la dirección en el formData para permitir detalles
     if (formData.cliente_id) {
       setFormData(prev => ({ ...prev, direccion: val }));
     } else {
