@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { 
   X, Trash2, CheckCircle2, ShoppingCart, 
   Plus, ChevronDown, Save, Box, Loader2, AlertCircle,
@@ -11,7 +11,6 @@ const getLocalDate = () => {
   }).format(new Date());
 };
 
-// Formato solicitado: $  1.234,56 (Signo + 2 espacios + separador mil + 2 decimales)
 const formatCurrency = (val: number) => {
   const formatted = val.toLocaleString('es-AR', { 
     minimumFractionDigits: 2, 
@@ -118,19 +117,20 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const numVal = value === '' ? 0 : Number(value);
       it[field] = numVal;
       const art = it.articleId ? artMap.get(String(it.articleId)) : null;
-      const ub = art ? (Number(art.unidad_bulto) || 1) : 1;
-      if (field === 'bultos') it.cantidad = numVal * ub;
-      if (field === 'cantidad') {
-        const calcBultos = numVal / ub;
-        it.bultos = Number.isInteger(calcBultos) ? calcBultos : Number(calcBultos.toFixed(1));
+      const ub = Number(art?.unidad_bulto || 1);
+      
+      if (field === 'bultos') {
+        it.cantidad = numVal * ub;
+      } else if (field === 'cantidad') {
+        it.bultos = (ub > 0 && numVal % ub === 0) ? numVal / ub : '';
       }
+      
       it.total_costo = Math.round(it.cantidad * it.costo_unitario * 100) / 100;
     }
     newItems[index] = it;
     setItems(newItems);
   };
 
-  // Lógica de Arrastre
   const handleDragStart = (idx: number) => {
     if (isLocked) return;
     setDraggedIndex(idx);
@@ -148,11 +148,8 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
   const handleStatusChange = (e: any) => {
     const val = e.target.value;
-    if (val === 'Pagado') {
-      setShowPaymentModal(true);
-    } else {
-      setFormData({...formData, estado: val});
-    }
+    if (val === 'Pagado') setShowPaymentModal(true);
+    else setFormData({...formData, estado: val});
   };
 
   const confirmPayment = async () => {
@@ -286,7 +283,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         </footer>
       </div>
 
-      {/* MODAL EMERGENTE DE PAGO (COLOR ROJO) */}
       {showPaymentModal && (
         <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
            <div className="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-sm overflow-hidden animate-m3-sheet border-4 border-rose-600">
