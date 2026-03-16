@@ -11,11 +11,13 @@ const getLocalDate = () => {
   }).format(new Date());
 };
 
+// Formato solicitado: $  1.234,56 (Signo + 2 espacios + separador mil + 2 decimales)
 const formatCurrency = (val: number) => {
-  return val.toLocaleString('es-AR', { 
+  const formatted = val.toLocaleString('es-AR', { 
     minimumFractionDigits: 2, 
     maximumFractionDigits: 2 
   });
+  return `$  ${formatted}`;
 };
 
 const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], providers = [], budgets = [], orders = [] }: any) => {
@@ -128,10 +130,15 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     setItems(newItems);
   };
 
-  const handleDragStart = (idx: number) => setDraggedIndex(idx);
+  // Lógica de Arrastre
+  const handleDragStart = (idx: number) => {
+    if (isLocked) return;
+    setDraggedIndex(idx);
+  };
+
   const handleDragOver = (e: React.DragEvent, idx: number) => {
     e.preventDefault();
-    if (draggedIndex === null || draggedIndex === idx) return;
+    if (draggedIndex === null || draggedIndex === idx || isLocked) return;
     const newItems = [...items];
     const item = newItems.splice(draggedIndex, 1)[0];
     newItems.splice(idx, 0, item);
@@ -221,8 +228,18 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
           <div className="space-y-3 pb-32">
             {items.map((it, idx) => (
-              <div key={idx} className="bg-white p-5 rounded-[2rem] shadow-sm border border-black/5 group hover:border-emerald-200 transition-all">
-                <div className="flex flex-col lg:flex-row justify-between items-center gap-6">
+              <div 
+                key={idx} 
+                draggable={!isLocked}
+                onDragStart={() => handleDragStart(idx)}
+                onDragOver={(e) => handleDragOver(e, idx)}
+                onDragEnd={() => setDraggedIndex(null)}
+                className={`bg-white p-5 rounded-[2rem] shadow-sm border border-black/5 group hover:border-emerald-200 transition-all flex items-center gap-4 ${draggedIndex === idx ? 'opacity-30' : ''}`}
+              >
+                <div className="cursor-grab active:cursor-grabbing text-slate-300 group-hover:text-emerald-500 transition-colors">
+                  <GripVertical size={20} />
+                </div>
+                <div className="flex-1 flex flex-col lg:flex-row justify-between items-center gap-6">
                   <div className="flex-1 w-full lg:w-auto">
                     <span className="text-[7px] font-black uppercase text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded mb-1 inline-block">{it.categoria || 'S/C'}</span>
                     <input value={it.descripcion} onChange={e => updateItem(idx, 'descripcion', e.target.value)} disabled={isLocked} className="w-full font-black text-xs uppercase outline-none bg-transparent text-slate-800" />
@@ -242,7 +259,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
                     </div>
                     <div className="bg-emerald-50 p-2 rounded-xl text-center flex flex-col justify-center border border-emerald-100">
                       <p className="text-[6px] font-black uppercase text-emerald-600">Total</p>
-                      <p className="font-black text-[10px] text-emerald-700 tracking-tighter">$ {Number(it.total_costo).toLocaleString()}</p>
+                      <p className="font-black text-[10px] text-emerald-700 tracking-tighter">{formatCurrency(Number(it.total_costo))}</p>
                     </div>
                   </div>
                   <button onClick={() => setItems(items.filter((_, i) => i !== idx))} disabled={isLocked} className="p-2 text-rose-300 hover:text-rose-500 transition-all lg:opacity-0 group-hover:opacity-100"><Trash2 size={18} /></button>
@@ -255,7 +272,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         <footer className="shrink-0 px-4 py-6 bg-white border-t flex flex-col md:flex-row items-center justify-between gap-4 shadow-2xl">
             <div className="bg-emerald-50 px-6 py-3 rounded-2xl border border-emerald-100 w-full md:w-auto text-center">
                 <span className="text-[7px] font-black text-emerald-600 uppercase tracking-widest mb-0.5 block">Total Operación</span>
-                <h3 className="text-xl font-black text-slate-900 tracking-tighter">$ {Number(formData.total).toLocaleString()}</h3>
+                <h3 className="text-xl font-black text-slate-900 tracking-tighter">{formatCurrency(Number(formData.total))}</h3>
             </div>
             {!isLocked && (
               <button 
@@ -279,7 +296,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
                  </div>
                  <h4 className="text-lg font-black text-rose-600 uppercase tracking-tighter mb-4">Confirmar Cancelación de Deuda</h4>
                  <p className="text-[11px] font-bold text-slate-700 leading-relaxed uppercase mb-8">
-                    ¿Desea cancelar la orden nº <span className="text-rose-600">#{formData.id || 'AUTO'}</span> del proveedor <span className="text-rose-600">{formData.proveedor}</span> por un importe de <span className="text-rose-600">$ {formatCurrency(formData.total)}</span>? si acepta quedará cancelada definitivamente.
+                    ¿Desea cancelar la orden nº <span className="text-rose-600">#{formData.id || 'AUTO'}</span> del proveedor <span className="text-rose-600">{formData.proveedor}</span> por un importe de <span className="text-rose-600">{formatCurrency(formData.total)}</span>? si acepta quedará cancelada definitivamente.
                  </p>
                  <div className="flex gap-3 w-full">
                     <button 
