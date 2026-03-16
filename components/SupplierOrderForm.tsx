@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { 
   X, Trash2, CheckCircle2, ShoppingCart, 
   Plus, ChevronDown, Save, Box, Loader2, AlertCircle,
-  Search, RefreshCw, MapPin, Calendar, ChevronRight, Package, DollarSign, GripVertical
+  Search, RefreshCw, MapPin, Calendar, ChevronRight, Package, DollarSign, GripVertical, ListFilter
 } from 'lucide-react';
 
 const getLocalDate = () => {
@@ -11,7 +11,6 @@ const getLocalDate = () => {
   }).format(new Date());
 };
 
-// Formato solicitado: 1.245,00
 const formatCurrency = (val: number) => {
   return val.toLocaleString('es-AR', { 
     minimumFractionDigits: 2, 
@@ -108,6 +107,31 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     setSelectedArtId('');
   };
 
+  const sortItemsByCategory = () => {
+    const PRIORITY = [
+      'CAMISETAS', 'CAMISETAS CIUDAD', 'BOLSAS DE TELA', 'BOLSAS DE TELA PARA VINO', 'BOLSAS DE PAPEL PARA VINO',
+      'ARRANQUES CHICOS', 'ARRANQUES GRUESOS', 'ARRANQUES FINOS', 'PAPELES', 'LAMINAS', 'LAMIMAS', 'FILM',
+      'ETIQUETA BALANZA', 'TICKET', 'RESIDUOS', 'CONSORCIO', 'FREEZER Y HORNO', 'FREESER Y HORNO',
+      'ROLLOS HOGAREÑOS', 'ROLLOS OGAREÑOS', 'EXPANDIDOS', 'BANDEJAS MICRO', 'ETIQUETA MOTEX',
+      'CINTAS', 'DESCARTABLES', 'POLIPROPILENO', 'HILOS', 'RESMAS'
+    ];
+
+    const normalize = (s: string) => String(s || '').toUpperCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+    const sorted = [...items].sort((a, b) => {
+      const catA = normalize(a.categoria);
+      const catB = normalize(b.categoria);
+      const idxA = PRIORITY.findIndex(p => normalize(p) === catA);
+      const idxB = PRIORITY.findIndex(p => normalize(p) === catB);
+      if (idxA !== -1 && idxB !== -1 && idxA === idxB) return String(a.descripcion).localeCompare(String(b.descripcion));
+      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+      if (idxA !== -1) return -1;
+      if (idxB !== -1) return 1;
+      return catA.localeCompare(catB);
+    });
+    setItems(sorted);
+  };
+
   const updateItem = (index: number, field: string, value: any) => {
     if (isLocked) return;
     const newItems = [...items];
@@ -118,24 +142,15 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       it[field] = numVal;
       const art = it.articleId ? artMap.get(String(it.articleId)) : null;
       const ub = Number(art?.unidad_bulto || 1);
-      
-      if (field === 'bultos') {
-        it.cantidad = numVal * ub;
-      } else if (field === 'cantidad') {
-        it.bultos = (ub > 0 && numVal % ub === 0) ? numVal / ub : '';
-      }
-      
+      if (field === 'bultos') it.cantidad = numVal * ub;
+      else if (field === 'cantidad') it.bultos = (ub > 0 && numVal % ub === 0) ? numVal / ub : '';
       it.total_costo = Math.round(it.cantidad * it.costo_unitario * 100) / 100;
     }
     newItems[index] = it;
     setItems(newItems);
   };
 
-  const handleDragStart = (idx: number) => {
-    if (isLocked) return;
-    setDraggedIndex(idx);
-  };
-
+  const handleDragStart = (idx: number) => { if (!isLocked) setDraggedIndex(idx); };
   const handleDragOver = (e: React.DragEvent, idx: number) => {
     e.preventDefault();
     if (draggedIndex === null || draggedIndex === idx || isLocked) return;
@@ -154,20 +169,16 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
   const confirmPayment = async () => {
     setIsSaving(true);
-    try {
-      await onSave({ ...formData, items, total: formData.total, estado: 'Pagado' });
-      onCancel();
-    } catch (e) { console.error(e); } finally { setIsSaving(false); }
+    try { await onSave({ ...formData, items, total: formData.total, estado: 'Pagado' }); onCancel(); }
+    catch (e) { console.error(e); } finally { setIsSaving(false); }
   };
 
   const handleLocalSave = async () => {
     if (!formData.proveedor || isSaving || isLocked) return;
     if (items.length === 0) { alert("Añada productos."); return; }
     setIsSaving(true);
-    try {
-      await onSave({ ...formData, items, total: formData.total });
-      onCancel();
-    } catch (e) { console.error(e); } finally { setIsSaving(false); }
+    try { await onSave({ ...formData, items, total: formData.total }); onCancel(); }
+    catch (e) { console.error(e); } finally { setIsSaving(false); }
   };
 
   return (
@@ -221,6 +232,16 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
               </div>
               <button onClick={handleAddItem} disabled={!selectedArtId} className="w-full py-4 bg-slate-900 text-emerald-400 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-xl active:scale-95 transition-all">Añadir</button>
             </div>
+          </div>
+
+          <div className="flex justify-end px-2">
+             <button 
+               onClick={sortItemsByCategory}
+               className="flex items-center gap-2 px-6 py-3 bg-white border border-black/5 rounded-2xl font-black text-[9px] uppercase tracking-widest text-slate-600 hover:bg-emerald-50 hover:text-emerald-700 transition-all shadow-sm active:scale-95"
+             >
+               <ListFilter size={14} />
+               Ordenar por Categoría
+             </button>
           </div>
 
           <div className="space-y-3 pb-32">

@@ -1,13 +1,6 @@
 /* 
  * ATENTION DEVELOPER: Strictly modified Order PDF Generator according to exact specifications.
- * - Table Content: Font 12, Bold, 19 fixed rows.
- * - Shading: Removed.
- * - Spacing: 0.3mm gap between table and footer and header blocks.
- * - Footer Labels: Font 15, Bold.
- * - Total Bultos: Value aligned under Bultos column.
- * - Label change: "Total Pedido" -> "TOTAL:".
  * - CUSTOM SORT: Precise category order as requested by user.
- * - SUB-SORT: Camisetas Blancas sorted by description from smallest to largest.
  */
 
 import jsPDF from 'jspdf';
@@ -171,36 +164,36 @@ export const generateOrderPDF = (orderOrOrders: any | any[], options: { printOnl
     if (typeof rawItems === 'string') { try { rawItems = JSON.parse(rawItems); } catch (e) { rawItems = []; } }
     const itemsList = Array.isArray(rawItems) ? [...rawItems] : [];
     
-    // LISTA DE PRIORIDAD SEGÚN SOLICITUD EXACTA
+    // LISTA DE PRIORIDAD ACTUALIZADA SEGÚN SOLICITUD
     const PRIORITY = [
-      'CAMISETAS BLANCAS',
+      'CAMISETAS',
       'CAMISETAS CIUDAD',
-      'BOLSA DE TELA',
+      'BOLSAS DE TELA',
+      'BOLSAS DE TELA PARA VINO',
+      'BOLSAS DE PAPEL PARA VINO',
       'ARRANQUES CHICOS',
-      'ARRANQUE CHICO',
-      'ARRANQUES GRUESO',
-      'ARRANQUE GRUESO',
+      'ARRANQUES GRUESOS',
       'ARRANQUES FINOS',
-      'ARRANQUE FINO',
       'PAPELES',
       'LAMINAS',
-      'ETIQUETAS',
-      'ETIQUETA',
-      'TIKET',
+      'LAMIMAS',
+      'FILM',
+      'ETIQUETA BALANZA',
       'TICKET',
       'RESIDUOS',
       'CONSORCIO',
-      'FREZEERY HORNO',
       'FREEZER Y HORNO',
-      'FREZEER Y HORNO',
-      'ROLLOS OGAREÑOS',
+      'FREESER Y HORNO',
       'ROLLOS HOGAREÑOS',
+      'ROLLOS OGAREÑOS',
       'EXPANDIDOS',
-      'EXPANDIDO',
+      'BANDEJAS MICRO',
+      'ETIQUETA MOTEX',
       'CINTAS',
-      'CINTA',
       'DESCARTABLES',
-      'DESCARTABLE'
+      'POLIPROPILENO',
+      'HILOS',
+      'RESMAS'
     ];
 
     const normalize = (s: string) => String(s || '').toUpperCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -212,13 +205,7 @@ export const generateOrderPDF = (orderOrOrders: any | any[], options: { printOnl
       const idxA = PRIORITY.findIndex(p => normalize(p) === catA);
       const idxB = PRIORITY.findIndex(p => normalize(p) === catB);
       
-      // Si el índice es igual (o ambos están en la misma categoría prioritaria)
       if (idxA !== -1 && idxB !== -1 && idxA === idxB) {
-        // Para Camisetas Blancas: ordenar por descripción de menor a mayor
-        if (catA === normalize('CAMISETAS BLANCAS')) {
-          return String(a.descripcion || '').localeCompare(String(b.descripcion || ''), 'es', { numeric: true, sensitivity: 'base' });
-        }
-        // Para el resto dentro de la misma categoría, orden alfabético normal
         return String(a.descripcion || '').localeCompare(String(b.descripcion || ''), 'es', { sensitivity: 'base' });
       }
 
