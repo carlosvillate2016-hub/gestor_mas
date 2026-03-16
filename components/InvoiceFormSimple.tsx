@@ -10,7 +10,6 @@ const getLocalDateISO = () => {
   }).format(new Date());
 };
 
-// Formato solicitado: 1.245,00
 const formatCurrency = (val: number) => {
   return val.toLocaleString('es-AR', { 
     minimumFractionDigits: 2, 
@@ -175,6 +174,17 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     setShowClientResults(false);
   };
 
+  const handleClientInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const val = e.target.value;
+    setClientSearch(val);
+    // Si ya hay un cliente seleccionado, actualizamos la dirección en el formData para permitir detalles
+    if (formData.cliente_id) {
+      setFormData(prev => ({ ...prev, direccion: val }));
+    } else {
+      setShowClientResults(true);
+    }
+  };
+
   const updateItemField = (idx: number, field: string, value: any) => {
     if (isLocked) return;
     const newItems = [...items];
@@ -269,7 +279,29 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
              <div className="space-y-1"><label className="text-[8px] font-black text-slate-400 uppercase">Estado</label><select value={formData.estado} onChange={handleStatusChange} disabled={isLocked} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-black text-[10px]"><option value="Pendiente">Pendiente</option><option value="Firmado">Firmado</option><option value="Cobrado">Cobrado</option><option value="Anulado">Anulado</option></select></div>
           </div>
 
-          <div className="bg-white p-4 rounded-xl shadow-sm"><div className="relative" ref={clientSearchRef}><label className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-2 block">Cliente {isEdit && '(Bloqueado)'}</label><input type="text" value={clientSearch} disabled={isEdit || isLocked} onChange={(e) => { setClientSearch(e.target.value); setShowClientResults(true); }} onFocus={() => !isEdit && setShowClientResults(true)} placeholder="Buscar..." className={`w-full px-4 py-3 border border-slate-200 rounded-xl font-black text-[10px] ${isEdit ? 'opacity-50' : ''}`} />{showClientResults && !isEdit && (<div className="absolute left-0 right-0 top-full mt-1 z-[150] bg-white rounded-xl shadow-2xl border max-h-[250px] overflow-y-auto">{filteredClients.map((c: any) => (<button key={c.id} onClick={() => selectClient(c)} className="w-full text-left p-3 hover:bg-emerald-50 border-b text-[10px] font-black uppercase">{c.razon_social} - {c.direccion || 'S/D'}</button>))}</div>)}</div></div>
+          <div className="bg-white p-4 rounded-xl shadow-sm">
+            <div className="relative" ref={clientSearchRef}>
+              <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-2 block">Dirección de Entrega / Cliente (Editable)</label>
+              <input 
+                type="text" 
+                value={clientSearch} 
+                disabled={isLocked} 
+                onChange={handleClientInputChange} 
+                onFocus={() => !formData.cliente_id && setShowClientResults(true)} 
+                placeholder="Buscar cliente o escribir dirección..." 
+                className="w-full px-4 py-3 border border-slate-200 rounded-xl font-black text-[10px]" 
+              />
+              {showClientResults && !formData.cliente_id && (
+                <div className="absolute left-0 right-0 top-full mt-1 z-[150] bg-white rounded-xl shadow-2xl border max-h-[250px] overflow-y-auto">
+                  {filteredClients.map((c: any) => (
+                    <button key={c.id} onClick={() => selectClient(c)} className="w-full text-left p-3 hover:bg-emerald-50 border-b text-[10px] font-black uppercase">
+                      {c.razon_social} - {c.direccion || 'S/D'}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
 
           <div className="bg-[#417646] p-6 rounded-xl shadow-xl space-y-4"><div className="relative" ref={productSearchRef}><input type="text" value={productSearch} onChange={(e) => { setProductSearch(e.target.value); setShowProductResults(true); }} onFocus={() => setShowProductResults(true)} placeholder="BUSCAR PRODUCTOS (A-Z)..." className="w-full px-4 py-4 bg-white rounded-xl font-black text-[11px]" />{showProductResults && (<div className="absolute left-0 right-0 top-full mt-2 z-[99999] bg-white rounded-xl shadow-2xl border max-h-[300px] overflow-y-auto"><button onClick={() => { setProductSearch('CARGA MANUAL...'); setSelection({ id: 'manual_blank', price: 0, qty: 1, bultos: 0, disc: 0 }); setShowProductResults(false); }} className="w-full text-left p-4 bg-blue-50 font-black text-[11px] text-blue-700">+ AGREGAR ITEM MANUAL</button>{filteredArticles.map((a: any) => (<button key={a.id} onClick={() => { setProductSearch(a.descripcion); setSelection({ id: String(a.id), price: Number(a.precio_venta) || 0, qty: Number(a.unidad_bulto) || 1, bultos: 1, disc: 0 }); setShowProductResults(false); }} className="w-full text-left p-4 hover:bg-emerald-50 border-b flex justify-between items-center"><span className="text-[11px] font-black uppercase">{a.descripcion}</span><span className="text-[9px] font-black text-emerald-600">$ {formatCurrency(Number(a.precio_venta))}</span></button>))}</div>)}</div><div className="grid grid-cols-4 gap-4">{[{ label: 'BULTOS', field: 'bultos', val: selection.bultos },{ label: 'UNIDADES', field: 'qty', val: selection.qty },{ label: 'P. UNIT.', field: 'price', val: selection.price },{ label: 'DESC. %', field: 'disc', val: selection.disc }].map(inp => ( <div key={inp.field} className="text-center space-y-2"><label className="text-[7px] font-black text-white/70 uppercase block">{inp.label}</label><input type="number" value={inp.val} onChange={e => { const val = Number(e.target.value); if (selection.id && selection.id !== 'manual_blank') { const art = articles.find(a => String(a.id) === selection.id); const ub = Number(art?.unidad_bulto || 1); if (inp.field === 'bultos') setSelection({...selection, bultos: val, qty: val * ub}); else if (inp.field === 'qty') setSelection({...selection, qty: val, bultos: (ub > 0 && val % ub === 0) ? val / ub : ''}); else setSelection({...selection, [inp.field]: val}); } else { setSelection({...selection, [inp.field]: val}); } }} className="w-full py-3 bg-white rounded-xl font-black text-center text-xs" /></div>))}</div><button onClick={handleInsertItem} disabled={!selection.id || isLocked} className="w-full py-4 bg-slate-900/60 text-white rounded-xl font-black text-[10px] uppercase tracking-widest">INSERTAR EN LISTADO</button></div>
 
@@ -292,7 +324,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                       <input type="number" value={it.cantidad} onChange={e => updateItemField(idx, 'cantidad', e.target.value)} className="w-full text-center font-black text-[11px] bg-slate-50 rounded py-1" />
                     </div>
                     <div className="text-center">
-                      <p className="text-[6px] font-black text-slate-400 uppercase">Descuento</p>
+                      <p className="text-[6px] font-black text-slate-400 uppercase">Desc. %</p>
                       <input type="number" value={it.descuento} onChange={e => updateItemField(idx, 'descuento', e.target.value)} className="w-full text-center font-black text-[11px] bg-slate-50 rounded py-1" />
                     </div>
                     <div className="text-center">
@@ -330,11 +362,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                         />
                         <span className="font-black text-blue-700">%</span>
                       </div>
-                    </div>
-                    <div className="w-px h-8 bg-blue-200 mx-1" />
-                    <div className="text-right">
-                      <span className="text-[7px] font-black text-blue-400 uppercase block">Ahorro</span>
-                      <span className="text-xs font-black text-blue-600">-$ {formatCurrency(discountAmount)}</span>
                     </div>
                 </div>
 
