@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 
 /**
- * InvoiceFormSimple - v1.0.3 - Captura de teléfono de agente
+ * InvoiceFormSimple - v1.0.4 - Control de bultos vacíos si unidad_bulto es 0
  */
 
 const getLocalDateISO = () => {
@@ -56,7 +56,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   });
   
   const [items, setItems] = useState<any[]>([]);
-  const [selection, setSelection] = useState<any>({ id: '', bultos: 1, qty: 1, price: 0, disc: 0 });
+  const [selection, setSelection] = useState<any>({ id: '', bultos: '', qty: 1, price: 0, disc: 0 });
 
   const isEdit = !!initialData;
   const isLocked = useMemo(() => formData.estado === 'Cobrado', [formData.estado]);
@@ -153,7 +153,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
 
   const subtotal = useMemo(() => items.reduce((sum, it) => sum + (Number(it.totalLinea) || 0), 0), [items]);
   const discountAmount = useMemo(() => subtotal * (Number(formData.descuento_global || 0) / 100), [subtotal, formData.descuento_global]);
-  const totalFinal = useMemo(() => subtotal - discountAmount, [subtotal, discountAmount]);
+  const totalFinal = subtotal - discountAmount;
 
   const filteredClients = useMemo(() => {
     const term = clientSearch.toLowerCase().trim();
@@ -161,7 +161,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   }, [clients, clientSearch]);
 
   const selectClient = (c: any) => {
-    // Buscar el teléfono del agente en la lista de agentes
     const agentObj = agents.find((a: any) => a.nombre === c.agente);
     const agentTel = agentObj ? agentObj.telefono : '';
 
@@ -198,13 +197,17 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     const newItems = [...items];
     const it = { ...newItems[idx], [field]: value };
     const art = articles.find((a: any) => String(a.id) === String(it.articleId));
-    const ub = Number(art?.unidad_bulto || 1);
+    const ub = Number(art?.unidad_bulto) || 0;
     
     if (field === 'cantidad') {
       const numVal = Number(value);
       it.bultos = (ub > 0 && numVal % ub === 0) ? numVal / ub : '';
     } else if (field === 'bultos') {
-      it.cantidad = Number(value) * ub;
+      if (ub > 0) {
+        it.cantidad = Number(value) * ub;
+      } else {
+        it.bultos = ''; // Forzar vacío si ub es 0
+      }
     }
     
     const baseTotal = Number(it.cantidad) * Number(it.precioUnitario);
@@ -218,7 +221,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     if (!selection.id || isLocked) return;
     let newItem: any;
     if (selection.id === 'manual_blank') {
-      newItem = { id: Date.now(), articleId: null, descripcion: 'CARGA MANUAL...', cantidad: 1, bultos: 0, precioUnitario: 0, descuento: 0, totalLinea: 0, proveedor: 'MANUAL' };
+      newItem = { id: Date.now(), articleId: null, descripcion: 'CARGA MANUAL...', cantidad: 1, bultos: '', precioUnitario: 0, descuento: 0, totalLinea: 0, proveedor: 'MANUAL' };
     } else {
       const art = articles.find(a => String(a.id) === selection.id);
       if (!art) return;
@@ -228,7 +231,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
         articleId: art.id, 
         descripcion: art.descripcion, 
         cantidad: Number(selection.qty), 
-        bultos: selection.bultos === '' ? 0 : Number(selection.bultos), 
+        bultos: selection.bultos === '' ? '' : Number(selection.bultos), 
         precioUnitario: Number(selection.price), 
         descuento: Number(selection.disc), 
         totalLinea: baseTotal * (1 - Number(selection.disc) / 100), 
@@ -236,7 +239,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       };
     }
     setItems([...items, newItem]);
-    setSelection({ id: '', bultos: 1, qty: 1, price: 0, disc: 0 });
+    setSelection({ id: '', bultos: '', qty: 1, price: 0, disc: 0 });
     setProductSearch('');
   };
 
@@ -311,7 +314,64 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
             </div>
           </div>
 
-          <div className="bg-[#417646] p-6 rounded-xl shadow-xl space-y-4"><div className="relative" ref={productSearchRef}><input type="text" value={productSearch} onChange={(e) => { setProductSearch(e.target.value); setShowProductResults(true); }} onFocus={() => setShowProductResults(true)} placeholder="BUSCAR PRODUCTOS (A-Z)..." className="w-full px-4 py-4 bg-white rounded-xl font-black text-[11px]" />{showProductResults && (<div className="absolute left-0 right-0 top-full mt-2 z-[99999] bg-white rounded-xl shadow-2xl border max-h-[300px] overflow-y-auto"><button onClick={() => { setProductSearch('CARGA MANUAL...'); setSelection({ id: 'manual_blank', price: 0, qty: 1, bultos: 0, disc: 0 }); setShowProductResults(false); }} className="w-full text-left p-4 bg-blue-50 font-black text-[11px] text-blue-700">+ AGREGAR ITEM MANUAL</button>{filteredArticles.map((a: any) => (<button key={a.id} onClick={() => { setProductSearch(a.descripcion); setSelection({ id: String(a.id), price: Number(a.precio_venta) || 0, qty: Number(a.unidad_bulto) || 1, bultos: 1, disc: 0 }); setShowProductResults(false); }} className="w-full text-left p-4 hover:bg-emerald-50 border-b flex justify-between items-center"><span className="text-[11px] font-black uppercase">{a.descripcion}</span><span className="text-[9px] font-black text-emerald-600">$ {formatCurrency(Number(a.precio_venta))}</span></button>))}</div>)}</div><div className="grid grid-cols-4 gap-4">{[{ label: 'BULTOS', field: 'bultos', val: selection.bultos },{ label: 'UNIDADES', field: 'qty', val: selection.qty },{ label: 'P. UNIT.', field: 'price', val: selection.price },{ label: 'DESC. %', field: 'disc', val: selection.disc }].map(inp => ( <div key={inp.field} className="text-center space-y-2"><label className="text-[7px] font-black text-white/70 uppercase block">{inp.label}</label><input type="number" value={inp.val} onChange={e => { const val = Number(e.target.value); if (selection.id && selection.id !== 'manual_blank') { const art = articles.find(a => String(a.id) === selection.id); const ub = Number(art?.unidad_bulto || 1); if (inp.field === 'bultos') setSelection({...selection, bultos: val, qty: val * ub}); else if (inp.field === 'qty') setSelection({...selection, qty: val, bultos: (ub > 0 && val % ub === 0) ? val / ub : ''}); else setSelection({...selection, [inp.field]: val}); } else { setSelection({...selection, [inp.field]: val}); } }} className="w-full py-3 bg-white rounded-xl font-black text-center text-xs" /></div>))}</div><button onClick={handleInsertItem} disabled={!selection.id || isLocked} className="w-full py-4 bg-slate-900/60 text-white rounded-xl font-black text-[10px] uppercase tracking-widest">INSERTAR EN LISTADO</button></div>
+          <div className="bg-[#417646] p-6 rounded-xl shadow-xl space-y-4">
+            <div className="relative" ref={productSearchRef}>
+              <input type="text" value={productSearch} onChange={(e) => { setProductSearch(e.target.value); setShowProductResults(true); }} onFocus={() => setShowProductResults(true)} placeholder="BUSCAR PRODUCTOS (A-Z)..." className="w-full px-4 py-4 bg-white rounded-xl font-black text-[11px]" />
+              {showProductResults && (
+                <div className="absolute left-0 right-0 top-full mt-2 z-[99999] bg-white rounded-xl shadow-2xl border max-h-[300px] overflow-y-auto">
+                  <button onClick={() => { setProductSearch('CARGA MANUAL...'); setSelection({ id: 'manual_blank', price: 0, qty: 1, bultos: '', disc: 0 }); setShowProductResults(false); }} className="w-full text-left p-4 bg-blue-50 font-black text-[11px] text-blue-700">+ AGREGAR ITEM MANUAL</button>
+                  {filteredArticles.map((a: any) => (
+                    <button key={a.id} onClick={() => { 
+                      setProductSearch(a.descripcion); 
+                      const ub = Number(a.unidad_bulto) || 0;
+                      setSelection({ 
+                        id: String(a.id), 
+                        price: Number(a.precio_venta) || 0, 
+                        qty: ub > 0 ? ub : 1, 
+                        bultos: ub > 0 ? 1 : '', 
+                        disc: 0 
+                      }); 
+                      setShowProductResults(false); 
+                    }} className="w-full text-left p-4 hover:bg-emerald-50 border-b flex justify-between items-center">
+                      <span className="text-[11px] font-black uppercase">{a.descripcion}</span>
+                      <span className="text-[9px] font-black text-emerald-600">$ {formatCurrency(Number(a.precio_venta))}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="grid grid-cols-4 gap-4">
+              {[{ label: 'BULTOS', field: 'bultos', val: selection.bultos },{ label: 'UNIDADES', field: 'qty', val: selection.qty },{ label: 'P. UNIT.', field: 'price', val: selection.price },{ label: 'DESC. %', field: 'disc', val: selection.disc }].map(inp => ( 
+                <div key={inp.field} className="text-center space-y-2">
+                  <label className="text-[7px] font-black text-white/70 uppercase block">{inp.label}</label>
+                  <input 
+                    type={inp.field === 'bultos' ? 'text' : 'number'} 
+                    value={inp.val} 
+                    onChange={e => { 
+                      const rawVal = e.target.value;
+                      const val = rawVal === '' ? '' : Number(rawVal); 
+                      if (selection.id && selection.id !== 'manual_blank') { 
+                        const art = articles.find(a => String(a.id) === selection.id); 
+                        const ub = Number(art?.unidad_bulto) || 0; 
+                        if (inp.field === 'bultos') {
+                          if (ub > 0) setSelection({...selection, bultos: val, qty: Number(val) * ub});
+                          else setSelection({...selection, bultos: '', qty: selection.qty});
+                        } else if (inp.field === 'qty') {
+                          const numQty = Number(val);
+                          setSelection({...selection, qty: val, bultos: (ub > 0 && numQty % ub === 0) ? numQty / ub : ''});
+                        } else {
+                          setSelection({...selection, [inp.field]: val});
+                        }
+                      } else { 
+                        setSelection({...selection, [inp.field]: val}); 
+                      } 
+                    }} className="w-full py-3 bg-white rounded-xl font-black text-center text-xs" 
+                  />
+                </div>
+              ))}
+            </div>
+            <button onClick={handleInsertItem} disabled={!selection.id || isLocked} className="w-full py-4 bg-slate-900/60 text-white rounded-xl font-black text-[10px] uppercase tracking-widest">INSERTAR EN LISTADO</button>
+          </div>
 
           <div className="space-y-2 pb-32">
             {items.map((it, idx) => (
@@ -325,7 +385,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                   <div className="grid grid-cols-5 gap-4 lg:w-[600px]">
                     <div className="text-center">
                       <p className="text-[6px] font-black text-slate-400 uppercase">Bultos</p>
-                      <input type="number" value={it.bultos} onChange={e => updateItemField(idx, 'bultos', e.target.value)} className="w-full text-center font-black text-[11px] bg-slate-50 rounded py-1" />
+                      <input type="text" value={it.bultos} onChange={e => updateItemField(idx, 'bultos', e.target.value)} className="w-full text-center font-black text-[11px] bg-slate-50 rounded py-1" />
                     </div>
                     <div className="text-center">
                       <p className="text-[6px] font-black text-slate-400 uppercase">Unidades</p>
