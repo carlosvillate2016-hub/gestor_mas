@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 
 /**
- * InvoiceFormSimple - v1.0.2 - Sincronización forzada
+ * InvoiceFormSimple - v1.0.3 - Captura de teléfono de agente
  */
 
 const getLocalDateISO = () => {
@@ -161,6 +161,10 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   }, [clients, clientSearch]);
 
   const selectClient = (c: any) => {
+    // Buscar el teléfono del agente en la lista de agentes
+    const agentObj = agents.find((a: any) => a.nombre === c.agente);
+    const agentTel = agentObj ? agentObj.telefono : '';
+
     setFormData(prev => ({
       ...prev,
       cliente: c.razon_social || '',
@@ -169,6 +173,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       cuit: c.cuit || '',
       cliente_id: c.id,
       agente_nombre: c.agente || '',
+      agente_tel: agentTel,
       transportista_nombre: c.transportista || '',
       cliente_tel: c.telefono || '',
       cliente_localidad: c.localidad || '',
