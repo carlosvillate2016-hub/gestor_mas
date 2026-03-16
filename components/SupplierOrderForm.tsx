@@ -11,12 +11,12 @@ const getLocalDate = () => {
   }).format(new Date());
 };
 
+// Formato solicitado: 1.245,00
 const formatCurrency = (val: number) => {
-  const formatted = val.toLocaleString('es-AR', { 
+  return val.toLocaleString('es-AR', { 
     minimumFractionDigits: 2, 
     maximumFractionDigits: 2 
   });
-  return `$  ${formatted}`;
 };
 
 const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], providers = [], budgets = [], orders = [] }: any) => {
@@ -256,7 +256,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
                     </div>
                     <div className="bg-emerald-50 p-2 rounded-xl text-center flex flex-col justify-center border border-emerald-100">
                       <p className="text-[6px] font-black uppercase text-emerald-600">Total</p>
-                      <p className="font-black text-[10px] text-emerald-700 tracking-tighter">{formatCurrency(Number(it.total_costo))}</p>
+                      <p className="font-black text-[10px] text-emerald-700 tracking-tighter">$ {formatCurrency(Number(it.total_costo))}</p>
                     </div>
                   </div>
                   <button onClick={() => setItems(items.filter((_, i) => i !== idx))} disabled={isLocked} className="p-2 text-rose-300 hover:text-rose-500 transition-all lg:opacity-0 group-hover:opacity-100"><Trash2 size={18} /></button>
@@ -269,7 +269,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         <footer className="shrink-0 px-4 py-6 bg-white border-t flex flex-col md:flex-row items-center justify-between gap-4 shadow-2xl">
             <div className="bg-emerald-50 px-6 py-3 rounded-2xl border border-emerald-100 w-full md:w-auto text-center">
                 <span className="text-[7px] font-black text-emerald-600 uppercase tracking-widest mb-0.5 block">Total Operación</span>
-                <h3 className="text-xl font-black text-slate-900 tracking-tighter">{formatCurrency(Number(formData.total))}</h3>
+                <h3 className="text-xl font-black text-slate-900 tracking-tighter">$  {formatCurrency(Number(formData.total))}</h3>
             </div>
             {!isLocked && (
               <button 
@@ -292,7 +292,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
                  </div>
                  <h4 className="text-lg font-black text-rose-600 uppercase tracking-tighter mb-4">Confirmar Cancelación de Deuda</h4>
                  <p className="text-[11px] font-bold text-slate-700 leading-relaxed uppercase mb-8">
-                    ¿Desea cancelar la orden nº <span className="text-rose-600">#{formData.id || 'AUTO'}</span> del proveedor <span className="text-rose-600">{formData.proveedor}</span> por un importe de <span className="text-rose-600">{formatCurrency(formData.total)}</span>? si acepta quedará cancelada definitivamente.
+                    ¿Desea cancelar la orden nº <span className="text-rose-600">#{formData.id || 'AUTO'}</span> del proveedor <span className="text-rose-600">{formData.proveedor}</span> por un importe de <span className="text-rose-600">$  {formatCurrency(formData.total)}</span>? si acepta quedará cancelada definitivamente.
                  </p>
                  <div className="flex gap-3 w-full">
                     <button 

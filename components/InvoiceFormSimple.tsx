@@ -10,6 +10,7 @@ const getLocalDateISO = () => {
   }).format(new Date());
 };
 
+// Formato solicitado: 1.245,00
 const formatCurrency = (val: number) => {
   return val.toLocaleString('es-AR', { 
     minimumFractionDigits: 2, 
@@ -291,11 +292,11 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                       <input type="number" value={it.cantidad} onChange={e => updateItemField(idx, 'cantidad', e.target.value)} className="w-full text-center font-black text-[11px] bg-slate-50 rounded py-1" />
                     </div>
                     <div className="text-center">
-                      <p className="text-[6px] font-black text-slate-400 uppercase">Desc. %</p>
+                      <p className="text-[6px] font-black text-slate-400 uppercase">Descuento</p>
                       <input type="number" value={it.descuento} onChange={e => updateItemField(idx, 'descuento', e.target.value)} className="w-full text-center font-black text-[11px] bg-slate-50 rounded py-1" />
                     </div>
                     <div className="text-center">
-                      <p className="text-[6px] font-black text-slate-400 uppercase">P. Unidad</p>
+                      <p className="text-[6px] font-black text-slate-400 uppercase">Precio Unidad</p>
                       <input type="number" value={it.precioUnitario} onChange={e => updateItemField(idx, 'precioUnitario', e.target.value)} className="w-full text-center font-black text-[11px] bg-slate-50 rounded py-1" />
                     </div>
                     <div className="text-right">
