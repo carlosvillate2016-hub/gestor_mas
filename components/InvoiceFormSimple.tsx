@@ -290,11 +290,11 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                       <input type="number" value={it.cantidad} onChange={e => updateItemField(idx, 'cantidad', e.target.value)} className="w-full text-center font-black text-[11px] bg-slate-50 rounded py-1" />
                     </div>
                     <div className="text-center">
-                      <p className="text-[6px] font-black text-slate-400 uppercase">Desc. %</p>
+                      <p className="text-[6px] font-black text-slate-400 uppercase">Descuento</p>
                       <input type="number" value={it.descuento} onChange={e => updateItemField(idx, 'descuento', e.target.value)} className="w-full text-center font-black text-[11px] bg-slate-50 rounded py-1" />
                     </div>
                     <div className="text-center">
-                      <p className="text-[6px] font-black text-slate-400 uppercase">P. Unidad</p>
+                      <p className="text-[6px] font-black text-slate-400 uppercase">Precio Unidad</p>
                       <input type="number" value={it.precioUnitario} onChange={e => updateItemField(idx, 'precioUnitario', e.target.value)} className="w-full text-center font-black text-[11px] bg-slate-50 rounded py-1" />
                     </div>
                     <div className="text-right">
@@ -328,11 +328,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                         />
                         <span className="font-black text-blue-700">%</span>
                       </div>
-                    </div>
-                    <div className="w-px h-8 bg-blue-200 mx-1" />
-                    <div className="text-right">
-                      <span className="text-[7px] font-black text-blue-400 uppercase block">Ahorro</span>
-                      <span className="text-xs font-black text-blue-600">-$ {formatCurrency(discountAmount)}</span>
                     </div>
                 </div>
 
