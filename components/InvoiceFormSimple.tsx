@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 
 /**
- * InvoiceFormSimple - v1.0.4 - Control de bultos vacíos si unidad_bulto es 0
+ * InvoiceFormSimple - v1.0.5 - Control estricto de bultos vacíos si unidad_bulto es 0
  */
 
 const getLocalDateISO = () => {
@@ -206,7 +206,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       if (ub > 0) {
         it.cantidad = Number(value) * ub;
       } else {
-        it.bultos = ''; // Forzar vacío si ub es 0
+        it.bultos = ''; 
       }
     }
     
@@ -345,7 +345,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                 <div key={inp.field} className="text-center space-y-2">
                   <label className="text-[7px] font-black text-white/70 uppercase block">{inp.label}</label>
                   <input 
-                    type={inp.field === 'bultos' ? 'text' : 'number'} 
+                    type="text" 
                     value={inp.val} 
                     onChange={e => { 
                       const rawVal = e.target.value;

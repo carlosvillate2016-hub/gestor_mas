@@ -122,11 +122,10 @@ const ArticleForm: React.FC<ArticleFormProps> = ({ onCancel, onSave, initialData
         porcentaje: parseFloat(formData.porcentaje) || 0,
         precio_venta: parseFloat(formData.precio_venta) || 0,
         unidades: parseInt(formData.unidades) || 0,
-        unidad_bulto: parseInt(formData.unidad_bulto) || 1,
+        unidad_bulto: formData.unidad_bulto === '' ? 1 : parseInt(formData.unidad_bulto),
         cantidad_minima: parseInt(formData.cantidad_minima) || 5
       };
       
-      // Asegurar que el ID se pase correctamente para la actualización
       if (formData.id !== null && formData.id !== undefined && formData.id !== '') {
         payload.id = formData.id;
       }
