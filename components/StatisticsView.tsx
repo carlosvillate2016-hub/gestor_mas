@@ -133,7 +133,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     const safeArticles = Array.isArray(articles) ? articles : [];
     const safeOrders = Array.isArray(orders) ? orders : [];
 
-    // 1. Cálculo de Rentabilidad y Ventas (Mes Actual)
+    // 1. Cálculo de Rentabilidad y Ventas (Mes Actual) - EXCLUYENDO MANUALES
     safeBudgets.forEach(b => {
       if (b.estado === 'Anulado' || !b.fecha) return;
       const parts = b.fecha.split('-');
@@ -146,14 +146,16 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
         
         items.forEach((it: any) => {
+          // SOLO SUMAR SI TIENE articleId (PRODUCTO REAL)
           if (it.articleId) {
             const art = safeArticles.find((a: any) => String(a.id) === String(it.articleId));
             if (art) {
               const itemCost = (Number(it.cantidad || 0) * Number(art.costo || 0));
+              const itemRevenue = Number(it.totalLinea || 0);
               cost += itemCost;
+              revenue += itemRevenue;
             }
           }
-          revenue += Number(it.totalLinea || 0);
         });
 
         const profit = Math.round(revenue - cost);
@@ -162,17 +164,27 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         if (profit !== 0) activeDaysSet.add(dNum);
         
         if (b.fecha.startsWith(currentMonthStr)) {
-          // Sumamos el total del presupuesto directamente para coincidir con la tabla de ventas
-          vAcc += Number(b.total || revenue);
+          vAcc += revenue;
           vCostAcc += cost;
         }
       }
     });
 
-    // 2. Cálculo de Compras (Mes Actual)
+    // 2. Cálculo de Compras (Mes Actual) - EXCLUYENDO MANUALES
     safeOrders.forEach(o => {
       if (o.estado === 'Anulado' || !o.fecha || !o.fecha.startsWith(currentMonthStr)) return;
-      cAcc += Number(o.total || 0);
+      
+      let orderEffectiveTotal = 0;
+      const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
+      
+      items.forEach((it: any) => {
+        // SOLO SUMAR SI TIENE articleId (PRODUCTO REAL)
+        if (it.articleId) {
+          orderEffectiveTotal += Number(it.total_costo || it.totalLinea || 0);
+        }
+      });
+
+      cAcc += orderEffectiveTotal;
     });
 
     return { 
@@ -215,7 +227,18 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     
     safeOrders.filter(o => o.estado !== 'Anulado' && o.fecha && o.fecha.startsWith(currentMonthStr)).forEach(o => {
       const prov = o.proveedor || 'S/D';
-      map.set(prov, (map.get(prov) || 0) + Number(o.total || 0));
+      const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
+      
+      let effectiveTotal = 0;
+      items.forEach((it: any) => {
+        if (it.articleId) {
+          effectiveTotal += Number(it.total_costo || it.totalLinea || 0);
+        }
+      });
+
+      if (effectiveTotal > 0) {
+        map.set(prov, (map.get(prov) || 0) + effectiveTotal);
+      }
     });
 
     return Array.from(map.entries())
