@@ -21,8 +21,11 @@ interface Stop {
   lng: number;
 }
 
-const getLocalDateStr = () => {
-  return new Date().toLocaleDateString('sv-SE');
+// Helper para obtener fecha actual en Argentina (YYYY-MM-DD)
+const getArgentinaDate = () => {
+  return new Intl.DateTimeFormat('sv-SE', { 
+    timeZone: 'America/Argentina/Buenos_Aires' 
+  }).format(new Date());
 };
 
 const calculateDistance = (lat1: number, lon1: number, lat2: number, lon2: number) => {
@@ -49,7 +52,7 @@ const Dashboard: React.FC<any> = ({
   const [currentPos, setCurrentPos] = useState<{lat: number, lng: number} | null>(null);
   const [routeSheet, setRouteSheet] = useState<Stop[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
-  const [selectedRouteDate, setSelectedRouteDate] = useState(getLocalDateStr());
+  const [selectedRouteDate, setSelectedRouteDate] = useState(getArgentinaDate());
   
   const [editingStopId, setEditingStopId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState({ name: '', address: '' });

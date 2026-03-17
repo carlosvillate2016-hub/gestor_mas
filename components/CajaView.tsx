@@ -5,8 +5,11 @@ import {
   CheckCircle2, ShoppingCart, AlertCircle, Scale, Edit2, XCircle
 } from 'lucide-react';
 
-const getLocalDate = () => {
-  return new Date().toLocaleDateString('sv-SE');
+// Helper para obtener fecha actual en Argentina (YYYY-MM-DD)
+const getArgentinaDate = () => {
+  return new Intl.DateTimeFormat('sv-SE', { 
+    timeZone: 'America/Argentina/Buenos_Aires' 
+  }).format(new Date());
 };
 
 interface CajaViewProps {
@@ -18,7 +21,7 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [] }) => {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
-  const [selectedDate, setSelectedDate] = useState(getLocalDate());
+  const [selectedDate, setSelectedDate] = useState(getArgentinaDate());
 
   const [newMovement, setNewMovement] = useState({
     tipo: 'Ingreso',

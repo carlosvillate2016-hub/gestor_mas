@@ -27,6 +27,13 @@ import { generateSalesPDF } from './lib/salesPdfGenerator';
 
 const API_URL = './api.php';
 
+// Helper para obtener fecha actual en Argentina (YYYY-MM-DD)
+const getArgentinaDate = () => {
+  return new Intl.DateTimeFormat('sv-SE', { 
+    timeZone: 'America/Argentina/Buenos_Aires' 
+  }).format(new Date());
+};
+
 const App: React.FC = () => {
   useEffect(() => {
     if (window.location.protocol === 'http:' && !window.location.hostname.includes('localhost')) {
@@ -53,8 +60,9 @@ const App: React.FC = () => {
     isOpen: false, table: '', id: null, title: '', message: ''
   });
   
-  const [selectedOrderDate, setSelectedOrderDate] = useState(new Date().toISOString().split('T')[0]);
-  const [selectedVentaDate, setSelectedVentaDate] = useState(new Date().toISOString().split('T')[0]);
+  // Usar la fecha corregida para los filtros iniciales
+  const [selectedOrderDate, setSelectedOrderDate] = useState(getArgentinaDate());
+  const [selectedVentaDate, setSelectedVentaDate] = useState(getArgentinaDate());
   
   const [selectedOrderIds, setSelectedOrderIds] = useState<any[]>([]);
   const [selectedBudgetIds, setSelectedBudgetIds] = useState<any[]>([]);
@@ -83,7 +91,7 @@ const App: React.FC = () => {
 
     try {
       const results = await Promise.all(tables.map(async (t) => {
-        const res = await fetch(`${API_URL}?action=fetch&table=${t}&admin_id=${session.admin_id}`);
+        const res = await fetch(`${API_URL}?action=fetch&table=t&admin_id=${session.admin_id}`);
         return await res.json();
       }));
 
@@ -154,7 +162,6 @@ const App: React.FC = () => {
           it.totalLinea = Math.round(it.cantidad * it.precioUnitario * 100) / 100;
         });
 
-        // PRESERVAR CARGAS MANUALES: Buscar orden existente y extraer ítems manuales
         const existingOrder = allOrders.find(o => o.fecha === budgetDate && (o.proveedor || "").trim().toUpperCase() === pName && o.estado !== 'Pagado');
         let manualItems: any[] = [];
         if (existingOrder) {
@@ -162,7 +169,6 @@ const App: React.FC = () => {
           manualItems = oldItems.filter((it: any) => !it.articleId || it.isManual);
         }
 
-        // Combinar ítems de ventas con ítems manuales previos
         const finalItems = [...consolidatedItems, ...manualItems];
         const orderTotal = finalItems.reduce((acc, i) => acc + (Number(i.totalLinea) || Number(i.total_costo) || 0), 0);
 
