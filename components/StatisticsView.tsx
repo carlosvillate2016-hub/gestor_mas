@@ -63,29 +63,16 @@ const CustomDailyTooltip = ({ active, payload, label }: any) => {
     const item = payload[0];
     const dataKey = item.dataKey;
     if (!dataKey || !dataKey.startsWith('d')) return null;
-    const dayNum = dataKey.replace('d', '').padStart(2, '0');
+    const dayNum = dataKey.replace('d', '');
     const value = Number(item.value);
-    const color = item.color || item.fill;
     return (
-      <div className="bg-slate-950/95 backdrop-blur-xl p-6 rounded-[2.5rem] shadow-[0_20px_50px_rgba(0,0,0,0.5)] border border-white/10 flex flex-col items-center gap-4 animate-m3-fade-in min-w-[220px]">
-        <div className="flex flex-col items-center gap-2">
-            <div className="w-16 h-16 rounded-[1.5rem] flex items-center justify-center shadow-2xl border-2 border-white/20 mb-2" style={{ backgroundColor: color }}>
-              <span className="text-2xl font-black text-white drop-shadow-md">{dayNum}</span>
-            </div>
-            <div className="text-center">
-              <h4 className="text-[10px] font-black uppercase tracking-[0.3em] text-emerald-500/80 mb-1">{label}</h4>
-              <p className="text-[8px] font-black text-slate-500 uppercase tracking-widest">Balance del día</p>
-            </div>
+      <div className="bg-white p-4 rounded-2xl shadow-2xl border border-black/5 flex flex-col items-center gap-2 animate-m3-sheet">
+        <div className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-black text-sm shadow-lg" style={{ backgroundColor: item.color || item.fill }}>
+          {dayNum}
         </div>
-        <div className="w-full h-px bg-white/5 my-1" />
-        <div className="text-center flex flex-col items-center">
-           <span className={`text-3xl font-black tracking-tighter ${value >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-              {value >= 0 ? '+' : ''} ${value.toLocaleString('es-AR', { minimumFractionDigits: 2 })}
-           </span>
-           <div className="mt-2 px-4 py-1.5 bg-white/5 rounded-full border border-white/5 flex items-center gap-2">
-              <div className={`w-2 h-2 rounded-full ${value >= 0 ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400'}`} />
-              <span className="text-[9px] font-black text-slate-300 uppercase tracking-widest">Ventas - Compras</span>
-           </div>
+        <div className="text-center">
+          <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">{label}</p>
+          <p className="text-sm font-black text-slate-800">$ {value.toLocaleString('es-AR', { minimumFractionDigits: 2 })}</p>
         </div>
       </div>
     );
@@ -111,7 +98,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     const safeBudgets = Array.isArray(budgets) ? budgets : [];
     const safeOrders = Array.isArray(orders) ? orders : [];
 
-    // 1. Procesar Ventas (Ingresos)
+    // 1. Procesar Ventas (Ingresos Netos)
     safeBudgets.forEach(b => {
       if (b.estado === 'Anulado' || !b.fecha) return;
       const parts = b.fecha.split('-');
@@ -127,20 +114,14 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
           const qty = Number(it.cantidad || 0);
           const unitPrice = Number(it.precioUnitario || 0);
           const itemDisc = Number(it.descuento || 0);
-
-          // Venta neta del item con su descuento y el global
           const revenueAfterItemDisc = qty * unitPrice * (1 - itemDisc / 100);
-          const revenueNet = revenueAfterItemDisc * globalDiscFactor;
-          budgetNetRevenue += revenueNet;
+          budgetNetRevenue += revenueAfterItemDisc * globalDiscFactor;
         });
 
         months[mIdx][`d${dNum}`] += budgetNetRevenue;
         months[mIdx].total += budgetNetRevenue;
         if (budgetNetRevenue !== 0) activeDaysSet.add(dNum);
-        
-        if (b.fecha.startsWith(currentMonthStr)) {
-          vAcc += budgetNetRevenue;
-        }
+        if (b.fecha.startsWith(currentMonthStr)) vAcc += budgetNetRevenue;
       }
     });
 
@@ -158,14 +139,10 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
           orderTotal += Number(it.total_costo || it.totalLinea || 0);
         });
 
-        // Restamos la compra del balance diario
         months[mIdx][`d${dNum}`] -= orderTotal;
         months[mIdx].total -= orderTotal;
         if (orderTotal !== 0) activeDaysSet.add(dNum);
-
-        if (o.fecha.startsWith(currentMonthStr)) {
-          cAcc += orderTotal;
-        }
+        if (o.fecha.startsWith(currentMonthStr)) cAcc += orderTotal;
       }
     });
 
@@ -267,19 +244,16 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         <div className="h-[450px] lg:h-[600px] w-full overflow-x-auto scrollbar-hide">
           <div style={{ minWidth: '900px', height: '100%' }}>
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={profitChartData} margin={{ top: 60, right: 10, left: 0, bottom: 20 }} barGap="-100%">
+              <BarChart data={profitChartData} margin={{ top: 20, right: 10, left: 0, bottom: 20 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                 <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fontSize: 10, fontWeight: 900, fill: '#94a3b8'}} />
                 <YAxis hide={true} />
-                <Tooltip shared={false} content={<CustomDailyTooltip />} cursor={{ fill: 'rgba(0,0,0,0.02)', radius: 24 }} wrapperStyle={{ pointerEvents: 'none', zIndex: 1000 }} />
+                <Tooltip shared={false} content={<CustomDailyTooltip />} cursor={{ fill: 'rgba(0,0,0,0.02)', radius: 24 }} />
                 {registeredDays.map((d) => (
-                  <Bar key={`d${d}`} dataKey={`d${d}`} stackId="a" fill={DAY_PALETTE[d % DAY_PALETTE.length]} barSize={45} isAnimationActive={true}>
+                  <Bar key={`d${d}`} dataKey={`d${d}`} stackId="a" fill={DAY_PALETTE[d % DAY_PALETTE.length]} barSize={45} radius={[6, 6, 0, 0]}>
                     <LabelList dataKey={`d${d}`} content={({x, y, width, height, value}: any) => (value !== 0 && height > 16 ? (<text x={x + width/2} y={y + height/2} fill="#fff" textAnchor="middle" dominantBaseline="middle" style={{fontSize: 9, fontWeight: 900}}>{String(d).padStart(2,'0')}</text>) : null)} />
                   </Bar>
                 ))}
-                <Bar dataKey="total" fill="transparent" barSize={45} isAnimationActive={true}>
-                   <LabelList dataKey="total" position="top" content={({x, y, width, value}: any) => (value !== 0 ? (<text x={x + width/2} y={y - 15} fill={value >= 0 ? "#064e3b" : "#9f1239"} textAnchor="middle" style={{fontSize: 11, fontWeight: 950}}>${value.toLocaleString()}</text>) : null)} />
-                </Bar>
               </BarChart>
             </ResponsiveContainer>
           </div>
