@@ -106,6 +106,7 @@ const CustomDailyTooltip = ({ active, payload, label }: any) => {
 
 const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = [], orders = [], providers = [] }) => {
   const monthNames = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
+  const currentMonthStr = new Date().toISOString().slice(0, 7);
 
   const { profitChartData, registeredDays, totalVentasMes, totalComprasMes } = useMemo(() => {
     const months = Array(12).fill(0).map((_, i) => ({ 
@@ -116,7 +117,6 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     const activeDaysSet = new Set<number>();
     let vAcc = 0;
     let cAcc = 0;
-    const currentMonthStr = new Date().toISOString().slice(0, 7);
 
     const safeBudgets = Array.isArray(budgets) ? budgets : [];
     const safeArticles = Array.isArray(articles) ? articles : [];
@@ -153,20 +153,21 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       }
     });
 
-    // 2. Cálculo de Compras - Basado en ítems de órdenes
+    // 2. Cálculo de Compras - Basado en ítems de órdenes (Solo mes actual para el widget)
     safeOrders.forEach(o => {
-      if (o.estado === 'Anulado' || !o.fecha) return;
+      if (o.estado === 'Anulado' || !o.fecha || !o.fecha.startsWith(currentMonthStr)) return;
       
       let orderEffectiveTotal = 0;
       const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
       
       items.forEach((it: any) => {
         if (it.articleId) {
+          // Priorizamos total_costo que es el campo específico de órdenes de compra
           orderEffectiveTotal += Number(it.total_costo || it.totalLinea || 0);
         }
       });
 
-      if (o.fecha.startsWith(currentMonthStr)) cAcc += orderEffectiveTotal;
+      cAcc += orderEffectiveTotal;
     });
 
     return { 
@@ -175,7 +176,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       totalVentasMes: vAcc,
       totalComprasMes: cAcc
     };
-  }, [budgets, articles, orders]);
+  }, [budgets, articles, orders, currentMonthStr]);
 
   const articleStats = useMemo(() => {
     const profitMap = new Map();
@@ -206,7 +207,8 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     const map = new Map();
     const safeOrders = Array.isArray(orders) ? orders : [];
     
-    safeOrders.filter(o => o.estado !== 'Anulado').forEach(o => {
+    // FILTRAR POR MES ACTUAL para que coincida con el widget superior
+    safeOrders.filter(o => o.estado !== 'Anulado' && o.fecha && o.fecha.startsWith(currentMonthStr)).forEach(o => {
       const prov = o.proveedor || 'S/D';
       const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
       
@@ -226,7 +228,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       .map(([name, value]) => ({ name, value }))
       .sort((a, b) => b.value - a.value)
       .slice(0, 8);
-  }, [orders]);
+  }, [orders, currentMonthStr]);
 
   return (
     <div className="space-y-8 animate-m3-sheet max-w-7xl mx-auto px-1 sm:px-4 pb-32">
@@ -359,7 +361,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         </div>
 
         <div className="premium-card p-6 lg:p-10 bg-white shadow-xl border border-black/5">
-          <SectionHeader title="Compras por Proveedor" icon={Truck} color="blue" />
+          <SectionHeader title={`Compras por Proveedor (${monthNames[new Date().getMonth()]})`} icon={Truck} color="blue" />
           <div className="h-[380px]">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
