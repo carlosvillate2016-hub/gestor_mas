@@ -7,7 +7,7 @@ import {
   Users, Truck, TrendingUp, ShoppingBag, 
   Target, Package, AlertTriangle, ChevronRight, DollarSign,
   BarChart3, Calendar, PieChart as PieChartIcon, TrendingDown, Info,
-  ArrowUpRight, ArrowDownRight, UserPlus, Box, Clock
+  ArrowUpRight, ArrowDownRight, UserPlus, Box, Clock, BarChart2
 } from 'lucide-react';
 
 const DAY_PALETTE = [
@@ -23,7 +23,7 @@ const PROVIDER_COLORS = [
   '#f97316', '#14b8a6', '#f43f5e', '#84cc16', '#a855f7', '#0ea5e9'
 ];
 
-const StatWidget = memo(({ title, value, icon: Icon, gradient, borderShadow }: any) => (
+const StatWidget = memo(({ title, value, subValue, icon: Icon, gradient, borderShadow }: any) => (
   <div className={`p-6 rounded-[2.5rem] flex flex-col justify-between min-h-[160px] relative overflow-hidden transition-all hover:scale-[1.02] border-b-4 ${gradient} ${borderShadow} shadow-xl group`}>
     <div className="absolute inset-0 bg-gradient-to-tr from-white/10 to-transparent pointer-events-none" />
     
@@ -31,18 +31,18 @@ const StatWidget = memo(({ title, value, icon: Icon, gradient, borderShadow }: a
       <div className="w-12 h-12 bg-white/20 backdrop-blur-md rounded-2xl flex items-center justify-center shadow-lg border border-white/30 group-hover:rotate-12 transition-transform duration-300">
         <Icon size={24} className="text-white" />
       </div>
-      {title.includes('Ventas') ? (
-        <ArrowUpRight size={18} className="text-white/40" />
-      ) : title.includes('Compras') ? (
-        <ArrowDownRight size={18} className="text-white/40" />
-      ) : null}
     </div>
 
     <div className="z-10 mt-4">
       <p className="text-[10px] font-black text-white/70 uppercase tracking-widest mb-1">{title}</p>
-      <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tighter truncate drop-shadow-md">
+      <h3 className="text-xl sm:text-2xl font-black text-white tracking-tighter truncate drop-shadow-md">
         {value}
       </h3>
+      {subValue && (
+        <p className="text-[9px] font-bold text-white/60 uppercase mt-1 tracking-tighter">
+          {subValue}
+        </p>
+      )}
     </div>
 
     <Icon size={80} className="absolute -right-4 -bottom-4 opacity-5 text-white transform rotate-12" />
@@ -108,7 +108,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
   const monthNames = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
   const currentMonthStr = new Date().toISOString().slice(0, 7);
 
-  const { profitChartData, registeredDays, totalVentasMes, totalComprasMes } = useMemo(() => {
+  const { profitChartData, registeredDays, totalVentasMes, totalVentasCostoMes, totalComprasMes } = useMemo(() => {
     const months = Array(12).fill(0).map((_, i) => ({ 
       name: monthNames[i], 
       total: 0, 
@@ -116,13 +116,14 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     }));
     const activeDaysSet = new Set<number>();
     let vAcc = 0;
+    let vCostAcc = 0;
     let cAcc = 0;
 
     const safeBudgets = Array.isArray(budgets) ? budgets : [];
     const safeArticles = Array.isArray(articles) ? articles : [];
     const safeOrders = Array.isArray(orders) ? orders : [];
 
-    // 1. Cálculo de Rentabilidad (Ventas) - Ignorando Cargas Manuales
+    // 1. Cálculo de Rentabilidad y Ventas (Mes Actual)
     safeBudgets.forEach(b => {
       if (b.estado === 'Anulado' || !b.fecha) return;
       const parts = b.fecha.split('-');
@@ -138,8 +139,10 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
           if (it.articleId) {
             const art = safeArticles.find((a: any) => String(a.id) === String(it.articleId));
             if (art) {
-              cost += (Number(it.cantidad || 0) * Number(art.costo || 0));
-              revenue += Number(it.totalLinea || 0);
+              const itemCost = (Number(it.cantidad || 0) * Number(art.costo || 0));
+              const itemRevenue = Number(it.totalLinea || 0);
+              cost += itemCost;
+              revenue += itemRevenue;
             }
           }
         });
@@ -149,11 +152,14 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         months[mIdx].total += profit;
         if (profit !== 0) activeDaysSet.add(dNum);
         
-        if (b.fecha.startsWith(currentMonthStr)) vAcc += revenue;
+        if (b.fecha.startsWith(currentMonthStr)) {
+          vAcc += revenue;
+          vCostAcc += cost;
+        }
       }
     });
 
-    // 2. Cálculo de Compras - Basado en ítems de órdenes (Solo mes actual para el widget)
+    // 2. Cálculo de Compras (Mes Actual)
     safeOrders.forEach(o => {
       if (o.estado === 'Anulado' || !o.fecha || !o.fecha.startsWith(currentMonthStr)) return;
       
@@ -162,7 +168,6 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       
       items.forEach((it: any) => {
         if (it.articleId) {
-          // Priorizamos total_costo que es el campo específico de órdenes de compra
           orderEffectiveTotal += Number(it.total_costo || it.totalLinea || 0);
         }
       });
@@ -174,6 +179,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       profitChartData: months, 
       registeredDays: Array.from(activeDaysSet).sort((a,b) => a-b), 
       totalVentasMes: vAcc,
+      totalVentasCostoMes: vCostAcc,
       totalComprasMes: cAcc
     };
   }, [budgets, articles, orders, currentMonthStr]);
@@ -207,7 +213,6 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     const map = new Map();
     const safeOrders = Array.isArray(orders) ? orders : [];
     
-    // FILTRAR POR MES ACTUAL para que coincida con el widget superior
     safeOrders.filter(o => o.estado !== 'Anulado' && o.fecha && o.fecha.startsWith(currentMonthStr)).forEach(o => {
       const prov = o.proveedor || 'S/D';
       const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
@@ -235,30 +240,34 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
         <StatWidget 
-          title="Ventas Mes (Productos)" 
+          title="Ventas Mes (Ingresos)" 
           value={`$${totalVentasMes.toLocaleString()}`} 
+          subValue={`Costo Mercadería: $${totalVentasCostoMes.toLocaleString()}`}
           icon={TrendingUp} 
           gradient="bg-gradient-to-br from-emerald-500 to-teal-700" 
           borderShadow="border-teal-900 shadow-emerald-500/20"
         />
         <StatWidget 
-          title="Compras Mes (Productos)" 
+          title="Compras Mes (Inversión)" 
           value={`$${totalComprasMes.toLocaleString()}`} 
+          subValue="Total Pedidos Proveedor"
           icon={ShoppingBag} 
           gradient="bg-gradient-to-br from-blue-500 to-indigo-700" 
           borderShadow="border-indigo-900 shadow-blue-500/20"
         />
         <StatWidget 
-          title="Clientes" 
-          value={Array.isArray(clients) ? clients.length : 0} 
-          icon={UserPlus} 
-          gradient="bg-gradient-to-br from-amber-500 to-orange-700" 
-          borderShadow="border-orange-900 shadow-orange-500/20"
+          title="Rentabilidad Bruta" 
+          value={`$${(totalVentasMes - totalVentasCostoMes).toLocaleString()}`} 
+          subValue={`Margen: ${totalVentasMes > 0 ? ((totalVentasMes - totalVentasCostoMes) / totalVentasMes * 100).toFixed(1) : 0}%`}
+          icon={BarChart2} 
+          gradient="bg-gradient-to-br from-purple-500 to-indigo-800" 
+          borderShadow="border-indigo-950 shadow-purple-500/20"
         />
         <StatWidget 
-          title="Proveedores" 
-          value={Array.isArray(providers) ? providers.length : 0} 
-          icon={Truck} 
+          title="Stock Valorizado" 
+          value={`$${articles.reduce((acc: number, a: any) => acc + (Number(a.unidades || 0) * Number(a.costo || 0)), 0).toLocaleString()}`} 
+          subValue={`${articles.length} Artículos Activos`}
+          icon={Box} 
           gradient="bg-gradient-to-br from-slate-600 to-slate-800" 
           borderShadow="border-slate-950 shadow-slate-500/20"
         />
