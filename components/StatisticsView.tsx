@@ -23,7 +23,7 @@ const PROVIDER_COLORS = [
   '#f97316', '#14b8a6', '#f43f5e', '#84cc16', '#a855f7', '#0ea5e9'
 ];
 
-// Helper para obtener fecha actual en Argentina
+// Helper para obtener fecha actual en Argentina (Evita el salto de día a la noche)
 const getArgentinaDateStr = () => {
   return new Intl.DateTimeFormat('sv-SE', { 
     timeZone: 'America/Argentina/Buenos_Aires' 
@@ -141,31 +141,35 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       const dNum = parseInt(parts[2]);
       
       if (mIdx >= 0 && mIdx < 12) {
-        let cost = 0;
-        let revenue = 0;
+        let budgetProductRevenue = 0;
+        let budgetProductCost = 0;
         const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
         
         items.forEach((it: any) => {
           // SOLO SUMAR SI TIENE articleId (PRODUCTO REAL)
           if (it.articleId) {
             const art = safeArticles.find((a: any) => String(a.id) === String(it.articleId));
-            if (art) {
-              const itemCost = (Number(it.cantidad || 0) * Number(art.costo || 0));
-              const itemRevenue = Number(it.totalLinea || 0);
-              cost += itemCost;
-              revenue += itemRevenue;
-            }
+            const itemRevenue = Number(it.totalLinea || 0);
+            const itemCost = (Number(it.cantidad || 0) * Number(art?.costo || 0));
+            
+            budgetProductRevenue += itemRevenue;
+            budgetProductCost += itemCost;
           }
         });
 
-        const profit = Math.round(revenue - cost);
+        // Aplicar descuento global del presupuesto proporcionalmente a los productos
+        const globalDiscFactor = 1 - (Number(b.descuento_global || 0) / 100);
+        const finalRevenue = budgetProductRevenue * globalDiscFactor;
+        const finalCost = budgetProductCost;
+
+        const profit = Math.round(finalRevenue - finalCost);
         months[mIdx][`d${dNum}`] += profit;
         months[mIdx].total += profit;
         if (profit !== 0) activeDaysSet.add(dNum);
         
         if (b.fecha.startsWith(currentMonthStr)) {
-          vAcc += revenue;
-          vCostAcc += cost;
+          vAcc += finalRevenue;
+          vCostAcc += finalCost;
         }
       }
     });
@@ -174,17 +178,17 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     safeOrders.forEach(o => {
       if (o.estado === 'Anulado' || !o.fecha || !o.fecha.startsWith(currentMonthStr)) return;
       
-      let orderEffectiveTotal = 0;
+      let orderProductTotal = 0;
       const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
       
       items.forEach((it: any) => {
         // SOLO SUMAR SI TIENE articleId (PRODUCTO REAL)
         if (it.articleId) {
-          orderEffectiveTotal += Number(it.total_costo || it.totalLinea || 0);
+          orderProductTotal += Number(it.total_costo || it.totalLinea || 0);
         }
       });
 
-      cAcc += orderEffectiveTotal;
+      cAcc += orderProductTotal;
     });
 
     return { 
@@ -204,13 +208,18 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
 
     safeBudgets.filter(b => b.estado !== 'Anulado').forEach(b => {
       const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
+      const globalDiscFactor = 1 - (Number(b.descuento_global || 0) / 100);
+
       items.forEach((it: any) => {
         if (!it.articleId) return;
 
         const art = safeArticles.find((a: any) => String(a.id) === String(it.articleId));
         const desc = it.descripcion?.toUpperCase() || 'SIN NOMBRE';
         const qty = Number(it.cantidad || 0);
-        const gain = (Number(it.precioUnitario || 0) - Number(art?.costo || 0)) * qty;
+        
+        // Aplicamos el descuento global a la rentabilidad por producto
+        const itemRevenueNet = Number(it.precioUnitario || 0) * globalDiscFactor;
+        const gain = (itemRevenueNet - Number(art?.costo || 0)) * qty;
         
         profitMap.set(desc, (profitMap.get(desc) || 0) + gain);
         volumeMap.set(desc, (volumeMap.get(desc) || 0) + qty);
@@ -253,15 +262,15 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
         <StatWidget 
           title="Ventas Mes (Ingresos)" 
-          value={`$${totalVentasMes.toLocaleString()}`} 
-          subValue={`Costo Mercadería: $${totalVentasCostoMes.toLocaleString()}`}
+          value={`$${totalVentasMes.toLocaleString('es-AR', { minimumFractionDigits: 2 })}`} 
+          subValue={`Costo Mercadería: $${totalVentasCostoMes.toLocaleString('es-AR', { minimumFractionDigits: 2 })}`}
           icon={TrendingUp} 
           gradient="bg-gradient-to-br from-emerald-500 to-teal-700" 
           borderShadow="border-teal-900 shadow-emerald-500/20"
         />
         <StatWidget 
           title="Compras Mes (Inversión)" 
-          value={`$${totalComprasMes.toLocaleString()}`} 
+          value={`$${totalComprasMes.toLocaleString('es-AR', { minimumFractionDigits: 2 })}`} 
           subValue="Total Pedidos Proveedor"
           icon={ShoppingBag} 
           gradient="bg-gradient-to-br from-blue-500 to-indigo-700" 
@@ -269,7 +278,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         />
         <StatWidget 
           title="Rentabilidad Bruta" 
-          value={`$${(totalVentasMes - totalVentasCostoMes).toLocaleString()}`} 
+          value={`$${(totalVentasMes - totalVentasCostoMes).toLocaleString('es-AR', { minimumFractionDigits: 2 })}`} 
           subValue={`Margen: ${totalVentasMes > 0 ? ((totalVentasMes - totalVentasCostoMes) / totalVentasMes * 100).toFixed(1) : 0}%`}
           icon={BarChart2} 
           gradient="bg-gradient-to-br from-purple-500 to-indigo-800" 
@@ -277,7 +286,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         />
         <StatWidget 
           title="Stock Valorizado" 
-          value={`$${articles.reduce((acc: number, a: any) => acc + (Number(a.unidades || 0) * Number(a.costo || 0)), 0).toLocaleString()}`} 
+          value={`$${articles.reduce((acc: number, a: any) => acc + (Number(a.unidades || 0) * Number(a.costo || 0)), 0).toLocaleString('es-AR', { minimumFractionDigits: 2 })}`} 
           subValue={`${articles.length} Artículos Activos`}
           icon={Box} 
           gradient="bg-gradient-to-br from-slate-600 to-slate-800" 
