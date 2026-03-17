@@ -128,13 +128,18 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         items.forEach((it: any) => {
           if (it.articleId) {
             const art = safeArticles.find((a: any) => String(a.id) === String(it.articleId));
-            // El totalLinea ya tiene el descuento por ítem aplicado.
-            // Aplicamos el descuento global del presupuesto a esa línea.
-            const itemRevenueNet = Number(it.totalLinea || 0) * globalDiscFactor;
-            const itemCost = (Number(it.cantidad || 0) * Number(art?.costo || 0));
+            const qty = Number(it.cantidad || 0);
+            const unitPrice = Number(it.precioUnitario || 0);
+            const itemDisc = Number(it.descuento || 0);
+            const cost = Number(art?.costo || 0);
+
+            // Cálculo exacto: (Precio * Cantidad - Descuento Ítem) * Descuento Global
+            const revenueAfterItemDisc = qty * unitPrice * (1 - itemDisc / 100);
+            const revenueNet = revenueAfterItemDisc * globalDiscFactor;
+            const totalCost = qty * cost;
             
-            budgetProductRevenue += itemRevenueNet;
-            budgetProductCost += itemCost;
+            budgetProductRevenue += revenueNet;
+            budgetProductCost += totalCost;
           }
         });
 
@@ -184,11 +189,15 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         const art = safeArticles.find((a: any) => String(a.id) === String(it.articleId));
         const desc = it.descripcion?.toUpperCase() || 'SIN NOMBRE';
         const qty = Number(it.cantidad || 0);
+        const unitPrice = Number(it.precioUnitario || 0);
+        const itemDisc = Number(it.descuento || 0);
+        const cost = Number(art?.costo || 0);
         
-        // Rentabilidad = (Total Línea con descuento ítem * Descuento Global) - (Costo * Cantidad)
-        const lineRevenueNet = Number(it.totalLinea || 0) * globalDiscFactor;
-        const lineCostTotal = Number(art?.costo || 0) * qty;
-        const gain = lineRevenueNet - lineCostTotal;
+        // Rentabilidad exacta por artículo
+        const revenueAfterItemDisc = qty * unitPrice * (1 - itemDisc / 100);
+        const revenueNet = revenueAfterItemDisc * globalDiscFactor;
+        const totalCost = qty * cost;
+        const gain = revenueNet - totalCost;
         
         profitMap.set(desc, (profitMap.get(desc) || 0) + gain);
         volumeMap.set(desc, (volumeMap.get(desc) || 0) + qty);
