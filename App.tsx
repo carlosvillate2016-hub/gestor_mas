@@ -60,7 +60,6 @@ const App: React.FC = () => {
     isOpen: false, table: '', id: null, title: '', message: ''
   });
   
-  // Usar la fecha corregida para los filtros iniciales
   const [selectedOrderDate, setSelectedOrderDate] = useState(getArgentinaDate());
   const [selectedVentaDate, setSelectedVentaDate] = useState(getArgentinaDate());
   
@@ -91,13 +90,18 @@ const App: React.FC = () => {
 
     try {
       const results = await Promise.all(tables.map(async (t) => {
-        const res = await fetch(`${API_URL}?action=fetch&table=t&admin_id=${session.admin_id}`);
+        // CORRECCIÓN: Se usa ${t} para interpolar el nombre de la tabla correctamente
+        const res = await fetch(`${API_URL}?action=fetch&table=${t}&admin_id=${session.admin_id}`);
         return await res.json();
       }));
 
       setData((prev: any) => {
         const next = { ...prev };
-        tables.forEach((t, i) => { if (map[t] && !results[i].error) next[map[t]] = results[i]; });
+        tables.forEach((t, i) => { 
+          if (map[t] && !results[i].error) {
+            next[map[t]] = results[i]; 
+          }
+        });
         return next;
       });
     } catch (e: any) { 
