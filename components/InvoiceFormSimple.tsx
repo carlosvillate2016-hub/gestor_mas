@@ -4,16 +4,13 @@ import {
   Loader2, DollarSign, PlusCircle, UserPlus, GripVertical, Percent
 } from 'lucide-react';
 
-/**
- * InvoiceFormSimple - v1.0.5 - Control estricto de bultos vacíos si unidad_bulto es 0
- */
-
 const getLocalDateISO = () => {
   return new Intl.DateTimeFormat('sv-SE', { 
     timeZone: 'America/Argentina/Buenos_Aires' 
   }).format(new Date());
 };
 
+// REGLA GLOBAL: Miles y 2 decimales
 const formatCurrency = (val: number) => {
   return val.toLocaleString('es-AR', { 
     minimumFractionDigits: 2, 
@@ -185,11 +182,8 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   const handleClientInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
     setClientSearch(val);
-    if (formData.cliente_id) {
-      setFormData(prev => ({ ...prev, direccion: val }));
-    } else {
-      setShowClientResults(true);
-    }
+    if (formData.cliente_id) setFormData(prev => ({ ...prev, direccion: val }));
+    else setShowClientResults(true);
   };
 
   const updateItemField = (idx: number, field: string, value: any) => {
@@ -203,16 +197,12 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       const numVal = Number(value);
       it.bultos = (ub > 0 && numVal % ub === 0) ? numVal / ub : '';
     } else if (field === 'bultos') {
-      if (ub > 0) {
-        it.cantidad = Number(value) * ub;
-      } else {
-        it.bultos = ''; 
-      }
+      if (ub > 0) it.cantidad = Number(value) * ub;
+      else it.bultos = ''; 
     }
     
     const baseTotal = Number(it.cantidad) * Number(it.precioUnitario);
     it.totalLinea = baseTotal * (1 - (Number(it.descuento) || 0) / 100);
-    
     newItems[idx] = it;
     setItems(newItems);
   };
@@ -293,21 +283,11 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
           <div className="bg-white p-4 rounded-xl shadow-sm">
             <div className="relative" ref={clientSearchRef}>
               <label className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-2 block">Dirección de Entrega / Cliente (Editable)</label>
-              <input 
-                type="text" 
-                value={clientSearch} 
-                disabled={isLocked} 
-                onChange={handleClientInputChange} 
-                onFocus={() => !formData.cliente_id && setShowClientResults(true)} 
-                placeholder="Buscar cliente o escribir dirección..." 
-                className="w-full px-4 py-3 border border-slate-200 rounded-xl font-black text-[10px]" 
-              />
+              <input type="text" value={clientSearch} disabled={isLocked} onChange={handleClientInputChange} onFocus={() => !formData.cliente_id && setShowClientResults(true)} placeholder="Buscar cliente o escribir dirección..." className="w-full px-4 py-3 border border-slate-200 rounded-xl font-black text-[10px]" />
               {showClientResults && !formData.cliente_id && (
                 <div className="absolute left-0 right-0 top-full mt-1 z-[150] bg-white rounded-xl shadow-2xl border max-h-[250px] overflow-y-auto">
                   {filteredClients.map((c: any) => (
-                    <button key={c.id} onClick={() => selectClient(c)} className="w-full text-left p-3 hover:bg-emerald-50 border-b text-[10px] font-black uppercase">
-                      {c.razon_social} - {c.direccion || 'S/D'}
-                    </button>
+                    <button key={c.id} onClick={() => selectClient(c)} className="w-full text-left p-3 hover:bg-emerald-50 border-b text-[10px] font-black uppercase">{c.razon_social} - {c.direccion || 'S/D'}</button>
                   ))}
                 </div>
               )}
@@ -324,13 +304,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                     <button key={a.id} onClick={() => { 
                       setProductSearch(a.descripcion); 
                       const ub = Number(a.unidad_bulto) || 0;
-                      setSelection({ 
-                        id: String(a.id), 
-                        price: Number(a.precio_venta) || 0, 
-                        qty: ub > 0 ? ub : 1, 
-                        bultos: ub > 0 ? 1 : '', 
-                        disc: 0 
-                      }); 
+                      setSelection({ id: String(a.id), price: Number(a.precio_venta) || 0, qty: ub > 0 ? ub : 1, bultos: ub > 0 ? 1 : '', disc: 0 }); 
                       setShowProductResults(false); 
                     }} className="w-full text-left p-4 hover:bg-emerald-50 border-b flex justify-between items-center">
                       <span className="text-[11px] font-black uppercase">{a.descripcion}</span>
@@ -344,10 +318,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
               {[{ label: 'BULTOS', field: 'bultos', val: selection.bultos },{ label: 'UNIDADES', field: 'qty', val: selection.qty },{ label: 'P. UNIT.', field: 'price', val: selection.price },{ label: 'DESC. %', field: 'disc', val: selection.disc }].map(inp => ( 
                 <div key={inp.field} className="text-center space-y-2">
                   <label className="text-[7px] font-black text-white/70 uppercase block">{inp.label}</label>
-                  <input 
-                    type="text" 
-                    value={inp.val} 
-                    onChange={e => { 
+                  <input type="text" value={inp.val} onChange={e => {
                       const rawVal = e.target.value;
                       const val = rawVal === '' ? '' : Number(rawVal); 
                       if (selection.id && selection.id !== 'manual_blank') { 
@@ -359,14 +330,9 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                         } else if (inp.field === 'qty') {
                           const numQty = Number(val);
                           setSelection({...selection, qty: val, bultos: (ub > 0 && numQty % ub === 0) ? numQty / ub : ''});
-                        } else {
-                          setSelection({...selection, [inp.field]: val});
-                        }
-                      } else { 
-                        setSelection({...selection, [inp.field]: val}); 
-                      } 
-                    }} className="w-full py-3 bg-white rounded-xl font-black text-center text-xs" 
-                  />
+                        } else setSelection({...selection, [inp.field]: val});
+                      } else setSelection({...selection, [inp.field]: val}); 
+                    }} className="w-full py-3 bg-white rounded-xl font-black text-center text-xs" />
                 </div>
               ))}
             </div>
@@ -383,26 +349,11 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                     <input value={it.descripcion} onChange={e => updateItemField(idx, 'descripcion', e.target.value)} disabled={isLocked} className="w-full font-black text-[11px] uppercase bg-transparent outline-none" />
                   </div>
                   <div className="grid grid-cols-5 gap-4 lg:w-[600px]">
-                    <div className="text-center">
-                      <p className="text-[6px] font-black text-slate-400 uppercase">Bultos</p>
-                      <input type="text" value={it.bultos} onChange={e => updateItemField(idx, 'bultos', e.target.value)} className="w-full text-center font-black text-[11px] bg-slate-50 rounded py-1" />
-                    </div>
-                    <div className="text-center">
-                      <p className="text-[6px] font-black text-slate-400 uppercase">Unidades</p>
-                      <input type="number" value={it.cantidad} onChange={e => updateItemField(idx, 'cantidad', e.target.value)} className="w-full text-center font-black text-[11px] bg-slate-50 rounded py-1" />
-                    </div>
-                    <div className="text-center">
-                      <p className="text-[6px] font-black text-slate-400 uppercase">Desc. %</p>
-                      <input type="number" value={it.descuento} onChange={e => updateItemField(idx, 'descuento', e.target.value)} className="w-full text-center font-black text-[11px] bg-slate-50 rounded py-1" />
-                    </div>
-                    <div className="text-center">
-                      <p className="text-[6px] font-black text-slate-400 uppercase">Precio Unidad</p>
-                      <input type="number" value={it.precioUnitario} onChange={e => updateItemField(idx, 'precioUnitario', e.target.value)} className="w-full text-center font-black text-[11px] bg-slate-50 rounded py-1" />
-                    </div>
-                    <div className="text-right">
-                      <p className="text-[6px] font-black text-emerald-600 uppercase">Total</p>
-                      <p className="font-black text-[11px] text-emerald-700 mt-1">$ {formatCurrency(Number(it.totalLinea))}</p>
-                    </div>
+                    <div className="text-center"><p className="text-[6px] font-black text-slate-400 uppercase">Bultos</p><input type="text" value={it.bultos} onChange={e => updateItemField(idx, 'bultos', e.target.value)} className="w-full text-center font-black text-[11px] bg-slate-50 rounded py-1" /></div>
+                    <div className="text-center"><p className="text-[6px] font-black text-slate-400 uppercase">Unidades</p><input type="number" value={it.cantidad} onChange={e => updateItemField(idx, 'cantidad', e.target.value)} className="w-full text-center font-black text-[11px] bg-slate-50 rounded py-1" /></div>
+                    <div className="text-center"><p className="text-[6px] font-black text-slate-400 uppercase">Desc. %</p><input type="number" value={it.descuento} onChange={e => updateItemField(idx, 'descuento', e.target.value)} className="w-full text-center font-black text-[11px] bg-slate-50 rounded py-1" /></div>
+                    <div className="text-center"><p className="text-[6px] font-black text-slate-400 uppercase">Precio Unidad</p><input type="number" value={it.precioUnitario} onChange={e => updateItemField(idx, 'precioUnitario', e.target.value)} className="w-full text-center font-black text-[11px] bg-slate-50 rounded py-1" /></div>
+                    <div className="text-right"><p className="text-[6px] font-black text-emerald-600 uppercase">Total</p><p className="font-black text-[11px] text-emerald-700 mt-1">$ {formatCurrency(Number(it.totalLinea))}</p></div>
                   </div>
                 </div>
                 <button onClick={() => setItems(items.filter((_, i) => i !== idx))} disabled={isLocked} className="p-2 text-rose-300 hover:text-rose-500 lg:opacity-0 group-hover:opacity-100"><Trash2 size={16} /></button>
@@ -417,36 +368,16 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                     <span className="text-[7px] font-black text-slate-400 uppercase mb-0.5 block">Sub Total</span>
                     <h3 className="text-lg font-black text-slate-600 leading-none">$ {formatCurrency(subtotal)}</h3>
                 </div>
-                
                 <div className="bg-blue-50 px-5 py-3 rounded-2xl border border-blue-100 flex items-center gap-3">
-                    <div>
-                      <span className="text-[7px] font-black text-blue-600 uppercase mb-0.5 block">Descuento Global</span>
-                      <div className="flex items-center gap-1">
-                        <input 
-                          type="number" 
-                          value={formData.descuento_global} 
-                          onChange={e => setFormData({...formData, descuento_global: Number(e.target.value)})}
-                          className="w-12 bg-transparent font-black text-lg text-blue-700 outline-none"
-                        />
-                        <span className="font-black text-blue-700">%</span>
-                      </div>
-                    </div>
+                    <div><span className="text-[7px] font-black text-blue-600 uppercase mb-0.5 block">Descuento Global</span><div className="flex items-center gap-1"><input type="number" value={formData.descuento_global} onChange={e => setFormData({...formData, descuento_global: Number(e.target.value)})} className="w-12 bg-transparent font-black text-lg text-blue-700 outline-none" /><span className="font-black text-blue-700">%</span></div></div>
                 </div>
-
                 <div className="bg-emerald-50 px-6 py-3 rounded-2xl border border-emerald-100">
                     <span className="text-[7px] font-black text-emerald-600 uppercase mb-0.5 block">Total Operación</span>
                     <h3 className="text-xl lg:text-2xl font-black text-slate-900 leading-none tracking-tighter">$ {formatCurrency(totalFinal)}</h3>
                 </div>
             </div>
-
             {!isLocked && (
-               <button 
-                 onClick={() => onSave({...formData, items, total: totalFinal})}
-                 disabled={items.length === 0 || isSaving}
-                 className="w-full md:w-auto px-12 py-5 bg-[#417646] text-white rounded-2xl font-black text-xs uppercase tracking-widest shadow-xl flex items-center justify-center gap-2 active:scale-95 transition-all"
-               >
-                 {isSaving ? <Loader2 className="animate-spin" size={16} /> : 'Confirmar Venta'}
-               </button>
+               <button onClick={() => onSave({...formData, items, total: totalFinal})} disabled={items.length === 0 || isSaving} className="w-full md:w-auto px-12 py-5 bg-[#417646] text-white rounded-2xl font-black text-xs uppercase tracking-widest shadow-xl flex items-center justify-center gap-2 active:scale-95 transition-all">{isSaving ? <Loader2 className="animate-spin" size={16} /> : 'Confirmar Venta'}</button>
             )}
         </footer>
       </div>

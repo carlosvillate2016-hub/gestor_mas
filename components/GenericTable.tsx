@@ -91,23 +91,13 @@ const GenericTable: React.FC<GenericTableProps> = ({
     let result = Array.isArray(data) ? [...data] : [];
     
     if (showSearch && searchTerm) {
-      // Normalizamos el término de búsqueda para ignorar acentos
       const term = searchTerm.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-      
       result = result.filter(row => {
-        // Campos prioritarios para búsqueda: Nombre/Descripción y Dirección
         const searchFields = [
-          row.descripcion,
-          row.razon_social,
-          row.nombre_comercial,
-          row.nombre,
-          row.cliente,
-          row.direccion,
-          row.proveedor_direccion,
-          row.localidad,
-          row.empresa
+          row.descripcion, row.razon_social, row.nombre_comercial,
+          row.nombre, row.cliente, row.direccion, row.proveedor_direccion,
+          row.localidad, row.empresa
         ];
-
         return searchFields.some(field => 
           field && String(field).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(term)
         ) || Object.values(row).some(val => 
@@ -136,17 +126,20 @@ const GenericTable: React.FC<GenericTableProps> = ({
       try {
         const datePart = String(val).includes(' ') ? String(val).split(' ')[0] : (String(val).includes('T') ? String(val).split('T')[0] : String(val));
         const parts = datePart.split('-');
-        if (parts.length === 3) {
-          return `${parts[2].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${parts[0]}`;
-        }
+        if (parts.length === 3) return `${parts[2].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${parts[0]}`;
       } catch (e) { return val; }
     }
     
+    // REGLA ESTRICTA: Miles y 2 decimales para precios, costos y totales
     if (lowerCol.includes('total') || lowerCol.includes('precio') || lowerCol.includes('costo') || lowerCol === 'venta') {
-      return `$ ${Number(val).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      const numVal = Number(val) || 0;
+      return `$ ${numVal.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     }
 
-    if (lowerCol === 'porcentaje') return `${val}%`;
+    if (lowerCol === 'porcentaje' || lowerCol === 'comision') {
+      const numVal = Number(val) || 0;
+      return `${numVal.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
+    }
 
     if (lowerCol === 'estado') {
       const colors: any = { 
@@ -218,7 +211,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
                 value={searchTerm}
                 onChange={(e) => {
                   setSearchTerm(e.target.value);
-                  setCurrentPage(1); // Resetear a la primera página al buscar
+                  setCurrentPage(1);
                 }}
                 placeholder="BUSCAR POR NOMBRE O DIRECCIÓN..."
                 className="w-full pl-11 pr-4 py-2.5 bg-black/10 border border-white/5 rounded-xl font-black text-xs outline-none text-white placeholder:text-emerald-300/40 uppercase"

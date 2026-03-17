@@ -23,6 +23,8 @@ const PROVIDER_COLORS = [
   '#f97316', '#14b8a6', '#f43f5e', '#84cc16', '#a855f7', '#0ea5e9'
 ];
 
+const fN = (val: number) => val.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 const getArgentinaDateStr = () => {
   return new Intl.DateTimeFormat('sv-SE', { 
     timeZone: 'America/Argentina/Buenos_Aires' 
@@ -46,34 +48,14 @@ const StatWidget = memo(({ title, value, subValue, icon: Icon, gradient, borderS
   </div>
 ));
 
-const SectionHeader = ({ title, icon: Icon, color = "emerald" }: any) => (
-  <div className="flex items-center gap-4 mb-8">
-    <div className={`p-3 bg-${color}-50 rounded-2xl text-${color}-600 border border-${color}-100 shadow-sm`}>
-      <Icon size={24} />
-    </div>
-    <div>
-      <h3 className="font-black text-slate-800 text-sm sm:text-base uppercase tracking-[0.2em]">{title}</h3>
-      <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">Análisis de rendimiento institucional</p>
-    </div>
-  </div>
-);
-
 const CustomDailyTooltip = ({ active, payload, label }: any) => {
   if (active && payload && payload.length) {
     const item = payload[0];
-    const dataKey = item.dataKey;
-    if (!dataKey || !dataKey.startsWith('d')) return null;
-    const dayNum = dataKey.replace('d', '');
-    const value = Number(item.value);
+    const dayNum = item.dataKey.replace('d', '');
     return (
       <div className="bg-white p-4 rounded-2xl shadow-2xl border border-black/5 flex flex-col items-center gap-2 animate-m3-sheet">
-        <div className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-black text-sm shadow-lg" style={{ backgroundColor: item.color || item.fill }}>
-          {dayNum}
-        </div>
-        <div className="text-center">
-          <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">{label}</p>
-          <p className="text-sm font-black text-slate-800">$ {value.toLocaleString('es-AR', { minimumFractionDigits: 2 })}</p>
-        </div>
+        <div className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-black text-sm shadow-lg" style={{ backgroundColor: item.color || item.fill }}>{dayNum}</div>
+        <div className="text-center"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">{label}</p><p className="text-sm font-black text-slate-800">$ {fN(Number(item.value))}</p></div>
       </div>
     );
   }
@@ -86,172 +68,77 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
   const currentMonthStr = argToday.slice(0, 7);
 
   const { profitChartData, registeredDays, totalVentasMes, totalComprasMes } = useMemo(() => {
-    const months = Array(12).fill(0).map((_, i) => ({ 
-      name: monthNames[i], 
-      total: 0, 
-      ...Object.fromEntries(Array.from({length: 31}, (_, d) => [`d${d+1}`, 0])) 
-    }));
+    const months = Array(12).fill(0).map((_, i) => ({ name: monthNames[i], total: 0, ...Object.fromEntries(Array.from({length: 31}, (_, d) => [`d${d+1}`, 0])) }));
     const activeDaysSet = new Set<number>();
-    let vAcc = 0;
-    let cAcc = 0;
+    let vAcc = 0, cAcc = 0;
 
-    const safeBudgets = Array.isArray(budgets) ? budgets : [];
-    const safeOrders = Array.isArray(orders) ? orders : [];
-
-    // 1. Procesar Ventas (Solo artículos con articleId)
-    safeBudgets.forEach(b => {
+    budgets.forEach(b => {
       if (b.estado === 'Anulado' || !b.fecha) return;
       const parts = b.fecha.split('-');
-      const mIdx = parseInt(parts[1]) - 1;
-      const dNum = parseInt(parts[2]);
-      
+      const mIdx = parseInt(parts[1]) - 1, dNum = parseInt(parts[2]);
       if (mIdx >= 0 && mIdx < 12) {
-        let budgetNetRevenue = 0;
+        let net = 0;
         const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
-        const globalDiscFactor = 1 - (Number(b.descuento_global || 0) / 100);
-        
-        items.forEach((it: any) => {
-          // FILTRO ESTRICTO: Solo artículos de la lista
-          if (!it.articleId) return;
-
-          const qty = Number(it.cantidad || 0);
-          const unitPrice = Number(it.precioUnitario || 0);
-          const itemDisc = Number(it.descuento || 0);
-          const revenueAfterItemDisc = qty * unitPrice * (1 - itemDisc / 100);
-          budgetNetRevenue += revenueAfterItemDisc * globalDiscFactor;
-        });
-
-        months[mIdx][`d${dNum}`] += budgetNetRevenue;
-        months[mIdx].total += budgetNetRevenue;
-        if (budgetNetRevenue !== 0) activeDaysSet.add(dNum);
-        if (b.fecha.startsWith(currentMonthStr)) vAcc += budgetNetRevenue;
+        const factor = 1 - (Number(b.descuento_global || 0) / 100);
+        items.forEach((it: any) => { if (it.articleId) net += Number(it.cantidad || 0) * Number(it.precioUnitario || 0) * (1 - (Number(it.descuento || 0) / 100)) * factor; });
+        months[mIdx][`d${dNum}`] += net;
+        if (net !== 0) activeDaysSet.add(dNum);
+        if (b.fecha.startsWith(currentMonthStr)) vAcc += net;
       }
     });
 
-    // 2. Procesar Compras (Solo artículos con articleId)
-    safeOrders.forEach(o => {
+    orders.forEach(o => {
       if (o.estado === 'Anulado' || !o.fecha) return;
       const parts = o.fecha.split('-');
-      const mIdx = parseInt(parts[1]) - 1;
-      const dNum = parseInt(parts[2]);
-
+      const mIdx = parseInt(parts[1]) - 1, dNum = parseInt(parts[2]);
       if (mIdx >= 0 && mIdx < 12) {
-        let orderTotal = 0;
+        let ot = 0;
         const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
-        items.forEach((it: any) => {
-          // FILTRO ESTRICTO: Solo artículos de la lista
-          if (!it.articleId) return;
-          orderTotal += Number(it.total_costo || it.totalLinea || 0);
-        });
-
-        months[mIdx][`d${dNum}`] -= orderTotal;
-        months[mIdx].total -= orderTotal;
-        if (orderTotal !== 0) activeDaysSet.add(dNum);
-        if (o.fecha.startsWith(currentMonthStr)) cAcc += orderTotal;
+        items.forEach((it: any) => { if (it.articleId) ot += Number(it.total_costo || it.totalLinea || 0); });
+        months[mIdx][`d${dNum}`] -= ot;
+        if (ot !== 0) activeDaysSet.add(dNum);
+        if (o.fecha.startsWith(currentMonthStr)) cAcc += ot;
       }
     });
-
-    return { 
-      profitChartData: months, 
-      registeredDays: Array.from(activeDaysSet).sort((a,b) => a-b), 
-      totalVentasMes: vAcc,
-      totalComprasMes: cAcc
-    };
+    return { profitChartData: months, registeredDays: Array.from(activeDaysSet).sort((a,b) => a-b), totalVentasMes: vAcc, totalComprasMes: cAcc };
   }, [budgets, orders, currentMonthStr]);
 
   const articleStats = useMemo(() => {
-    const profitMap = new Map();
-    const volumeMap = new Map();
-    const safeBudgets = Array.isArray(budgets) ? budgets : [];
-    const safeArticles = Array.isArray(articles) ? articles : [];
-
-    safeBudgets.filter(b => b.estado !== 'Anulado').forEach(b => {
+    const pMap = new Map(), vMap = new Map();
+    budgets.filter(b => b.estado !== 'Anulado').forEach(b => {
       const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
-      const globalDiscFactor = 1 - (Number(b.descuento_global || 0) / 100);
-
+      const factor = 1 - (Number(b.descuento_global || 0) / 100);
       items.forEach((it: any) => {
         if (!it.articleId) return;
-        const art = safeArticles.find((a: any) => String(a.id) === String(it.articleId));
-        const desc = it.descripcion?.toUpperCase() || 'SIN NOMBRE';
-        const qty = Number(it.cantidad || 0);
-        const unitPrice = Number(it.precioUnitario || 0);
-        const itemDisc = Number(it.descuento || 0);
-        const cost = Number(art?.costo || 0);
-        
-        const revenueAfterItemDisc = qty * unitPrice * (1 - itemDisc / 100);
-        const revenueNet = revenueAfterItemDisc * globalDiscFactor;
-        const totalCost = qty * cost;
-        const gain = revenueNet - totalCost;
-        
-        profitMap.set(desc, (profitMap.get(desc) || 0) + gain);
-        volumeMap.set(desc, (volumeMap.get(desc) || 0) + qty);
+        const art = articles.find((a: any) => String(a.id) === String(it.articleId));
+        const gain = (Number(it.cantidad) * Number(it.precioUnitario) * (1 - (Number(it.descuento)/100)) * factor) - (Number(it.cantidad) * Number(art?.costo || 0));
+        pMap.set(it.descripcion, (pMap.get(it.descripcion) || 0) + gain);
+        vMap.set(it.descripcion, (vMap.get(it.descripcion) || 0) + Number(it.cantidad));
       });
     });
-    const profitData = Array.from(profitMap.entries()).map(([name, value]) => ({ name, value: Math.max(0, value) })).sort((a,b) => b.value - a.value).slice(0, 8);
-    const volumeData = Array.from(volumeMap.entries()).map(([name, value]) => ({ name, value })).sort((a,b) => b.value - a.value).slice(0, 8);
-    return { profitData, volumeData };
+    return { 
+      profitData: Array.from(pMap.entries()).map(([name, value]) => ({ name, value: Math.max(0, value) })).sort((a,b) => b.value - a.value).slice(0, 8),
+      volumeData: Array.from(vMap.entries()).map(([name, value]) => ({ name, value })).sort((a,b) => b.value - a.value).slice(0, 8)
+    };
   }, [budgets, articles]);
-
-  const providerStats = useMemo(() => {
-    const map = new Map();
-    const safeOrders = Array.isArray(orders) ? orders : [];
-    safeOrders.filter(o => o.estado !== 'Anulado' && o.fecha && o.fecha.startsWith(currentMonthStr)).forEach(o => {
-      const prov = o.proveedor || 'S/D';
-      const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
-      let effectiveTotal = 0;
-      items.forEach((it: any) => {
-        if (it.articleId) effectiveTotal += Number(it.total_costo || it.totalLinea || 0);
-      });
-      if (effectiveTotal > 0) map.set(prov, (map.get(prov) || 0) + effectiveTotal);
-    });
-    return Array.from(map.entries()).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value).slice(0, 8);
-  }, [orders, currentMonthStr]);
 
   return (
     <div className="space-y-8 animate-m3-sheet max-w-7xl mx-auto px-1 sm:px-4 pb-32">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-        <StatWidget 
-          title="Ventas Mes (Netas)" 
-          value={`$${totalVentasMes.toLocaleString('es-AR', { minimumFractionDigits: 2 })}`} 
-          subValue="Solo artículos de lista"
-          icon={TrendingUp} 
-          gradient="bg-gradient-to-br from-emerald-500 to-teal-700" 
-          borderShadow="border-teal-900 shadow-emerald-500/20"
-        />
-        <StatWidget 
-          title="Compras Mes (Inversión)" 
-          value={`$${totalComprasMes.toLocaleString('es-AR', { minimumFractionDigits: 2 })}`} 
-          subValue="Solo artículos de lista"
-          icon={ShoppingBag} 
-          gradient="bg-gradient-to-br from-blue-500 to-indigo-700" 
-          borderShadow="border-indigo-900 shadow-blue-500/20"
-        />
-        <StatWidget 
-          title="Cartera de Clientes" 
-          value={clients.length.toString()} 
-          subValue="Clientes Registrados"
-          icon={Users} 
-          gradient="bg-gradient-to-br from-purple-500 to-indigo-800" 
-          borderShadow="border-indigo-950 shadow-purple-500/20"
-        />
-        <StatWidget 
-          title="Red de Proveedores" 
-          value={providers.length.toString()} 
-          subValue="Proveedores Activos"
-          icon={Truck} 
-          gradient="bg-gradient-to-br from-slate-600 to-slate-800" 
-          borderShadow="border-slate-950 shadow-slate-500/20"
-        />
+        <StatWidget title="Ventas Mes" value={`$${fN(totalVentasMes)}`} subValue="Solo artículos lista" icon={TrendingUp} gradient="bg-gradient-to-br from-emerald-500 to-teal-700" borderShadow="border-teal-900 shadow-emerald-500/20" />
+        <StatWidget title="Compras Mes" value={`$${fN(totalComprasMes)}`} subValue="Solo artículos lista" icon={ShoppingBag} gradient="bg-gradient-to-br from-blue-500 to-indigo-700" borderShadow="border-indigo-950 shadow-blue-500/20" />
+        <StatWidget title="Clientes" value={clients.length.toLocaleString()} subValue="Cartera total" icon={Users} gradient="bg-gradient-to-br from-purple-500 to-indigo-800" borderShadow="border-indigo-950 shadow-purple-500/20" />
+        <StatWidget title="Proveedores" value={providers.length.toLocaleString()} subValue="Red activa" icon={Truck} gradient="bg-gradient-to-br from-slate-600 to-slate-800" borderShadow="border-slate-950 shadow-slate-500/20" />
       </div>
 
       <div className="premium-card p-6 lg:p-10 bg-white shadow-2xl border border-black/5">
-        <SectionHeader title="Balance Diario (Ventas Netas - Compras)" icon={Calendar} />
+        <div className="flex items-center gap-4 mb-8"><div className="p-3 bg-emerald-50 rounded-2xl text-emerald-600 shadow-sm"><Calendar size={24} /></div><div><h3 className="font-black text-slate-800 uppercase tracking-[0.2em]">Balance Diario</h3></div></div>
         <div className="h-[450px] lg:h-[600px] w-full overflow-x-auto scrollbar-hide">
           <div style={{ minWidth: '900px', height: '100%' }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={profitChartData} margin={{ top: 20, right: 10, left: 0, bottom: 20 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fontSize: 10, fontWeight: 900, fill: '#94a3b8'}} />
+                <XAxis dataKey="name" tick={{fontSize: 10, fontWeight: 900, fill: '#94a3b8'}} />
                 <YAxis hide={true} />
                 <Tooltip shared={false} content={<CustomDailyTooltip />} cursor={{ fill: 'rgba(0,0,0,0.02)', radius: 24 }} />
                 {registeredDays.map((d) => (
@@ -267,43 +154,14 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8">
         <div className="premium-card p-6 lg:p-10 bg-white shadow-xl border border-black/5">
-          <SectionHeader title="Rentabilidad por Producto" icon={Target} color="orange" />
           <div className="h-[380px]">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
-                <Pie data={articleStats.profitData} cx="50%" cy="50%" innerRadius="30%" outerRadius="65%" dataKey="value" stroke="none" isAnimationActive={true} label={({name, percent}) => `${name.split(' ')[0]} (${(percent * 100).toFixed(0)}%)`}>
+                <Pie data={articleStats.profitData} cx="50%" cy="50%" innerRadius="30%" outerRadius="65%" dataKey="value" stroke="none" label={({name, percent}) => `${name.split(' ')[0]} (${(percent * 100).toFixed(0)}%)`}>
                   {articleStats.profitData.map((_, i) => <Cell key={`c-${i}`} fill={DAY_PALETTE[i % DAY_PALETTE.length]} />)}
                 </Pie>
-                <Tooltip formatter={(val: any) => `$${val.toLocaleString()}`} isAnimationActive={true} />
-                <Legend verticalAlign="bottom" wrapperStyle={{fontSize: 8, fontWeight: 900, textTransform: 'uppercase', paddingTop: 20}} />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-        <div className="premium-card p-6 lg:p-10 bg-white shadow-xl border border-black/5">
-          <SectionHeader title="Top Ventas por Volumen" icon={Package} color="indigo" />
-          <div className="h-[380px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie data={articleStats.volumeData} cx="50%" cy="50%" outerRadius="70%" dataKey="value" stroke="none" isAnimationActive={true} label={({name, value}) => `${name.split(' ')[0]}: ${value}`}>
-                  {articleStats.volumeData.map((_, i) => <Cell key={`v-${i}`} fill={PROVIDER_COLORS[i % PROVIDER_COLORS.length]} />)}
-                </Pie>
-                <Tooltip formatter={(val: any) => `${val} Unid.`} isAnimationActive={true} />
-                <Legend verticalAlign="bottom" wrapperStyle={{fontSize: 8, fontWeight: 900, textTransform: 'uppercase', paddingTop: 20}} />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-        <div className="premium-card p-6 lg:p-10 bg-white shadow-xl border border-black/5">
-          <SectionHeader title={`Compras por Proveedor (${monthNames[new Date().getMonth()]})`} icon={Truck} color="blue" />
-          <div className="h-[380px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie data={providerStats} cx="50%" cy="50%" innerRadius="40%" outerRadius="70%" dataKey="value" stroke="none" isAnimationActive={true} label={({name, percent}) => `${name.split(' ')[0]} (${(percent * 100).toFixed(0)}%)`}>
-                  {providerStats.map((_, i) => <Cell key={`p-${i}`} fill={PROVIDER_COLORS[i % PROVIDER_COLORS.length]} />)}
-                </Pie>
-                <Tooltip formatter={(val: any) => `$${val.toLocaleString()}`} isAnimationActive={true} />
-                <Legend verticalAlign="bottom" wrapperStyle={{fontSize: 8, fontWeight: 900, textTransform: 'uppercase', paddingTop: 20}} />
+                <Tooltip formatter={(val: any) => `$${fN(val)}`} />
+                <Legend verticalAlign="bottom" wrapperStyle={{fontSize: 8, fontWeight: 900}} />
               </PieChart>
             </ResponsiveContainer>
           </div>
