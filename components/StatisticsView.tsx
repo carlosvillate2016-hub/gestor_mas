@@ -80,7 +80,7 @@ const CustomDailyTooltip = ({ active, payload, label }: any) => {
     const color = item.color || item.fill;
 
     return (
-      <div className="bg-slate-950/95 backdrop-blur-xl p-6 rounded-[2.5rem] shadow-[0_20px_50px_rgba(0,0,0,0.5)] border border-white/10 flex flex-col items-center gap-4 animate-m3-fade-in min-w-[220px]">
+      <div className="bg-slate-950/95 backdrop-blur-xl p-6 rounded-[2.5rem] shadow-[0_20px_50px_rgba(0,0,0,0.5)] border border-white/10 flex flex-col items-center gap-4 animate-m3-sheet min-w-[220px]">
         <div className="flex flex-col items-center gap-2">
             <div 
               className="w-16 h-16 rounded-[1.5rem] flex items-center justify-center shadow-2xl border-2 border-white/20 mb-2"
@@ -146,7 +146,6 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
         
         items.forEach((it: any) => {
-          // SOLO SUMAR SI TIENE articleId (PRODUCTO REAL)
           if (it.articleId) {
             const art = safeArticles.find((a: any) => String(a.id) === String(it.articleId));
             const itemRevenue = Number(it.totalLinea || 0);
@@ -157,7 +156,6 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
           }
         });
 
-        // Aplicar descuento global del presupuesto proporcionalmente a los productos
         const globalDiscFactor = 1 - (Number(b.descuento_global || 0) / 100);
         const finalRevenue = budgetProductRevenue * globalDiscFactor;
         const finalCost = budgetProductCost;
@@ -182,7 +180,6 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
       
       items.forEach((it: any) => {
-        // SOLO SUMAR SI TIENE articleId (PRODUCTO REAL)
         if (it.articleId) {
           orderProductTotal += Number(it.total_costo || it.totalLinea || 0);
         }
@@ -217,7 +214,6 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         const desc = it.descripcion?.toUpperCase() || 'SIN NOMBRE';
         const qty = Number(it.cantidad || 0);
         
-        // Aplicamos el descuento global a la rentabilidad por producto
         const itemRevenueNet = Number(it.precioUnitario || 0) * globalDiscFactor;
         const gain = (itemRevenueNet - Number(art?.costo || 0)) * qty;
         
@@ -277,18 +273,18 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
           borderShadow="border-indigo-900 shadow-blue-500/20"
         />
         <StatWidget 
-          title="Rentabilidad Bruta" 
-          value={`$${(totalVentasMes - totalVentasCostoMes).toLocaleString('es-AR', { minimumFractionDigits: 2 })}`} 
-          subValue={`Margen: ${totalVentasMes > 0 ? ((totalVentasMes - totalVentasCostoMes) / totalVentasMes * 100).toFixed(1) : 0}%`}
-          icon={BarChart2} 
+          title="Cartera de Clientes" 
+          value={clients.length.toString()} 
+          subValue="Clientes Registrados"
+          icon={Users} 
           gradient="bg-gradient-to-br from-purple-500 to-indigo-800" 
           borderShadow="border-indigo-950 shadow-purple-500/20"
         />
         <StatWidget 
-          title="Stock Valorizado" 
-          value={`$${articles.reduce((acc: number, a: any) => acc + (Number(a.unidades || 0) * Number(a.costo || 0)), 0).toLocaleString('es-AR', { minimumFractionDigits: 2 })}`} 
-          subValue={`${articles.length} Artículos Activos`}
-          icon={Box} 
+          title="Red de Proveedores" 
+          value={providers.length.toString()} 
+          subValue="Proveedores Activos"
+          icon={Truck} 
           gradient="bg-gradient-to-br from-slate-600 to-slate-800" 
           borderShadow="border-slate-950 shadow-slate-500/20"
         />
