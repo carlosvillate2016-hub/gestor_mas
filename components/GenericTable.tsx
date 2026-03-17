@@ -89,23 +89,16 @@ const GenericTable: React.FC<GenericTableProps> = ({
 
   const filteredData = useMemo(() => {
     let result = Array.isArray(data) ? [...data] : [];
-    
     if (showSearch && searchTerm) {
       const term = searchTerm.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
       result = result.filter(row => {
         const searchFields = [
-          row.descripcion, row.razon_social, row.nombre_comercial,
-          row.nombre, row.cliente, row.direccion, row.proveedor_direccion,
-          row.localidad, row.empresa
+          row.descripcion, row.razon_social, row.nombre_comercial, row.nombre, row.cliente, 
+          row.direccion, row.proveedor_direccion, row.localidad, row.empresa
         ];
-        return searchFields.some(field => 
-          field && String(field).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(term)
-        ) || Object.values(row).some(val => 
-          val && String(val).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(term)
-        );
+        return searchFields.some(field => field && String(field).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(term));
       });
     }
-
     return result.sort((a, b) => {
       const valA = String(findValueByColumnName(a, columns[0])).toUpperCase();
       const valB = String(findValueByColumnName(b, columns[0])).toUpperCase();
@@ -113,7 +106,6 @@ const GenericTable: React.FC<GenericTableProps> = ({
     });
   }, [data, searchTerm, showSearch, columns, findValueByColumnName]);
 
-  const totalPages = Math.ceil(filteredData.length / ROWS_PER_PAGE);
   const paginatedData = useMemo(() => {
     const start = (currentPage - 1) * ROWS_PER_PAGE;
     return filteredData.slice(start, start + ROWS_PER_PAGE);
@@ -121,7 +113,6 @@ const GenericTable: React.FC<GenericTableProps> = ({
 
   const formatCellValue = useCallback((val: any, colName: string): any => {
     const lowerCol = colName.toLowerCase();
-    
     if ((lowerCol.includes('fecha') || lowerCol.includes('modificacion') || lowerCol.includes('creacion')) && val && val !== '-') {
       try {
         const datePart = String(val).includes(' ') ? String(val).split(' ')[0] : (String(val).includes('T') ? String(val).split('T')[0] : String(val));
@@ -129,18 +120,14 @@ const GenericTable: React.FC<GenericTableProps> = ({
         if (parts.length === 3) return `${parts[2].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${parts[0]}`;
       } catch (e) { return val; }
     }
-    
-    // REGLA ESTRICTA: Miles y 2 decimales para precios, costos y totales
     if (lowerCol.includes('total') || lowerCol.includes('precio') || lowerCol.includes('costo') || lowerCol === 'venta') {
       const numVal = Number(val) || 0;
       return `$ ${numVal.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     }
-
     if (lowerCol === 'porcentaje' || lowerCol === 'comision') {
       const numVal = Number(val) || 0;
       return `${numVal.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
     }
-
     if (lowerCol === 'estado') {
       const colors: any = { 
         'Pagado': 'bg-emerald-600 text-white',
@@ -150,7 +137,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
         'Anulado': 'bg-rose-100 text-rose-600',
         'Cobrado': 'bg-blue-100 text-blue-700',
         'Firmado': 'bg-purple-100 text-purple-700',
-        'Saldo Pasado': 'bg-emerald-600 text-white'
+        'Saldo Pasado': 'bg-rose-600 text-white' // ESTADO EN COLOR ROJO
       };
       return <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest ${colors[val] || 'bg-gray-100 text-gray-500'}`}>{val}</span>;
     }
@@ -173,57 +160,31 @@ const GenericTable: React.FC<GenericTableProps> = ({
             </div>
             <h2 className="text-sm lg:text-base font-black uppercase tracking-tight truncate">{title}</h2>
           </div>
-          
           <div className="flex flex-wrap items-center justify-center md:justify-end gap-2 w-full md:w-auto">
             {beforeDateContent}
-            
             {enableDateFilter && onDateChange && (
               <div className="relative flex-1 min-w-[130px] md:flex-none md:w-40">
                 <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-300" size={16} />
-                <input 
-                  type="date" 
-                  value={selectedDate || ""} 
-                  onChange={(e) => onDateChange(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2.5 bg-black/20 border border-white/10 rounded-xl font-black text-[10px] outline-none text-white uppercase"
-                />
+                <input type="date" value={selectedDate || ""} onChange={(e) => onDateChange(e.target.value)} className="w-full pl-9 pr-3 py-2.5 bg-black/20 border border-white/10 rounded-xl font-black text-[10px] outline-none text-white uppercase" />
               </div>
             )}
-            
             {onAdd && (
-              <button 
-                onClick={onAdd} 
-                className="h-11 px-4 bg-white text-[#417646] rounded-xl flex items-center justify-center gap-2 shadow-xl active:scale-90 transition-all font-black text-[10px] uppercase tracking-widest shrink-0"
-              >
+              <button onClick={onAdd} className="h-11 px-4 bg-white text-[#417646] rounded-xl flex items-center justify-center gap-2 shadow-xl active:scale-90 transition-all font-black text-[10px] uppercase tracking-widest shrink-0">
                 <Plus size={18} strokeWidth={3} />
                 {addButtonLabel && <span className="hidden sm:inline">{addButtonLabel}</span>}
               </button>
             )}
-
             {afterAddContent}
           </div>
         </div>
-
         <div className="flex flex-col md:flex-row items-center gap-4 border-t border-white/10 pt-4">
           {showSearch && (
             <div className="relative w-full md:flex-1">
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-300" size={18} />
-              <input 
-                type="text"
-                value={searchTerm}
-                onChange={(e) => {
-                  setSearchTerm(e.target.value);
-                  setCurrentPage(1);
-                }}
-                placeholder="BUSCAR POR NOMBRE O DIRECCIÓN..."
-                className="w-full pl-11 pr-4 py-2.5 bg-black/10 border border-white/5 rounded-xl font-black text-xs outline-none text-white placeholder:text-emerald-300/40 uppercase"
-              />
+              <input type="text" value={searchTerm} onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }} placeholder="BUSCAR POR NOMBRE O DIRECCIÓN..." className="w-full pl-11 pr-4 py-2.5 bg-black/10 border border-white/5 rounded-xl font-black text-xs outline-none text-white placeholder:text-emerald-300/40 uppercase" />
             </div>
           )}
-          {extraHeaderContent && (
-            <div className="w-full md:w-auto shrink-0">
-               {extraHeaderContent}
-            </div>
-          )}
+          {extraHeaderContent && <div className="w-full md:w-auto shrink-0">{extraHeaderContent}</div>}
         </div>
       </div>
 
@@ -239,18 +200,12 @@ const GenericTable: React.FC<GenericTableProps> = ({
               <div key={rowId} className={`bg-white p-6 rounded-[2rem] shadow-md border-2 transition-all ${isSelected ? 'border-emerald-500 bg-emerald-50/30' : 'border-transparent'}`}>
                 <div className="flex justify-between items-start mb-4">
                   <div className="flex items-center gap-3">
-                    {enableSelection && (
-                      <button onClick={() => toggleSelectRow(rowId)} className="text-emerald-600">
-                        {isSelected ? <CheckSquare size={22}/> : <Square size={22} className="text-slate-200"/>}
-                      </button>
-                    )}
-                    <h3 className="font-black text-slate-800 uppercase text-sm leading-tight">
-                      {findValueByColumnName(row, columns[0])}
-                    </h3>
+                    {enableSelection && <button onClick={() => toggleSelectRow(rowId)} className="text-emerald-600">{isSelected ? <CheckSquare size={22}/> : <Square size={22} className="text-slate-200"/>}</button>}
+                    <h3 className="font-black text-slate-800 uppercase text-sm leading-tight">{findValueByColumnName(row, columns[0])}</h3>
                   </div>
                   <div className="flex gap-2">
                     {isForwarded ? (
-                      <div className="px-4 py-2 bg-emerald-600 text-white rounded-2xl flex items-center gap-2 shadow-lg animate-m3-fade-in">
+                      <div className="px-4 py-2 bg-rose-600 text-white rounded-2xl flex items-center gap-2 shadow-lg animate-m3-fade-in border border-rose-500">
                         <span className="text-[9px] font-black uppercase tracking-widest">A BTA SIGUIENTE</span>
                       </div>
                     ) : isFinalized ? (
@@ -270,9 +225,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
                   {columns.slice(1).map((col, cIdx) => (
                     <div key={cIdx} className="bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100 flex items-center gap-2">
                       <span className="text-[8px] font-black text-slate-400 uppercase tracking-tighter">{col}:</span>
-                      <span className="text-[10px] font-bold text-slate-700">
-                        {formatCellValue(findValueByColumnName(row, col), col)}
-                      </span>
+                      <span className="text-[10px] font-bold text-slate-700">{formatCellValue(findValueByColumnName(row, col), col)}</span>
                     </div>
                   ))}
                 </div>
@@ -285,12 +238,8 @@ const GenericTable: React.FC<GenericTableProps> = ({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50/50">
-                <th className="w-12 px-6 py-6 text-center">
-                   {enableSelection ? <div className="w-4 h-4 border-2 border-slate-200 rounded mx-auto" /> : null}
-                </th>
-                {columns.map((col, idx) => (
-                  <th key={idx} className="px-6 py-6 text-[10px] font-black text-slate-400 uppercase tracking-widest">{col}</th>
-                ))}
+                <th className="w-12 px-6 py-6 text-center">{enableSelection ? <div className="w-4 h-4 border-2 border-slate-200 rounded mx-auto" /> : null}</th>
+                {columns.map((col, idx) => <th key={idx} className="px-6 py-6 text-[10px] font-black text-slate-400 uppercase tracking-widest">{col}</th>)}
                 <th className="px-6 py-6 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right">Opciones</th>
               </tr>
             </thead>
@@ -304,21 +253,13 @@ const GenericTable: React.FC<GenericTableProps> = ({
                 return (
                   <tr key={rowId} className={`hover:bg-slate-50/50 transition-colors ${isSelected ? 'bg-emerald-50/30' : ''}`}>
                     <td className="px-6 py-5 text-center">
-                      {enableSelection && (
-                        <button onClick={() => toggleSelectRow(rowId)} className="text-emerald-600">
-                           {isSelected ? <CheckSquare size={20}/> : <Square size={20} className="text-slate-200"/>}
-                        </button>
-                      )}
+                      {enableSelection && <button onClick={() => toggleSelectRow(rowId)} className="text-emerald-600">{isSelected ? <CheckSquare size={20}/> : <Square size={20} className="text-slate-200"/>}</button>}
                     </td>
-                    {columns.map((col, colIdx) => (
-                      <td key={colIdx} className="px-6 py-5 text-[11px] font-bold text-slate-600 uppercase">
-                         {formatCellValue(findValueByColumnName(row, col), col)}
-                      </td>
-                    ))}
+                    {columns.map((col, colIdx) => <td key={colIdx} className="px-6 py-5 text-[11px] font-bold text-slate-600 uppercase">{formatCellValue(findValueByColumnName(row, col), col)}</td>)}
                     <td className="px-6 py-5 text-right">
                       <div className="flex justify-end gap-2">
                         {isForwarded ? (
-                          <div className="px-6 py-2 bg-emerald-600 text-white rounded-[2rem] flex items-center gap-2 shadow-lg animate-m3-fade-in border border-emerald-500">
+                          <div className="px-6 py-2 bg-rose-600 text-white rounded-[2rem] flex items-center gap-2 shadow-lg animate-m3-fade-in border border-rose-500">
                             <span className="text-[10px] font-black uppercase tracking-widest">A BTA SIGUIENTE</span>
                           </div>
                         ) : isFinalized ? (
@@ -341,13 +282,11 @@ const GenericTable: React.FC<GenericTableProps> = ({
           </table>
         </div>
       )}
-      {totalPages > 1 && (
-        <div className="flex justify-center items-center gap-6 py-4">
-          <button onClick={() => setCurrentPage(p => Math.max(1, p-1))} className="p-4 bg-white rounded-2xl shadow-md text-emerald-700 active:scale-90 transition-all"><ChevronLeft size={20}/></button>
-          <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Página {currentPage} de {totalPages}</span>
-          <button onClick={() => setCurrentPage(p => Math.min(totalPages, p+1))} className="p-4 bg-white rounded-2xl shadow-md text-emerald-700 active:scale-90 transition-all"><ChevronRight size={20}/></button>
-        </div>
-      )}
+      <div className="flex justify-center items-center gap-6 py-4">
+        <button onClick={() => setCurrentPage(p => Math.max(1, p-1))} className="p-4 bg-white rounded-2xl shadow-md text-emerald-700 active:scale-90 transition-all"><ChevronLeft size={20}/></button>
+        <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Página {currentPage} de {Math.ceil(filteredData.length / ROWS_PER_PAGE)}</span>
+        <button onClick={() => setCurrentPage(p => Math.min(Math.ceil(filteredData.length / ROWS_PER_PAGE), p+1))} className="p-4 bg-white rounded-2xl shadow-md text-emerald-700 active:scale-90 transition-all"><ChevronRight size={20}/></button>
+      </div>
     </div>
   );
 };

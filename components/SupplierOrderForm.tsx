@@ -110,34 +110,11 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
   const sortItemsByCategory = () => {
     const PRIORITY = [
-      'CAMISETAS',
-      'CAMISETAS CIUDAD',
-      'BOLSAS DE TELA',
-      'BOLSAS DE TELA PARA VINO',
-      'BOLSAS DE PAPEL PARA VINO',
-      'ARRANQUES CHICOS',
-      'ARRANQUES GRUESOS',
-      'ARRANQUES FINOS',
-      'PAPELES',
-      'LAMIMAS',
-      'LAMINAS',
-      'FILM',
-      'ETIQUETA BALANZA',
-      'TICKET',
-      'RESIDUOS',
-      'CONSORCIO',
-      'FREESER Y HORNO',
-      'FREEZER Y HORNO',
-      'ROLLOS OGAREÑOS',
-      'ROLLOS HOGAREÑOS',
-      'EXPANDIDOS',
-      'BANDEJAS MICRO',
-      'ETIQUETA MOTEX',
-      'CINTAS',
-      'DESCARTABLES',
-      'POLIPROPILENO',
-      'HILOS',
-      'RESMAS'
+      'CAMISETAS', 'CAMISETAS CIUDAD', 'BOLSAS DE TELA', 'BOLSAS DE TELA PARA VINO', 'BOLSAS DE PAPEL PARA VINO',
+      'ARRANQUES CHICOS', 'ARRANQUES GRUESOS', 'ARRANQUES FINOS', 'PAPELES', 'LAMIMAS', 'LAMINAS', 'FILM',
+      'ETIQUETA BALANZA', 'TICKET', 'RESIDUOS', 'CONSORCIO', 'FREESER Y HORNO', 'FREEZER Y HORNO',
+      'ROLLOS OGAREÑOS', 'ROLLOS HOGAREÑOS', 'EXPANDIDOS', 'BANDEJAS MICRO', 'ETIQUETA MOTEX', 'CINTAS',
+      'DESCARTABLES', 'POLIPROPILENO', 'HILOS', 'RESMAS'
     ];
 
     const normalize = (s: string) => String(s || '').toUpperCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -368,7 +345,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         </div>
       )}
 
-      {/* MODAL SALDO ACUMULADO */}
+      {/* MODAL SALDO ACUMULADO (DISEÑO VERDE ESMERALDA) */}
       {showSaldoModal && (
         <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
            <div className="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-sm overflow-hidden animate-m3-sheet border-4 border-emerald-600">
@@ -378,7 +355,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
                  </div>
                  <h4 className="text-lg font-black text-emerald-600 uppercase tracking-tighter mb-4">Confirmar Saldo Pasado</h4>
                  <p className="text-[11px] font-bold text-emerald-600 leading-relaxed uppercase mb-8">
-                    ESTE SALDO PASARA A LA BOLETA DEL SIGUIENTE DIA SUMANDOSE A LAS COMPRAS
+                    ESTE SALDO. PASARA A LA BOLETA DEL SIGUIENTE DIA, SUMANDOSE A LAS COMPRAS
                  </p>
                  <div className="flex gap-3 w-full">
                     <button 
