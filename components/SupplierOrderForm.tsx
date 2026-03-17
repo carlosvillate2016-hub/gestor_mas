@@ -43,7 +43,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const providerSearchRef = useRef<HTMLDivElement>(null);
 
   const isEdit = !!initialData;
-  const isLocked = useMemo(() => formData.estado === 'Pagado', [formData.estado]);
+  const isLocked = useMemo(() => formData.estado === 'Pagado' || formData.estado === 'Saldo Pasado', [formData.estado]);
   
   const artMap = useMemo(() => new Map<string, any>((articles || []).map((a: any) => [String(a.id), a])), [articles]);
 
@@ -240,6 +240,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
                 <option value="A Pagar">A Pagar</option>
                 <option value="Parcial">Parcial</option>
                 <option value="Pagado">Pagado</option>
+                <option value="Saldo Pasado">Saldo Acumulado</option>
               </select>
             </div>
           </div>
