@@ -74,7 +74,7 @@ const CustomDailyTooltip = ({ active, payload, label }: any) => {
             </div>
             <div className="text-center">
               <h4 className="text-[10px] font-black uppercase tracking-[0.3em] text-emerald-500/80 mb-1">{label}</h4>
-              <p className="text-[8px] font-black text-slate-500 uppercase tracking-widest">Rentabilidad del día</p>
+              <p className="text-[8px] font-black text-slate-500 uppercase tracking-widest">Balance del día</p>
             </div>
         </div>
         <div className="w-full h-px bg-white/5 my-1" />
@@ -84,7 +84,7 @@ const CustomDailyTooltip = ({ active, payload, label }: any) => {
            </span>
            <div className="mt-2 px-4 py-1.5 bg-white/5 rounded-full border border-white/5 flex items-center gap-2">
               <div className={`w-2 h-2 rounded-full ${value >= 0 ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400'}`} />
-              <span className="text-[9px] font-black text-slate-300 uppercase tracking-widest">Balance Final</span>
+              <span className="text-[9px] font-black text-slate-300 uppercase tracking-widest">Ventas - Compras</span>
            </div>
         </div>
       </div>
@@ -98,7 +98,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
   const argToday = getArgentinaDateStr();
   const currentMonthStr = argToday.slice(0, 7);
 
-  const { profitChartData, registeredDays, totalVentasMes, totalVentasCostoMes, totalComprasMes } = useMemo(() => {
+  const { profitChartData, registeredDays, totalVentasMes, totalComprasMes } = useMemo(() => {
     const months = Array(12).fill(0).map((_, i) => ({ 
       name: monthNames[i], 
       total: 0, 
@@ -106,13 +106,12 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     }));
     const activeDaysSet = new Set<number>();
     let vAcc = 0;
-    let vCostAcc = 0;
     let cAcc = 0;
 
     const safeBudgets = Array.isArray(budgets) ? budgets : [];
-    const safeArticles = Array.isArray(articles) ? articles : [];
     const safeOrders = Array.isArray(orders) ? orders : [];
 
+    // 1. Procesar Ventas (Ingresos)
     safeBudgets.forEach(b => {
       if (b.estado === 'Anulado' || !b.fecha) return;
       const parts = b.fecha.split('-');
@@ -120,59 +119,63 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       const dNum = parseInt(parts[2]);
       
       if (mIdx >= 0 && mIdx < 12) {
-        let budgetProductRevenue = 0;
-        let budgetProductCost = 0;
+        let budgetNetRevenue = 0;
         const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
         const globalDiscFactor = 1 - (Number(b.descuento_global || 0) / 100);
         
         items.forEach((it: any) => {
-          if (it.articleId) {
-            const art = safeArticles.find((a: any) => String(a.id) === String(it.articleId));
-            const qty = Number(it.cantidad || 0);
-            const unitPrice = Number(it.precioUnitario || 0);
-            const itemDisc = Number(it.descuento || 0);
-            const cost = Number(art?.costo || 0);
+          const qty = Number(it.cantidad || 0);
+          const unitPrice = Number(it.precioUnitario || 0);
+          const itemDisc = Number(it.descuento || 0);
 
-            // Cálculo exacto: (Precio * Cantidad - Descuento Ítem) * Descuento Global
-            const revenueAfterItemDisc = qty * unitPrice * (1 - itemDisc / 100);
-            const revenueNet = revenueAfterItemDisc * globalDiscFactor;
-            const totalCost = qty * cost;
-            
-            budgetProductRevenue += revenueNet;
-            budgetProductCost += totalCost;
-          }
+          // Venta neta del item con su descuento y el global
+          const revenueAfterItemDisc = qty * unitPrice * (1 - itemDisc / 100);
+          const revenueNet = revenueAfterItemDisc * globalDiscFactor;
+          budgetNetRevenue += revenueNet;
         });
 
-        const profit = Math.round(budgetProductRevenue - budgetProductCost);
-        months[mIdx][`d${dNum}`] += profit;
-        months[mIdx].total += profit;
-        if (profit !== 0) activeDaysSet.add(dNum);
+        months[mIdx][`d${dNum}`] += budgetNetRevenue;
+        months[mIdx].total += budgetNetRevenue;
+        if (budgetNetRevenue !== 0) activeDaysSet.add(dNum);
         
         if (b.fecha.startsWith(currentMonthStr)) {
-          vAcc += budgetProductRevenue;
-          vCostAcc += budgetProductCost;
+          vAcc += budgetNetRevenue;
         }
       }
     });
 
+    // 2. Procesar Compras (Egresos)
     safeOrders.forEach(o => {
-      if (o.estado === 'Anulado' || !o.fecha || !o.fecha.startsWith(currentMonthStr)) return;
-      let orderProductTotal = 0;
-      const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
-      items.forEach((it: any) => {
-        if (it.articleId) orderProductTotal += Number(it.total_costo || it.totalLinea || 0);
-      });
-      cAcc += orderProductTotal;
+      if (o.estado === 'Anulado' || !o.fecha) return;
+      const parts = o.fecha.split('-');
+      const mIdx = parseInt(parts[1]) - 1;
+      const dNum = parseInt(parts[2]);
+
+      if (mIdx >= 0 && mIdx < 12) {
+        let orderTotal = 0;
+        const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
+        items.forEach((it: any) => {
+          orderTotal += Number(it.total_costo || it.totalLinea || 0);
+        });
+
+        // Restamos la compra del balance diario
+        months[mIdx][`d${dNum}`] -= orderTotal;
+        months[mIdx].total -= orderTotal;
+        if (orderTotal !== 0) activeDaysSet.add(dNum);
+
+        if (o.fecha.startsWith(currentMonthStr)) {
+          cAcc += orderTotal;
+        }
+      }
     });
 
     return { 
       profitChartData: months, 
       registeredDays: Array.from(activeDaysSet).sort((a,b) => a-b), 
       totalVentasMes: vAcc,
-      totalVentasCostoMes: vCostAcc,
       totalComprasMes: cAcc
     };
-  }, [budgets, articles, orders, currentMonthStr]);
+  }, [budgets, orders, currentMonthStr]);
 
   const articleStats = useMemo(() => {
     const profitMap = new Map();
@@ -193,7 +196,6 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         const itemDisc = Number(it.descuento || 0);
         const cost = Number(art?.costo || 0);
         
-        // Rentabilidad exacta por artículo
         const revenueAfterItemDisc = qty * unitPrice * (1 - itemDisc / 100);
         const revenueNet = revenueAfterItemDisc * globalDiscFactor;
         const totalCost = qty * cost;
@@ -227,9 +229,9 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     <div className="space-y-8 animate-m3-sheet max-w-7xl mx-auto px-1 sm:px-4 pb-32">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
         <StatWidget 
-          title="Ventas Mes (Ingresos)" 
+          title="Ventas Mes (Netas)" 
           value={`$${totalVentasMes.toLocaleString('es-AR', { minimumFractionDigits: 2 })}`} 
-          subValue={`Costo Mercadería: $${totalVentasCostoMes.toLocaleString('es-AR', { minimumFractionDigits: 2 })}`}
+          subValue="Ingresos con descuentos"
           icon={TrendingUp} 
           gradient="bg-gradient-to-br from-emerald-500 to-teal-700" 
           borderShadow="border-teal-900 shadow-emerald-500/20"
@@ -261,7 +263,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       </div>
 
       <div className="premium-card p-6 lg:p-10 bg-white shadow-2xl border border-black/5">
-        <SectionHeader title="Balance Anual de Rentabilidad (Sin Manuales)" icon={Calendar} />
+        <SectionHeader title="Balance Diario (Ventas Netas - Compras)" icon={Calendar} />
         <div className="h-[450px] lg:h-[600px] w-full overflow-x-auto scrollbar-hide">
           <div style={{ minWidth: '900px', height: '100%' }}>
             <ResponsiveContainer width="100%" height="100%">
@@ -272,11 +274,11 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
                 <Tooltip shared={false} content={<CustomDailyTooltip />} cursor={{ fill: 'rgba(0,0,0,0.02)', radius: 24 }} wrapperStyle={{ pointerEvents: 'none', zIndex: 1000 }} />
                 {registeredDays.map((d) => (
                   <Bar key={`d${d}`} dataKey={`d${d}`} stackId="a" fill={DAY_PALETTE[d % DAY_PALETTE.length]} barSize={45} isAnimationActive={true}>
-                    <LabelList dataKey={`d${d}`} content={({x, y, width, height, value}: any) => (value > 0 && height > 16 ? (<text x={x + width/2} y={y + height/2} fill="#fff" textAnchor="middle" dominantBaseline="middle" style={{fontSize: 9, fontWeight: 900}}>{String(d).padStart(2,'0')}</text>) : null)} />
+                    <LabelList dataKey={`d${d}`} content={({x, y, width, height, value}: any) => (value !== 0 && height > 16 ? (<text x={x + width/2} y={y + height/2} fill="#fff" textAnchor="middle" dominantBaseline="middle" style={{fontSize: 9, fontWeight: 900}}>{String(d).padStart(2,'0')}</text>) : null)} />
                   </Bar>
                 ))}
                 <Bar dataKey="total" fill="transparent" barSize={45} isAnimationActive={true}>
-                   <LabelList dataKey="total" position="top" content={({x, y, width, value}: any) => (value > 0 ? (<text x={x + width/2} y={y - 15} fill="#064e3b" textAnchor="middle" style={{fontSize: 11, fontWeight: 950}}>${value.toLocaleString()}</text>) : null)} />
+                   <LabelList dataKey="total" position="top" content={({x, y, width, value}: any) => (value !== 0 ? (<text x={x + width/2} y={y - 15} fill={value >= 0 ? "#064e3b" : "#9f1239"} textAnchor="middle" style={{fontSize: 11, fontWeight: 950}}>${value.toLocaleString()}</text>) : null)} />
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
