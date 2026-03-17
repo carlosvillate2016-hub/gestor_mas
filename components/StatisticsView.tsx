@@ -98,7 +98,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     const safeBudgets = Array.isArray(budgets) ? budgets : [];
     const safeOrders = Array.isArray(orders) ? orders : [];
 
-    // 1. Procesar Ventas (Solo artículos de la lista)
+    // 1. Procesar Ventas (Solo artículos con articleId)
     safeBudgets.forEach(b => {
       if (b.estado === 'Anulado' || !b.fecha) return;
       const parts = b.fecha.split('-');
@@ -111,7 +111,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         const globalDiscFactor = 1 - (Number(b.descuento_global || 0) / 100);
         
         items.forEach((it: any) => {
-          // FILTRO: Solo artículos con ID (excluye manuales)
+          // FILTRO ESTRICTO: Solo artículos de la lista
           if (!it.articleId) return;
 
           const qty = Number(it.cantidad || 0);
@@ -128,7 +128,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       }
     });
 
-    // 2. Procesar Compras (Solo artículos de la lista)
+    // 2. Procesar Compras (Solo artículos con articleId)
     safeOrders.forEach(o => {
       if (o.estado === 'Anulado' || !o.fecha) return;
       const parts = o.fecha.split('-');
@@ -139,7 +139,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         let orderTotal = 0;
         const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
         items.forEach((it: any) => {
-          // FILTRO: Solo artículos con ID (excluye manuales)
+          // FILTRO ESTRICTO: Solo artículos de la lista
           if (!it.articleId) return;
           orderTotal += Number(it.total_costo || it.totalLinea || 0);
         });
