@@ -23,6 +23,13 @@ const PROVIDER_COLORS = [
   '#f97316', '#14b8a6', '#f43f5e', '#84cc16', '#a855f7', '#0ea5e9'
 ];
 
+// Helper para obtener fecha actual en Argentina
+const getArgentinaDateStr = () => {
+  return new Intl.DateTimeFormat('sv-SE', { 
+    timeZone: 'America/Argentina/Buenos_Aires' 
+  }).format(new Date());
+};
+
 const StatWidget = memo(({ title, value, subValue, icon: Icon, gradient, borderShadow }: any) => (
   <div className={`p-6 rounded-[2.5rem] flex flex-col justify-between min-h-[160px] relative overflow-hidden transition-all hover:scale-[1.02] border-b-4 ${gradient} ${borderShadow} shadow-xl group`}>
     <div className="absolute inset-0 bg-gradient-to-tr from-white/10 to-transparent pointer-events-none" />
@@ -106,7 +113,10 @@ const CustomDailyTooltip = ({ active, payload, label }: any) => {
 
 const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = [], orders = [], providers = [] }) => {
   const monthNames = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
-  const currentMonthStr = new Date().toISOString().slice(0, 7);
+  
+  // Usar fecha de Argentina para determinar el mes actual
+  const argToday = getArgentinaDateStr();
+  const currentMonthStr = argToday.slice(0, 7);
 
   const { profitChartData, registeredDays, totalVentasMes, totalVentasCostoMes, totalComprasMes } = useMemo(() => {
     const months = Array(12).fill(0).map((_, i) => ({ 
@@ -140,11 +150,10 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
             const art = safeArticles.find((a: any) => String(a.id) === String(it.articleId));
             if (art) {
               const itemCost = (Number(it.cantidad || 0) * Number(art.costo || 0));
-              const itemRevenue = Number(it.totalLinea || 0);
               cost += itemCost;
-              revenue += itemRevenue;
             }
           }
+          revenue += Number(it.totalLinea || 0);
         });
 
         const profit = Math.round(revenue - cost);
@@ -153,7 +162,8 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         if (profit !== 0) activeDaysSet.add(dNum);
         
         if (b.fecha.startsWith(currentMonthStr)) {
-          vAcc += revenue;
+          // Sumamos el total del presupuesto directamente para coincidir con la tabla de ventas
+          vAcc += Number(b.total || revenue);
           vCostAcc += cost;
         }
       }
@@ -162,17 +172,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     // 2. Cálculo de Compras (Mes Actual)
     safeOrders.forEach(o => {
       if (o.estado === 'Anulado' || !o.fecha || !o.fecha.startsWith(currentMonthStr)) return;
-      
-      let orderEffectiveTotal = 0;
-      const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
-      
-      items.forEach((it: any) => {
-        if (it.articleId) {
-          orderEffectiveTotal += Number(it.total_costo || it.totalLinea || 0);
-        }
-      });
-
-      cAcc += orderEffectiveTotal;
+      cAcc += Number(o.total || 0);
     });
 
     return { 
@@ -215,18 +215,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     
     safeOrders.filter(o => o.estado !== 'Anulado' && o.fecha && o.fecha.startsWith(currentMonthStr)).forEach(o => {
       const prov = o.proveedor || 'S/D';
-      const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
-      
-      let effectiveTotal = 0;
-      items.forEach((it: any) => {
-        if (it.articleId) {
-          effectiveTotal += Number(it.total_costo || it.totalLinea || 0);
-        }
-      });
-
-      if (effectiveTotal > 0) {
-        map.set(prov, (map.get(prov) || 0) + effectiveTotal);
-      }
+      map.set(prov, (map.get(prov) || 0) + Number(o.total || 0));
     });
 
     return Array.from(map.entries())
