@@ -98,7 +98,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     const safeBudgets = Array.isArray(budgets) ? budgets : [];
     const safeOrders = Array.isArray(orders) ? orders : [];
 
-    // 1. Procesar Ventas (Ingresos Netos)
+    // 1. Procesar Ventas (Solo artículos de la lista)
     safeBudgets.forEach(b => {
       if (b.estado === 'Anulado' || !b.fecha) return;
       const parts = b.fecha.split('-');
@@ -111,6 +111,9 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         const globalDiscFactor = 1 - (Number(b.descuento_global || 0) / 100);
         
         items.forEach((it: any) => {
+          // FILTRO: Solo artículos con ID (excluye manuales)
+          if (!it.articleId) return;
+
           const qty = Number(it.cantidad || 0);
           const unitPrice = Number(it.precioUnitario || 0);
           const itemDisc = Number(it.descuento || 0);
@@ -125,7 +128,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       }
     });
 
-    // 2. Procesar Compras (Egresos)
+    // 2. Procesar Compras (Solo artículos de la lista)
     safeOrders.forEach(o => {
       if (o.estado === 'Anulado' || !o.fecha) return;
       const parts = o.fecha.split('-');
@@ -136,6 +139,8 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         let orderTotal = 0;
         const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
         items.forEach((it: any) => {
+          // FILTRO: Solo artículos con ID (excluye manuales)
+          if (!it.articleId) return;
           orderTotal += Number(it.total_costo || it.totalLinea || 0);
         });
 
@@ -208,7 +213,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         <StatWidget 
           title="Ventas Mes (Netas)" 
           value={`$${totalVentasMes.toLocaleString('es-AR', { minimumFractionDigits: 2 })}`} 
-          subValue="Ingresos con descuentos"
+          subValue="Solo artículos de lista"
           icon={TrendingUp} 
           gradient="bg-gradient-to-br from-emerald-500 to-teal-700" 
           borderShadow="border-teal-900 shadow-emerald-500/20"
@@ -216,7 +221,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         <StatWidget 
           title="Compras Mes (Inversión)" 
           value={`$${totalComprasMes.toLocaleString('es-AR', { minimumFractionDigits: 2 })}`} 
-          subValue="Total Pedidos Proveedor"
+          subValue="Solo artículos de lista"
           icon={ShoppingBag} 
           gradient="bg-gradient-to-br from-blue-500 to-indigo-700" 
           borderShadow="border-indigo-900 shadow-blue-500/20"
