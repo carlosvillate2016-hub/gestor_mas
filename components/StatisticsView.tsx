@@ -135,7 +135,6 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
         
         items.forEach((it: any) => {
-          // Solo procesar si tiene un articleId (no es manual)
           if (it.articleId) {
             const art = safeArticles.find((a: any) => String(a.id) === String(it.articleId));
             if (art) {
@@ -150,12 +149,11 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         months[mIdx].total += profit;
         if (profit !== 0) activeDaysSet.add(dNum);
         
-        // Acumulador para el widget de ventas del mes (solo productos registrados)
         if (b.fecha.startsWith(currentMonthStr)) vAcc += revenue;
       }
     });
 
-    // 2. Cálculo de Compras - Ignorando Cargas Manuales
+    // 2. Cálculo de Compras - Basado en ítems de órdenes
     safeOrders.forEach(o => {
       if (o.estado === 'Anulado' || !o.fecha) return;
       
@@ -163,7 +161,6 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
       
       items.forEach((it: any) => {
-        // Solo sumar si tiene articleId (no es manual)
         if (it.articleId) {
           orderEffectiveTotal += Number(it.total_costo || it.totalLinea || 0);
         }
@@ -189,7 +186,6 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     safeBudgets.filter(b => b.estado !== 'Anulado').forEach(b => {
       const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
       items.forEach((it: any) => {
-        // Ignorar ítems manuales en el top de productos
         if (!it.articleId) return;
 
         const art = safeArticles.find((a: any) => String(a.id) === String(it.articleId));
@@ -216,7 +212,6 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       
       let effectiveTotal = 0;
       items.forEach((it: any) => {
-        // Solo sumar ítems que no sean manuales
         if (it.articleId) {
           effectiveTotal += Number(it.total_costo || it.totalLinea || 0);
         }

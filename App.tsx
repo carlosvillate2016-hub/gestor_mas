@@ -154,8 +154,17 @@ const App: React.FC = () => {
           it.totalLinea = Math.round(it.cantidad * it.precioUnitario * 100) / 100;
         });
 
-        const orderTotal = consolidatedItems.reduce((acc, i) => acc + i.totalLinea, 0);
+        // PRESERVAR CARGAS MANUALES: Buscar orden existente y extraer ítems manuales
         const existingOrder = allOrders.find(o => o.fecha === budgetDate && (o.proveedor || "").trim().toUpperCase() === pName && o.estado !== 'Pagado');
+        let manualItems: any[] = [];
+        if (existingOrder) {
+          const oldItems = Array.isArray(existingOrder.items) ? existingOrder.items : (typeof existingOrder.items === 'string' ? JSON.parse(existingOrder.items) : []);
+          manualItems = oldItems.filter((it: any) => !it.articleId || it.isManual);
+        }
+
+        // Combinar ítems de ventas con ítems manuales previos
+        const finalItems = [...consolidatedItems, ...manualItems];
+        const orderTotal = finalItems.reduce((acc, i) => acc + (Number(i.totalLinea) || Number(i.total_costo) || 0), 0);
 
         const payload = {
           id: existingOrder ? existingOrder.id : null,
@@ -167,7 +176,7 @@ const App: React.FC = () => {
           fecha: budgetDate,
           total: Math.round(orderTotal * 100) / 100,
           estado: existingOrder ? existingOrder.estado : 'A Pagar',
-          items: consolidatedItems
+          items: finalItems
         };
 
         const res = await fetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
