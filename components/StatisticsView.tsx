@@ -23,6 +23,7 @@ const PROVIDER_COLORS = [
   '#f97316', '#14b8a6', '#f43f5e', '#84cc16', '#a855f7', '#0ea5e9'
 ];
 
+// REGLA GLOBAL: Miles y 2 decimales
 const fN = (val: number) => val.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const getArgentinaDateStr = () => {
@@ -48,10 +49,24 @@ const StatWidget = memo(({ title, value, subValue, icon: Icon, gradient, borderS
   </div>
 ));
 
+const SectionHeader = ({ title, icon: Icon, color = "emerald" }: any) => (
+  <div className="flex items-center gap-4 mb-8">
+    <div className={`p-3 bg-${color}-50 rounded-2xl text-${color}-600 border border-${color}-100 shadow-sm`}>
+      <Icon size={24} />
+    </div>
+    <div>
+      <h3 className="font-black text-slate-800 text-xs sm:text-sm uppercase tracking-[0.2em]">{title}</h3>
+      <p className="text-[8px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">Análisis de rendimiento</p>
+    </div>
+  </div>
+);
+
 const CustomDailyTooltip = ({ active, payload, label }: any) => {
   if (active && payload && payload.length) {
     const item = payload[0];
-    const dayNum = item.dataKey.replace('d', '');
+    const dataKey = item.dataKey;
+    if (!dataKey || !dataKey.startsWith('d')) return null;
+    const dayNum = dataKey.replace('d', '');
     return (
       <div className="bg-white p-4 rounded-2xl shadow-2xl border border-black/5 flex flex-col items-center gap-2 animate-m3-sheet">
         <div className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-black text-sm shadow-lg" style={{ backgroundColor: item.color || item.fill }}>{dayNum}</div>
@@ -68,7 +83,11 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
   const currentMonthStr = argToday.slice(0, 7);
 
   const { profitChartData, registeredDays, totalVentasMes, totalComprasMes } = useMemo(() => {
-    const months = Array(12).fill(0).map((_, i) => ({ name: monthNames[i], total: 0, ...Object.fromEntries(Array.from({length: 31}, (_, d) => [`d${d+1}`, 0])) }));
+    const months = Array(12).fill(0).map((_, i) => ({ 
+      name: monthNames[i], 
+      total: 0, 
+      ...Object.fromEntries(Array.from({length: 31}, (_, d) => [`d${d+1}`, 0])) 
+    }));
     const activeDaysSet = new Set<number>();
     let vAcc = 0, cAcc = 0;
 
@@ -122,6 +141,18 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     };
   }, [budgets, articles]);
 
+  const providerStats = useMemo(() => {
+    const map = new Map();
+    orders.filter(o => o.estado !== 'Anulado' && o.fecha && o.fecha.startsWith(currentMonthStr)).forEach(o => {
+      const prov = o.proveedor || 'S/D';
+      const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
+      let total = 0;
+      items.forEach((it: any) => { if (it.articleId) total += Number(it.total_costo || it.totalLinea || 0); });
+      if (total > 0) map.set(prov, (map.get(prov) || 0) + total);
+    });
+    return Array.from(map.entries()).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value).slice(0, 8);
+  }, [orders, currentMonthStr]);
+
   return (
     <div className="space-y-8 animate-m3-sheet max-w-7xl mx-auto px-1 sm:px-4 pb-32">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
@@ -154,13 +185,42 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8">
         <div className="premium-card p-6 lg:p-10 bg-white shadow-xl border border-black/5">
+          <SectionHeader title="Rentabilidad Producto" icon={Target} color="orange" />
           <div className="h-[380px]">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie data={articleStats.profitData} cx="50%" cy="50%" innerRadius="30%" outerRadius="65%" dataKey="value" stroke="none" label={({name, percent}) => `${name.split(' ')[0]} (${(percent * 100).toFixed(0)}%)`}>
                   {articleStats.profitData.map((_, i) => <Cell key={`c-${i}`} fill={DAY_PALETTE[i % DAY_PALETTE.length]} />)}
                 </Pie>
-                <Tooltip formatter={(val: any) => `$${fN(val)}`} />
+                <Tooltip formatter={(val: any) => `$ ${fN(val)}`} />
+                <Legend verticalAlign="bottom" wrapperStyle={{fontSize: 8, fontWeight: 900}} />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+        <div className="premium-card p-6 lg:p-10 bg-white shadow-xl border border-black/5">
+          <SectionHeader title="Volumen de Ventas" icon={Package} color="indigo" />
+          <div className="h-[380px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie data={articleStats.volumeData} cx="50%" cy="50%" outerRadius="70%" dataKey="value" stroke="none" label={({name, value}) => `${name.split(' ')[0]}: ${value}`}>
+                  {articleStats.volumeData.map((_, i) => <Cell key={`v-${i}`} fill={PROVIDER_COLORS[i % PROVIDER_COLORS.length]} />)}
+                </Pie>
+                <Tooltip formatter={(val: any) => `${Number(val).toLocaleString()} Unid.`} />
+                <Legend verticalAlign="bottom" wrapperStyle={{fontSize: 8, fontWeight: 900}} />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+        <div className="premium-card p-6 lg:p-10 bg-white shadow-xl border border-black/5">
+          <SectionHeader title="Compras Proveedor" icon={Truck} color="blue" />
+          <div className="h-[380px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie data={providerStats} cx="50%" cy="50%" innerRadius="40%" outerRadius="70%" dataKey="value" stroke="none" label={({name, percent}) => `${name.split(' ')[0]} (${(percent * 100).toFixed(0)}%)`}>
+                  {providerStats.map((_, i) => <Cell key={`p-${i}`} fill={PROVIDER_COLORS[i % PROVIDER_COLORS.length]} />)}
+                </Pie>
+                <Tooltip formatter={(val: any) => `$ ${fN(val)}`} />
                 <Legend verticalAlign="bottom" wrapperStyle={{fontSize: 8, fontWeight: 900}} />
               </PieChart>
             </ResponsiveContainer>
