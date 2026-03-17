@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { 
   X, Trash2, CheckCircle2, ShoppingCart, 
   Plus, ChevronDown, Save, Box, Loader2, AlertCircle,
-  Search, RefreshCw, MapPin, Calendar, ChevronRight, Package, DollarSign, GripVertical, ListFilter
+  Search, RefreshCw, MapPin, Calendar, ChevronRight, Package, DollarSign, GripVertical, ListFilter, Wallet
 } from 'lucide-react';
 
 const getLocalDate = () => {
@@ -36,6 +36,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const [selectedArtId, setSelectedArtId] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [showSaldoModal, setShowSaldoModal] = useState(false);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   
   const [providerSearch, setProviderSearch] = useState('');
@@ -187,12 +188,19 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const handleStatusChange = (e: any) => {
     const val = e.target.value;
     if (val === 'Pagado') setShowPaymentModal(true);
+    else if (val === 'Saldo Pasado') setShowSaldoModal(true);
     else setFormData({...formData, estado: val});
   };
 
   const confirmPayment = async () => {
     setIsSaving(true);
     try { await onSave({ ...formData, items, total: formData.total, estado: 'Pagado' }); onCancel(); }
+    catch (e) { console.error(e); } finally { setIsSaving(false); }
+  };
+
+  const confirmSaldoPasado = async () => {
+    setIsSaving(true);
+    try { await onSave({ ...formData, items, total: formData.total, estado: 'Saldo Pasado' }); onCancel(); }
     catch (e) { console.error(e); } finally { setIsSaving(false); }
   };
 
@@ -328,6 +336,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         </footer>
       </div>
 
+      {/* MODAL PAGADO */}
       {showPaymentModal && (
         <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
            <div className="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-sm overflow-hidden animate-m3-sheet border-4 border-rose-600">
@@ -349,6 +358,38 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
                     </button>
                     <button 
                       onClick={() => setShowPaymentModal(false)}
+                      className="flex-1 py-4 bg-slate-100 text-slate-500 font-black rounded-2xl hover:bg-slate-200 transition-all uppercase text-[10px] tracking-widest"
+                    >
+                       Cancelar
+                    </button>
+                 </div>
+              </div>
+           </div>
+        </div>
+      )}
+
+      {/* MODAL SALDO ACUMULADO */}
+      {showSaldoModal && (
+        <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
+           <div className="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-sm overflow-hidden animate-m3-sheet border-4 border-emerald-600">
+              <div className="p-8 flex flex-col items-center text-center">
+                 <div className="w-16 h-16 bg-emerald-50 text-emerald-600 rounded-[1.5rem] flex items-center justify-center mb-6">
+                    <Wallet size={32} />
+                 </div>
+                 <h4 className="text-lg font-black text-emerald-600 uppercase tracking-tighter mb-4">Confirmar Saldo Pasado</h4>
+                 <p className="text-[11px] font-bold text-emerald-600 leading-relaxed uppercase mb-8">
+                    ESTE SALDO PASARA A LA BOLETA DEL SIGUIENTE DIA SUMANDOSE A LAS COMPRAS
+                 </p>
+                 <div className="flex gap-3 w-full">
+                    <button 
+                      onClick={confirmSaldoPasado}
+                      disabled={isSaving}
+                      className="flex-1 py-4 bg-emerald-600 text-white font-black rounded-2xl shadow-xl active:scale-95 transition-all uppercase text-[10px] tracking-widest"
+                    >
+                       Siguiente
+                    </button>
+                    <button 
+                      onClick={() => setShowSaldoModal(false)}
                       className="flex-1 py-4 bg-slate-100 text-slate-500 font-black rounded-2xl hover:bg-slate-200 transition-all uppercase text-[10px] tracking-widest"
                     >
                        Cancelar
