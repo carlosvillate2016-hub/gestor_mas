@@ -91,18 +91,16 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     const activeDaysSet = new Set<number>();
     let vAcc = 0, cAcc = 0;
 
+    // Usamos el campo TOTAL directo para evitar errores por ítems manuales omitidos
     budgets.forEach(b => {
       if (b.estado === 'Anulado' || !b.fecha) return;
       const parts = b.fecha.split('-');
       const mIdx = parseInt(parts[1]) - 1, dNum = parseInt(parts[2]);
       if (mIdx >= 0 && mIdx < 12) {
-        let net = 0;
-        const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
-        const factor = 1 - (Number(b.descuento_global || 0) / 100);
-        items.forEach((it: any) => { if (it.articleId) net += Number(it.cantidad || 0) * Number(it.precioUnitario || 0) * (1 - (Number(it.descuento || 0) / 100)) * factor; });
-        months[mIdx][`d${dNum}`] += net;
-        if (net !== 0) activeDaysSet.add(dNum);
-        if (b.fecha.startsWith(currentMonthStr)) vAcc += net;
+        const docTotal = Number(b.total || 0);
+        months[mIdx][`d${dNum}`] += docTotal;
+        if (docTotal !== 0) activeDaysSet.add(dNum);
+        if (b.fecha.startsWith(currentMonthStr)) vAcc += docTotal;
       }
     });
 
@@ -111,12 +109,10 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       const parts = o.fecha.split('-');
       const mIdx = parseInt(parts[1]) - 1, dNum = parseInt(parts[2]);
       if (mIdx >= 0 && mIdx < 12) {
-        let ot = 0;
-        const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
-        items.forEach((it: any) => { if (it.articleId) ot += Number(it.total_costo || it.totalLinea || 0); });
-        months[mIdx][`d${dNum}`] -= ot;
-        if (ot !== 0) activeDaysSet.add(dNum);
-        if (o.fecha.startsWith(currentMonthStr)) cAcc += ot;
+        const docTotal = Number(o.total || 0);
+        months[mIdx][`d${dNum}`] -= docTotal;
+        if (docTotal !== 0) activeDaysSet.add(dNum);
+        if (o.fecha.startsWith(currentMonthStr)) cAcc += docTotal;
       }
     });
     return { profitChartData: months, registeredDays: Array.from(activeDaysSet).sort((a,b) => a-b), totalVentasMes: vAcc, totalComprasMes: cAcc };
@@ -145,10 +141,8 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     const map = new Map();
     orders.filter(o => o.estado !== 'Anulado' && o.fecha && o.fecha.startsWith(currentMonthStr)).forEach(o => {
       const prov = o.proveedor || 'S/D';
-      const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
-      let total = 0;
-      items.forEach((it: any) => { if (it.articleId) total += Number(it.total_costo || it.totalLinea || 0); });
-      if (total > 0) map.set(prov, (map.get(prov) || 0) + total);
+      const docTotal = Number(o.total || 0);
+      if (docTotal > 0) map.set(prov, (map.get(prov) || 0) + docTotal);
     });
     return Array.from(map.entries()).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value).slice(0, 8);
   }, [orders, currentMonthStr]);
@@ -156,8 +150,8 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
   return (
     <div className="space-y-8 animate-m3-sheet max-w-7xl mx-auto px-1 sm:px-4 pb-32">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-        <StatWidget title="Ventas Mes" value={`$${fN(totalVentasMes)}`} subValue="Solo artículos lista" icon={TrendingUp} gradient="bg-gradient-to-br from-emerald-500 to-teal-700" borderShadow="border-teal-900 shadow-emerald-500/20" />
-        <StatWidget title="Compras Mes" value={`$${fN(totalComprasMes)}`} subValue="Solo artículos lista" icon={ShoppingBag} gradient="bg-gradient-to-br from-blue-500 to-indigo-700" borderShadow="border-indigo-950 shadow-blue-500/20" />
+        <StatWidget title="Ventas Mes" value={`$${fN(totalVentasMes)}`} subValue="Total bruto facturado" icon={TrendingUp} gradient="bg-gradient-to-br from-emerald-500 to-teal-700" borderShadow="border-teal-900 shadow-emerald-500/20" />
+        <StatWidget title="Compras Mes" value={`$${fN(totalComprasMes)}`} subValue="Total bruto compras" icon={ShoppingBag} gradient="bg-gradient-to-br from-blue-500 to-indigo-700" borderShadow="border-indigo-950 shadow-blue-500/20" />
         <StatWidget title="Clientes" value={clients.length.toLocaleString()} subValue="Cartera total" icon={Users} gradient="bg-gradient-to-br from-purple-500 to-indigo-800" borderShadow="border-indigo-950 shadow-purple-500/20" />
         <StatWidget title="Proveedores" value={providers.length.toLocaleString()} subValue="Red activa" icon={Truck} gradient="bg-gradient-to-br from-slate-600 to-slate-800" borderShadow="border-slate-950 shadow-slate-500/20" />
       </div>
