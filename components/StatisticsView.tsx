@@ -91,28 +91,45 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     const activeDaysSet = new Set<number>();
     let vAcc = 0, cAcc = 0;
 
-    // Usamos el campo TOTAL directo para evitar errores por ítems manuales omitidos
+    // VENTAS: Filtramos ítems sin articleId (Carga Manual / Deuda)
     budgets.forEach(b => {
       if (b.estado === 'Anulado' || !b.fecha) return;
       const parts = b.fecha.split('-');
       const mIdx = parseInt(parts[1]) - 1, dNum = parseInt(parts[2]);
       if (mIdx >= 0 && mIdx < 12) {
-        const docTotal = Number(b.total || 0);
-        months[mIdx][`d${dNum}`] += docTotal;
-        if (docTotal !== 0) activeDaysSet.add(dNum);
-        if (b.fecha.startsWith(currentMonthStr)) vAcc += docTotal;
+        const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
+        // Sumar solo artículos con ID
+        const invTotal = items.reduce((acc: number, it: any) => {
+          if (!it.articleId) return acc;
+          return acc + (Number(it.totalLinea) || 0);
+        }, 0);
+        
+        // Aplicamos el descuento global proporcional al total de inventario
+        const factor = 1 - (Number(b.descuento_global || 0) / 100);
+        const finalDocTotal = invTotal * factor;
+
+        months[mIdx][`d${dNum}`] += finalDocTotal;
+        if (finalDocTotal !== 0) activeDaysSet.add(dNum);
+        if (b.fecha.startsWith(currentMonthStr)) vAcc += finalDocTotal;
       }
     });
 
+    // COMPRAS: Filtramos ítems sin articleId
     orders.forEach(o => {
       if (o.estado === 'Anulado' || !o.fecha) return;
       const parts = o.fecha.split('-');
       const mIdx = parseInt(parts[1]) - 1, dNum = parseInt(parts[2]);
       if (mIdx >= 0 && mIdx < 12) {
-        const docTotal = Number(o.total || 0);
-        months[mIdx][`d${dNum}`] -= docTotal;
-        if (docTotal !== 0) activeDaysSet.add(dNum);
-        if (o.fecha.startsWith(currentMonthStr)) cAcc += docTotal;
+        const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
+        // Sumar solo artículos con ID
+        const invTotal = items.reduce((acc: number, it: any) => {
+          if (!it.articleId) return acc;
+          return acc + (Number(it.total_costo) || Number(it.totalLinea) || 0);
+        }, 0);
+
+        months[mIdx][`d${dNum}`] -= invTotal;
+        if (invTotal !== 0) activeDaysSet.add(dNum);
+        if (o.fecha.startsWith(currentMonthStr)) cAcc += invTotal;
       }
     });
     return { profitChartData: months, registeredDays: Array.from(activeDaysSet).sort((a,b) => a-b), totalVentasMes: vAcc, totalComprasMes: cAcc };
@@ -141,8 +158,9 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     const map = new Map();
     orders.filter(o => o.estado !== 'Anulado' && o.fecha && o.fecha.startsWith(currentMonthStr)).forEach(o => {
       const prov = o.proveedor || 'S/D';
-      const docTotal = Number(o.total || 0);
-      if (docTotal > 0) map.set(prov, (map.get(prov) || 0) + docTotal);
+      const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
+      const invTotal = items.reduce((acc: number, it: any) => it.articleId ? acc + (Number(it.total_costo) || Number(it.totalLinea) || 0) : acc, 0);
+      if (invTotal > 0) map.set(prov, (map.get(prov) || 0) + invTotal);
     });
     return Array.from(map.entries()).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value).slice(0, 8);
   }, [orders, currentMonthStr]);
@@ -150,14 +168,14 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
   return (
     <div className="space-y-8 animate-m3-sheet max-w-7xl mx-auto px-1 sm:px-4 pb-32">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-        <StatWidget title="Ventas Mes" value={`$${fN(totalVentasMes)}`} subValue="Total bruto facturado" icon={TrendingUp} gradient="bg-gradient-to-br from-emerald-500 to-teal-700" borderShadow="border-teal-900 shadow-emerald-500/20" />
-        <StatWidget title="Compras Mes" value={`$${fN(totalComprasMes)}`} subValue="Total bruto compras" icon={ShoppingBag} gradient="bg-gradient-to-br from-blue-500 to-indigo-700" borderShadow="border-indigo-950 shadow-blue-500/20" />
+        <StatWidget title="Ventas Mes" value={`$${fN(totalVentasMes)}`} subValue="Solo artículos de inventario" icon={TrendingUp} gradient="bg-gradient-to-br from-emerald-500 to-teal-700" borderShadow="border-teal-900 shadow-emerald-500/20" />
+        <StatWidget title="Compras Mes" value={`$${fN(totalComprasMes)}`} subValue="Solo artículos de inventario" icon={ShoppingBag} gradient="bg-gradient-to-br from-blue-500 to-indigo-700" borderShadow="border-indigo-950 shadow-blue-500/20" />
         <StatWidget title="Clientes" value={clients.length.toLocaleString()} subValue="Cartera total" icon={Users} gradient="bg-gradient-to-br from-purple-500 to-indigo-800" borderShadow="border-indigo-950 shadow-purple-500/20" />
         <StatWidget title="Proveedores" value={providers.length.toLocaleString()} subValue="Red activa" icon={Truck} gradient="bg-gradient-to-br from-slate-600 to-slate-800" borderShadow="border-slate-950 shadow-slate-500/20" />
       </div>
 
       <div className="premium-card p-6 lg:p-10 bg-white shadow-2xl border border-black/5">
-        <div className="flex items-center gap-4 mb-8"><div className="p-3 bg-emerald-50 rounded-2xl text-emerald-600 shadow-sm"><Calendar size={24} /></div><div><h3 className="font-black text-slate-800 uppercase tracking-[0.2em]">Balance Diario</h3></div></div>
+        <div className="flex items-center gap-4 mb-8"><div className="p-3 bg-emerald-50 rounded-2xl text-emerald-600 shadow-sm"><Calendar size={24} /></div><div><h3 className="font-black text-slate-800 uppercase tracking-[0.2em]">Balance Diario</h3><p className="text-[8px] font-black text-emerald-600 uppercase tracking-widest">Excluye carga manual (Deudas/Pagos)</p></div></div>
         <div className="h-[450px] lg:h-[600px] w-full overflow-x-auto scrollbar-hide">
           <div style={{ minWidth: '900px', height: '100%' }}>
             <ResponsiveContainer width="100%" height="100%">
