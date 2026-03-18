@@ -344,7 +344,7 @@ const App: React.FC = () => {
                     enableDateFilter={true} 
                     selectedDate={selectedOrderDate} 
                     onDateChange={setSelectedOrderDate} 
-                    showSearch={true} 
+                    showSearch={false} 
                     enableSelection={true} 
                     selectedIds={selectedOrderIds} 
                     onSelectionChange={setSelectedOrderIds} 
