@@ -121,6 +121,7 @@ const App: React.FC = () => {
     if (!budgetDate || !session?.admin_id) return;
 
     try {
+      // Recargar datos frescos para asegurar consistencia
       const resBudgets = await fetch(`${API_URL}?action=fetch&table=presupuestos&admin_id=${session.admin_id}`);
       const allBudgets = await resBudgets.json();
       const resOrders = await fetch(`${API_URL}?action=fetch&table=pedidos&admin_id=${session.admin_id}`);
@@ -134,9 +135,7 @@ const App: React.FC = () => {
       dateBudgets.forEach(b => {
         const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
         items.forEach((it: any) => {
-          // EXCLUSIÓN DE ARTÍCULOS NEGATIVOS (DEVOLUCIONES/DESCUENTOS)
           if (Number(it.cantidad) < 0 || Number(it.totalLinea) < 0) return;
-
           const pName = (it.proveedor || 'S/D').trim().toUpperCase();
           if (['S/D', 'VARIOS', 'MANUAL', ''].includes(pName)) return;
           if (!providerItemsMap.has(pName)) providerItemsMap.set(pName, []);
@@ -200,6 +199,7 @@ const App: React.FC = () => {
         else if (existingOrder) processedOrderIds.add(Number(existingOrder.id));
       }
 
+      // Borrar órdenes que ya no tienen presupuestos asociados en esta fecha
       const ordersToDelete = allOrders.filter(o => o.fecha === budgetDate && o.estado !== 'Pagado' && !processedOrderIds.has(Number(o.id)));
       for (const o of ordersToDelete) {
         await fetch(`${API_URL}?action=delete&table=pedidos&id=${o.id}&admin_id=${session.admin_id}`);
@@ -219,6 +219,10 @@ const App: React.FC = () => {
         finalPayload.id = payload.presupuesto_id;
       }
 
+      // Si es un presupuesto, capturamos la fecha antigua si existía
+      const oldDate = (table === 'presupuestos' && editingItem) ? editingItem.fecha : null;
+      const newDate = (table === 'presupuestos') ? payload.fecha : null;
+
       const res = await fetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -232,7 +236,13 @@ const App: React.FC = () => {
       addToast("Operación exitosa");
 
       if (table === 'presupuestos') {
-        await syncOrdersWithBudget(payload.fecha);
+        // Si la fecha cambió, sincronizamos ambas fechas (la vieja y la nueva)
+        if (oldDate && newDate && oldDate !== newDate) {
+          await syncOrdersWithBudget(oldDate);
+          await syncOrdersWithBudget(newDate);
+        } else {
+          await syncOrdersWithBudget(newDate || payload.fecha);
+        }
         syncData();
       } else {
         syncData();
