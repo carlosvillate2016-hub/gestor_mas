@@ -17,6 +17,8 @@ interface GenericTableProps {
   selectedDate?: string;
   onDateChange?: (date: string) => void;
   showSearch?: boolean;
+  searchTerm?: string;
+  onSearchChange?: (val: string) => void;
   extraHeaderContent?: React.ReactNode;
   beforeDateContent?: React.ReactNode;
   afterAddContent?: React.ReactNode;
@@ -30,13 +32,20 @@ const ROWS_PER_PAGE = 10;
 const GenericTable: React.FC<GenericTableProps> = ({
   title, columns, data, onAdd, addButtonLabel, onEdit, onDelete,
   enableDateFilter = true, selectedDate, onDateChange, 
-  showSearch = true, extraHeaderContent,
-  beforeDateContent, afterAddContent,
+  showSearch = true, searchTerm: externalSearchTerm, onSearchChange,
+  extraHeaderContent, beforeDateContent, afterAddContent,
   enableSelection = false, selectedIds = [], onSelectionChange
 }) => {
   const [currentPage, setCurrentPage] = useState(1);
-  const [searchTerm, setSearchTerm] = useState("");
+  const [internalSearchTerm, setInternalSearchTerm] = useState("");
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
+
+  const searchTerm = externalSearchTerm !== undefined ? externalSearchTerm : internalSearchTerm;
+  const handleSearchChange = (val: string) => {
+    if (onSearchChange) onSearchChange(val);
+    else setInternalSearchTerm(val);
+    setCurrentPage(1);
+  };
 
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth < 768);
@@ -89,14 +98,19 @@ const GenericTable: React.FC<GenericTableProps> = ({
 
   const filteredData = useMemo(() => {
     let result = Array.isArray(data) ? [...data] : [];
-    if (showSearch && searchTerm) {
+    if (searchTerm) {
       const term = searchTerm.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
       result = result.filter(row => {
         const searchFields = [
           row.descripcion, row.razon_social, row.nombre_comercial, row.nombre, row.cliente, 
           row.direccion, row.proveedor_direccion, row.localidad, row.empresa
         ];
-        return searchFields.some(field => field && String(field).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(term));
+        // LÓGICA DE INICIO: verificamos si algún campo COMIENZA con el término
+        return searchFields.some(field => {
+          if (!field) return false;
+          const val = String(field).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+          return val.startsWith(term);
+        });
       });
     }
     return result.sort((a, b) => {
@@ -104,7 +118,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
       const valB = String(findValueByColumnName(b, columns[0])).toUpperCase();
       return valA.localeCompare(valB, 'es', { sensitivity: 'base' });
     });
-  }, [data, searchTerm, showSearch, columns, findValueByColumnName]);
+  }, [data, searchTerm, columns, findValueByColumnName]);
 
   const paginatedData = useMemo(() => {
     const start = (currentPage - 1) * ROWS_PER_PAGE;
@@ -137,7 +151,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
         'Anulado': 'bg-rose-100 text-rose-600',
         'Cobrado': 'bg-blue-100 text-blue-700',
         'Firmado': 'bg-purple-100 text-purple-700',
-        'Saldo Pasado': 'bg-rose-600 text-white' // ESTADO EN COLOR ROJO
+        'Saldo Pasado': 'bg-rose-600 text-white'
       };
       return <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest ${colors[val] || 'bg-gray-100 text-gray-500'}`}>{val}</span>;
     }
@@ -177,15 +191,20 @@ const GenericTable: React.FC<GenericTableProps> = ({
             {afterAddContent}
           </div>
         </div>
-        <div className="flex flex-col md:flex-row items-center gap-4 border-t border-white/10 pt-4">
-          {showSearch && (
-            <div className="relative w-full md:flex-1">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-300" size={18} />
-              <input type="text" value={searchTerm} onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }} placeholder="BUSCAR POR NOMBRE O DIRECCIÓN..." className="w-full pl-11 pr-4 py-2.5 bg-black/10 border border-white/5 rounded-xl font-black text-xs outline-none text-white placeholder:text-emerald-300/40 uppercase" />
-            </div>
-          )}
-          {extraHeaderContent && <div className="w-full md:w-auto shrink-0">{extraHeaderContent}</div>}
-        </div>
+        
+        {/* BUSCADOR INTEGRADO EN EL CABEZAL SI SE REQUIERE */}
+        {showSearch && (
+          <div className="relative w-full md:flex-1 border-t border-white/10 pt-4">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 mt-2 text-emerald-300" size={18} />
+            <input 
+              type="text" 
+              value={searchTerm} 
+              onChange={(e) => handleSearchChange(e.target.value)} 
+              placeholder="BUSCAR POR NOMBRE O DIRECCIÓN..." 
+              className="w-full pl-11 pr-4 py-2.5 bg-black/10 border border-white/5 rounded-xl font-black text-xs outline-none text-white placeholder:text-emerald-300/40 uppercase" 
+            />
+          </div>
+        )}
       </div>
 
       {isMobile ? (
