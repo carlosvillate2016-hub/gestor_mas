@@ -1,6 +1,6 @@
 /* 
  * ATENTION DEVELOPER: Strictly modified Order PDF Generator according to exact specifications.
- * - CUSTOM SORT: Precise category order as requested by user.
+ * - CUSTOM SORT: Precise category and keyword order as requested.
  */
 
 import jsPDF from 'jspdf';
@@ -130,11 +130,9 @@ export const generateOrderPDF = (orderOrOrders: any | any[], options: { printOnl
     const spaces = "   "; 
     
     const bultoColCenter = colPos[1] + (colWidths[1] / 2);
-    const spaceWidth = d.getTextWidth(spaces);
     const valWidth = d.getTextWidth(valStr);
-    
     const valX = bultoColCenter;
-    const labelX = valX - (valWidth / 2) - spaceWidth;
+    const labelX = valX - (valWidth / 2) - d.getTextWidth(spaces);
 
     d.setFillColor(APP_COLOR);
     drawRoundedRect(d, MARGIN, FOOTER_Y, (colPos[2] - MARGIN + 5), FOOTER_HEIGHT, 2, 'F');
@@ -164,56 +162,68 @@ export const generateOrderPDF = (orderOrOrders: any | any[], options: { printOnl
     if (typeof rawItems === 'string') { try { rawItems = JSON.parse(rawItems); } catch (e) { rawItems = []; } }
     const itemsList = Array.isArray(rawItems) ? [...rawItems] : [];
     
-    // LISTA DE PRIORIDAD ACTUALIZADA SEGÚN SOLICITUD EXACTA
+    // LISTA DE PRIORIDAD SEGÚN SOLICITUD EXACTA
     const PRIORITY = [
       'CAMISETAS',
       'CAMISETAS CIUDAD',
-      'BOLSAS DE TELA',
-      'BOLSAS DE TELA PARA VINO',
-      'BOLSAS DE PAPEL PARA VINO',
+      'BOSAS DE TELA',
+      'BANDAS ELASTICAS',
       'ARRANQUES CHICOS',
       'ARRANQUES GRUESOS',
       'ARRANQUES FINOS',
       'PAPELES',
-      'LAMIMAS',
       'LAMINAS',
       'FILM',
       'ETIQUETA BALANZA',
       'TICKET',
       'RESIDUOS',
       'CONSORCIO',
-      'FREESER Y HORNO',
-      'FREEZER Y HORNO',
+      'FREEZER Y HOENO',
       'ROLLOS OGAREÑOS',
-      'ROLLOS HOGAREÑOS',
-      'EXPANDIDOS',
-      'BANDEJAS MICRO',
-      'ETIQUETA MOTEX',
+      'EXPANDIDO',
+      'ETIQUETA DE MOTEX',
       'CINTAS',
-      'DESCARTABLES',
+      'DESCARTABLE',
+      'GUANTES',
       'POLIPROPILENO',
-      'HILOS',
       'RESMAS'
     ];
 
     const normalize = (s: string) => String(s || '').toUpperCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
     itemsList.sort((a, b) => {
+      const nameA = normalize(a.descripcion);
+      const nameB = normalize(b.descripcion);
       const catA = normalize(a.categoria);
       const catB = normalize(b.categoria);
-      
+
+      // 1. SALDO ANTERIOR SIEMPRE AL PRINCIPIO
+      const isStartA = nameA.includes("SALDO ANTERIOR");
+      const isStartB = nameB.includes("SALDO ANTERIOR");
+      if (isStartA && !isStartB) return -1;
+      if (!isStartA && isStartB) return 1;
+
+      // 2. DEVOLUCION / ENTREGA SIEMPRE AL FINAL
+      const isEndA = nameA.includes("DEVOLUCION") || nameA.includes("ENTREGA");
+      const isEndB = nameB.includes("DEVOLUCION") || nameB.includes("ENTREGA");
+      if (isEndA && !isEndB) return 1;
+      if (!isEndA && isEndB) return -1;
+
+      // 3. ORDEN POR CATEGORÍA (LISTA PRIORITY)
       const idxA = PRIORITY.findIndex(p => normalize(p) === catA);
       const idxB = PRIORITY.findIndex(p => normalize(p) === catB);
-      
-      if (idxA !== -1 && idxB !== -1 && idxA === idxB) {
-        return String(a.descripcion || '').localeCompare(String(b.descripcion || ''), 'es', { sensitivity: 'base' });
+
+      if (idxA !== -1 && idxB !== -1) {
+        if (idxA !== idxB) return idxA - idxB;
+        // Si es la misma categoría, ordenar por descripción (A-Z)
+        return nameA.localeCompare(nameB, 'es', { numeric: true });
       }
 
-      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
       if (idxA !== -1) return -1;
       if (idxB !== -1) return 1;
-      
-      return catA.localeCompare(catB, 'es', { sensitivity: 'base' });
+
+      // 4. RESTO POR ALFABÉTICO
+      return nameA.localeCompare(nameB, 'es', { numeric: true });
     });
 
     let currentItemIdx = 0;
@@ -269,15 +279,11 @@ export const generateOrderPDF = (orderOrOrders: any | any[], options: { printOnl
     drawFooterArea(doc, order, totalBultosCount);
   });
 
-  const provForName = orders.length === 1 ? (orders[0].proveedor || 'PROVEEDOR').toUpperCase().replace(/\s+/g, '_') : 'LOTE_PEDIDOS';
-  const dateForName = formatDateDDMMYYYY(orders[0]?.fecha || new Date().toISOString()).replace(/\//g, '-');
-  const finalFileName = `PEDIDO_${provForName}_${dateForName}.pdf`;
-
   if (options.printOnly) {
     doc.autoPrint();
     const pdfBlobUrl = doc.output('bloburl');
     window.open(pdfBlobUrl, '_blank')?.focus();
   } else {
-    doc.save(finalFileName);
+    doc.save(`PEDIDO_${Date.now()}.pdf`);
   }
 };
