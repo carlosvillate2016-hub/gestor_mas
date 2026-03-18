@@ -8,7 +8,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="GESTOR_MAS">
     
-    <link rel="manifest" href="manifest.json" crossorigin="use-credentials">
+    <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/png" href="https://raw.githubusercontent.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6">
     <link rel="apple-touch-icon" href="https://raw.githubusercontent.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6">
     
@@ -32,9 +32,9 @@
       
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
-          navigator.serviceWorker.register('./sw.js', { scope: '/' })
-            .then(reg => console.log('SW OK'))
-            .catch(err => console.log('SW Error:', err));
+          navigator.serviceWorker.register('./sw.js')
+            .then(reg => console.log('Service Worker registrado correctamente'))
+            .catch(err => console.error('Error al registrar Service Worker:', err));
         });
       }
     </script>

@@ -13,13 +13,13 @@
       "src": "https://raw.githubusercontent.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "maskable"
+      "purpose": "any"
     }
   ],
-  "start_url": ".",
+  "start_url": "/index.html",
   "display": "standalone",
   "theme_color": "#059669",
   "background_color": "#F3CF7A",
   "scope": "/",
-  "orientation": "portrait-primary"
+  "orientation": "portrait"
 }
