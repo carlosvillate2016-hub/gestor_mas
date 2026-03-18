@@ -139,6 +139,10 @@ const App: React.FC = () => {
         });
       });
       const processedOrderIds = new Set<number>();
+      
+      const PRIORITY = ['CAMISETAS','CAMISETAS CIUDAD','BOSAS DE TELA','BOLSAS DE TELA','BANDAS ELASTICAS','ARRANQUES CHICOS','ARRANQUES GRUESOS','ARRANQUES FINOS','PAPELES','LAMINAS','FILM','ETIQUETA BALANZA','TICKET','RESIDUOS','CONSORCIO','FREEZER Y HOENO','FREEZER Y HORNO','ROLLOS OGAREÑOS','ROLLOS HOGAREÑOS','EXPANDIDO','ETIQUETA DE MOTEX','CINTAS','DESCARTABLE','GUANTES','POLIPROPILENO','RESMAS'];
+      const normalize = (s: string) => String(s || '').toUpperCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
       for (const [pName, pItems] of Array.from(providerItemsMap.entries())) {
         const provider = data.providers.find((p: any) => (p.razon_social || "").trim().toUpperCase() === pName);
         if (!provider) continue;
@@ -159,7 +163,26 @@ const App: React.FC = () => {
           const oldItems = Array.isArray(existingOrder.items) ? existingOrder.items : (typeof existingOrder.items === 'string' ? JSON.parse(existingOrder.items) : []);
           manualItems = oldItems.filter((it: any) => !it.articleId || it.isManual);
         }
-        const finalItems = [...consolidatedItems, ...manualItems];
+        
+        let finalItems = [...consolidatedItems, ...manualItems];
+        
+        // APLICAR ORDENAMIENTO JERÁRQUICO
+        finalItems.sort((a, b) => {
+          const nA = normalize(a.descripcion); const nB = normalize(b.descripcion);
+          const cA = normalize(a.categoria); const cB = normalize(b.categoria);
+          if (nA.includes("SALDO ANTERIOR") && !nB.includes("SALDO ANTERIOR")) return -1;
+          if (!nA.includes("SALDO ANTERIOR") && nB.includes("SALDO ANTERIOR")) return 1;
+          const isEndA = nA.includes("DEVOLUCION") || nA.includes("ENTREGA");
+          const isEndB = nB.includes("DEVOLUCION") || nB.includes("ENTREGA");
+          if (isEndA && !isEndB) return 1;
+          if (!isEndA && isEndB) return -1;
+          const iA = PRIORITY.findIndex(p => normalize(p) === cA);
+          const iB = PRIORITY.findIndex(p => normalize(p) === cB);
+          if (iA !== -1 && iB !== -1) { if (iA !== iB) return iA - iB; return nA.localeCompare(nB, 'es', { numeric: true }); }
+          if (iA !== -1) return -1; if (iB !== -1) return 1;
+          return cA.localeCompare(cB) || nA.localeCompare(nB);
+        });
+
         const orderTotal = finalItems.reduce((acc, i) => acc + (Number(i.totalLinea) || Number(i.total_costo) || 0), 0);
         const payload = { id: existingOrder ? existingOrder.id : null, proveedor: provider.razon_social, proveedor_id: provider.id, proveedor_telefono: provider.telefono || '', proveedor_localidad: provider.localidad || '', proveedor_direccion: provider.direccion || '', fecha: budgetDate, total: Math.round(orderTotal * 100) / 100, estado: existingOrder ? existingOrder.estado : 'A Pagar', items: finalItems };
         const res = await fetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });

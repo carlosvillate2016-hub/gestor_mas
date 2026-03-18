@@ -28,12 +28,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const [items, setItems] = useState<any[]>([]);
   const [selectedArtId, setSelectedArtId] = useState('');
   const [isSaving, setIsSaving] = useState(false);
-  const [showPagadoModal, setShowPagadoModal] = useState(false);
   
-  const [providerSearch, setProviderSearch] = useState('');
-  const [showProviderResults, setShowProviderResults] = useState(false);
-  const providerSearchRef = useRef<HTMLDivElement>(null);
-
   const isLocked = useMemo(() => ['Pagado'].includes(formData.estado), [formData.estado]);
   const artMap = useMemo(() => new Map<string, any>(articles.map((a: any) => [String(a.id), a])), [articles]);
 
@@ -57,7 +52,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         estado: initialData.estado || 'A Pagar', 
         presupuesto_id: initialData.presupuesto_id ? Number(initialData.presupuesto_id) : null
       });
-      setProviderSearch(initialData.proveedor || '');
 
       let loadedItems = [];
       try {
@@ -81,25 +75,11 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     setFormData(prev => ({ ...prev, total: newTotal }));
   }, [items]);
 
-  const handleAddItem = () => {
-    if (!selectedArtId || isLocked) return;
-    let newItem: any;
-    if (selectedArtId === 'manual_blank') {
-      newItem = { articleId: null, descripcion: 'NUEVO ÍTEM MANUAL...', cantidad: 1, bultos: 0, costo_unitario: 0, total_costo: 0, categoria: 'MANUAL' };
-    } else {
-      const art = artMap.get(selectedArtId);
-      if (!art) return;
-      const ub = Number(art.unidad_bulto || 1);
-      newItem = { articleId: art.id, descripcion: art.descripcion, cantidad: ub, bultos: 1, costo_unitario: Number(art.costo || 0), total_costo: Math.round(ub * Number(art.costo || 0) * 100) / 100, categoria: art.categoria || 'S/C' };
-    }
-    setItems(prev => [...prev, newItem]);
-    setSelectedArtId('');
-  };
-
   const sortItemsByCategory = () => {
     const PRIORITY = [
       'CAMISETAS',
       'CAMISETAS CIUDAD',
+      'BOSAS DE TELA',
       'BOLSAS DE TELA',
       'BANDAS ELASTICAS',
       'ARRANQUES CHICOS',
@@ -112,7 +92,9 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       'TICKET',
       'RESIDUOS',
       'CONSORCIO',
+      'FREEZER Y HOENO',
       'FREEZER Y HORNO',
+      'ROLLOS OGAREÑOS',
       'ROLLOS HOGAREÑOS',
       'EXPANDIDO',
       'ETIQUETA DE MOTEX',
@@ -132,8 +114,8 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const catB = normalize(b.categoria);
 
       // 1. SALDO ANTERIOR siempre al principio
-      if (nameA.includes("SALDO ANTERIOR")) return -1;
-      if (nameB.includes("SALDO ANTERIOR")) return 1;
+      if (nameA.includes("SALDO ANTERIOR") && !nameB.includes("SALDO ANTERIOR")) return -1;
+      if (!nameA.includes("SALDO ANTERIOR") && nameB.includes("SALDO ANTERIOR")) return 1;
 
       // 2. DEVOLUCION / ENTREGA siempre al final
       const isEndA = nameA.includes("DEVOLUCION") || nameA.includes("ENTREGA");
@@ -147,18 +129,32 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
       if (idxA !== -1 && idxB !== -1) {
         if (idxA !== idxB) return idxA - idxB;
-        // Si son de la misma categoría, orden alfabético por descripción
         return nameA.localeCompare(nameB, 'es', { numeric: true });
       }
 
       if (idxA !== -1) return -1;
       if (idxB !== -1) return 1;
 
-      // 4. Por defecto orden por categoría y luego nombre
+      // 4. Por defecto orden alfabético
       return catA.localeCompare(catB) || nameA.localeCompare(nameB);
     });
 
     setItems(sorted);
+  };
+
+  const handleAddItem = () => {
+    if (!selectedArtId || isLocked) return;
+    let newItem: any;
+    if (selectedArtId === 'manual_blank') {
+      newItem = { articleId: null, descripcion: 'NUEVO ÍTEM MANUAL...', cantidad: 1, bultos: 0, costo_unitario: 0, total_costo: 0, categoria: 'MANUAL' };
+    } else {
+      const art = artMap.get(selectedArtId);
+      if (!art) return;
+      const ub = Number(art.unidad_bulto || 1);
+      newItem = { articleId: art.id, descripcion: art.descripcion, cantidad: ub, bultos: 1, costo_unitario: Number(art.costo || 0), total_costo: Math.round(ub * Number(art.costo || 0) * 100) / 100, categoria: art.categoria || 'S/C' };
+    }
+    setItems(prev => [...prev, newItem]);
+    setSelectedArtId('');
   };
 
   const updateItem = (index: number, field: string, value: any) => {
