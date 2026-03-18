@@ -27,7 +27,6 @@ import { generateSalesPDF } from './lib/salesPdfGenerator';
 
 const API_URL = './api.php';
 
-// Helper para obtener fecha actual en Argentina (YYYY-MM-DD)
 const getArgentinaDate = () => {
   return new Intl.DateTimeFormat('sv-SE', { 
     timeZone: 'America/Argentina/Buenos_Aires' 
@@ -90,7 +89,6 @@ const App: React.FC = () => {
 
     try {
       const results = await Promise.all(tables.map(async (t) => {
-        // CORRECCIÓN: Se usa ${t} para interpolar el nombre de la tabla correctamente
         const res = await fetch(`${API_URL}?action=fetch&table=${t}&admin_id=${session.admin_id}`);
         return await res.json();
       }));
@@ -136,6 +134,9 @@ const App: React.FC = () => {
       dateBudgets.forEach(b => {
         const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
         items.forEach((it: any) => {
+          // EXCLUSIÓN DE ARTÍCULOS NEGATIVOS (DEVOLUCIONES/DESCUENTOS)
+          if (Number(it.cantidad) < 0 || Number(it.totalLinea) < 0) return;
+
           const pName = (it.proveedor || 'S/D').trim().toUpperCase();
           if (['S/D', 'VARIOS', 'MANUAL', ''].includes(pName)) return;
           if (!providerItemsMap.has(pName)) providerItemsMap.set(pName, []);
