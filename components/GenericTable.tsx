@@ -105,7 +105,6 @@ const GenericTable: React.FC<GenericTableProps> = ({
           row.descripcion, row.razon_social, row.nombre_comercial, row.nombre, row.cliente, 
           row.direccion, row.proveedor_direccion, row.localidad, row.empresa
         ];
-        // LÓGICA DE INICIO: verificamos si algún campo COMIENZA con el término
         return searchFields.some(field => {
           if (!field) return false;
           const val = String(field).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -153,7 +152,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
         'Firmado': 'bg-purple-100 text-purple-700',
         'Saldo Pasado': 'bg-rose-600 text-white'
       };
-      return <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest ${colors[val] || 'bg-gray-100 text-gray-500'}`}>{val}</span>;
+      return <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${colors[val] || 'bg-gray-100 text-gray-500'}`}>{val}</span>;
     }
     return String(val);
   }, []);
@@ -192,7 +191,6 @@ const GenericTable: React.FC<GenericTableProps> = ({
           </div>
         </div>
         
-        {/* BUSCADOR INTEGRADO EN EL CABEZAL SI SE REQUIERE */}
         {showSearch && (
           <div className="relative w-full md:flex-1 border-t border-white/10 pt-4">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 mt-2 text-emerald-300" size={18} />
@@ -225,12 +223,12 @@ const GenericTable: React.FC<GenericTableProps> = ({
                   <div className="flex gap-2">
                     {isForwarded ? (
                       <div className="px-4 py-2 bg-rose-600 text-white rounded-2xl flex items-center gap-2 shadow-lg animate-m3-fade-in border border-rose-500">
-                        <span className="text-[9px] font-black uppercase tracking-widest">A BTA SIGUIENTE</span>
+                        <span className="text-[10px] font-black uppercase tracking-widest">A BTA SIGUIENTE</span>
                       </div>
                     ) : isFinalized ? (
                       <div className="px-4 py-2 bg-emerald-600 text-white rounded-2xl flex items-center gap-2 shadow-lg animate-m3-fade-in">
                         <CheckCircle2 size={14} />
-                        <span className="text-[9px] font-black uppercase tracking-widest">FINALIZADO</span>
+                        <span className="text-[10px] font-black uppercase tracking-widest">FINALIZADO</span>
                       </div>
                     ) : (
                       <>
@@ -243,8 +241,8 @@ const GenericTable: React.FC<GenericTableProps> = ({
                 <div className="flex flex-wrap gap-2">
                   {columns.slice(1).map((col, cIdx) => (
                     <div key={cIdx} className="bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100 flex items-center gap-2">
-                      <span className="text-[8px] font-black text-slate-400 uppercase tracking-tighter">{col}:</span>
-                      <span className="text-[10px] font-bold text-slate-700">{formatCellValue(findValueByColumnName(row, col), col)}</span>
+                      <span className="text-[10px] font-black text-slate-400 uppercase tracking-tighter">{col}:</span>
+                      <span className="text-[11px] font-bold text-slate-700">{formatCellValue(findValueByColumnName(row, col), col)}</span>
                     </div>
                   ))}
                 </div>
