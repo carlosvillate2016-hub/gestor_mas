@@ -21,7 +21,7 @@ import CompanyForm from './components/CompanyForm';
 import CajaView from './components/CajaView';
 import ClientFollowUpView from './components/ClientFollowUpView';
 import { ViewState } from './types';
-import { Menu, RefreshCw, Loader2, LogOut, Printer, User } from 'lucide-react';
+import { Menu, RefreshCw, Loader2, LogOut, Printer, User, X } from 'lucide-react';
 import { generateOrderPDF } from './lib/pdfGenerator';
 import { generateSalesPDF } from './lib/salesPdfGenerator';
 
@@ -61,6 +61,7 @@ const App: React.FC = () => {
   
   const [selectedOrderDate, setSelectedOrderDate] = useState(getArgentinaDate());
   const [selectedVentaDate, setSelectedVentaDate] = useState(getArgentinaDate());
+  const [letterFilter, setLetterFilter] = useState<string | null>(null);
   
   const [selectedOrderIds, setSelectedOrderIds] = useState<any[]>([]);
   const [selectedBudgetIds, setSelectedBudgetIds] = useState<any[]>([]);
@@ -121,7 +122,6 @@ const App: React.FC = () => {
     if (!budgetDate || !session?.admin_id) return;
 
     try {
-      // Recargar datos frescos para asegurar consistencia
       const resBudgets = await fetch(`${API_URL}?action=fetch&table=presupuestos&admin_id=${session.admin_id}`);
       const allBudgets = await resBudgets.json();
       const resOrders = await fetch(`${API_URL}?action=fetch&table=pedidos&admin_id=${session.admin_id}`);
@@ -199,7 +199,6 @@ const App: React.FC = () => {
         else if (existingOrder) processedOrderIds.add(Number(existingOrder.id));
       }
 
-      // Borrar órdenes que ya no tienen presupuestos asociados en esta fecha
       const ordersToDelete = allOrders.filter(o => o.fecha === budgetDate && o.estado !== 'Pagado' && !processedOrderIds.has(Number(o.id)));
       for (const o of ordersToDelete) {
         await fetch(`${API_URL}?action=delete&table=pedidos&id=${o.id}&admin_id=${session.admin_id}`);
@@ -219,7 +218,6 @@ const App: React.FC = () => {
         finalPayload.id = payload.presupuesto_id;
       }
 
-      // Si es un presupuesto, capturamos la fecha antigua si existía
       const oldDate = (table === 'presupuestos' && editingItem) ? editingItem.fecha : null;
       const newDate = (table === 'presupuestos') ? payload.fecha : null;
 
@@ -236,7 +234,6 @@ const App: React.FC = () => {
       addToast("Operación exitosa");
 
       if (table === 'presupuestos') {
-        // Si la fecha cambió, sincronizamos ambas fechas (la vieja y la nueva)
         if (oldDate && newDate && oldDate !== newDate) {
           await syncOrdersWithBudget(oldDate);
           await syncOrdersWithBudget(newDate);
@@ -314,7 +311,17 @@ const App: React.FC = () => {
     addToast("Enviando a impresora...");
   };
 
-  const filteredBudgets = useMemo(() => !selectedVentaDate ? data.budgets : data.budgets.filter((b: any) => b.fecha === selectedVentaDate), [data.budgets, selectedVentaDate]);
+  const filteredBudgets = useMemo(() => {
+    let list = !selectedVentaDate ? data.budgets : data.budgets.filter((b: any) => b.fecha === selectedVentaDate);
+    if (letterFilter) {
+      list = list.filter((b: any) => {
+        const name = (b.nombre_comercial || b.cliente || "").trim().toUpperCase();
+        return name.startsWith(letterFilter);
+      });
+    }
+    return list;
+  }, [data.budgets, selectedVentaDate, letterFilter]);
+
   const filteredOrders = useMemo(() => !selectedOrderDate ? data.orders : data.orders.filter((o: any) => o.fecha === selectedOrderDate), [data.orders, selectedOrderDate]);
   const totalVentasDia = useMemo(() => filteredBudgets.reduce((acc: number, b: any) => acc + (Number(b.total) || 0), 0), [filteredBudgets]);
   const totalPedidosDia = useMemo(() => filteredOrders.reduce((acc: number, o: any) => acc + (Number(o.total) || 0), 0), [filteredOrders]);
@@ -328,6 +335,25 @@ const App: React.FC = () => {
     <div className="bg-white/10 px-4 py-2 rounded-xl border border-white/20 text-right min-w-[120px]">
       <p className="text-[7px] font-black uppercase text-emerald-100 tracking-widest">TOTAL DÍA</p>
       <p className="text-sm font-black text-white tracking-tighter">$ {amount.toLocaleString()}</p>
+    </div>
+  );
+
+  const AlphabetFilter = () => (
+    <div className="flex flex-wrap gap-1 items-center mr-4">
+      {['A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P','Q','R','S','T','U','V','W','X','Y','Z'].map(l => (
+        <button 
+          key={l}
+          onClick={() => setLetterFilter(l === letterFilter ? null : l)}
+          className={`w-6 h-6 rounded-md flex items-center justify-center text-[10px] font-black transition-all ${l === letterFilter ? 'bg-white text-emerald-700 shadow-lg scale-110' : 'bg-white/10 text-white hover:bg-white/20'}`}
+        >
+          {l}
+        </button>
+      ))}
+      {letterFilter && (
+        <button onClick={() => setLetterFilter(null)} className="p-1 text-white hover:text-rose-300 transition-colors">
+          <X size={14} />
+        </button>
+      )}
     </div>
   );
 
@@ -402,7 +428,12 @@ const App: React.FC = () => {
                     selectedIds={selectedBudgetIds} 
                     onSelectionChange={setSelectedBudgetIds} 
                     showSearch={false}
-                    beforeDateContent={<TotalBadge amount={totalVentasDia} />}
+                    beforeDateContent={
+                      <div className="flex flex-col lg:flex-row items-center gap-4">
+                        <AlphabetFilter />
+                        <TotalBadge amount={totalVentasDia} />
+                      </div>
+                    }
                     afterAddContent={<PrintButton onClick={handlePrintSelectedSales} isVisible={selectedBudgetIds.length > 0} />}
                   />
                 )}
