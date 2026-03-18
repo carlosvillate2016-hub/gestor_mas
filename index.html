@@ -7,9 +7,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="GESTOR_MAS">
-    <meta name="mobile-web-app-capable" content="yes">
     
-    <link rel="manifest" href="./manifest.json">
+    <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/png" href="https://raw.githubusercontent.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6">
     <link rel="apple-touch-icon" href="https://raw.githubusercontent.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6">
     
@@ -18,22 +17,9 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
       @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
-      
-      :root {
-        --primary: #059669;
-        --primary-dark: #047857;
-        --surface: #F3CF7A;
-        --on-surface: #1e293b;
-        --safe-area-top: env(safe-area-inset-top);
-        --safe-area-bottom: env(safe-area-inset-bottom);
-      }
-
+      :root { --primary: #059669; --surface: #F3CF7A; }
       * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-      html, body {
-        height: 100dvh; margin: 0; padding: 0; overflow: hidden;
-        background-color: var(--surface);
-        font-family: 'Plus Jakarta Sans', sans-serif;
-      }
+      html, body { height: 100dvh; margin: 0; padding: 0; overflow: hidden; background-color: var(--surface); font-family: 'Plus Jakarta Sans', sans-serif; }
       #root { height: 100dvh; display: flex; flex-direction: column; }
       .animate-m3-sheet { animation: m3-slide-up 0.3s cubic-bezier(0.05, 0.7, 0.1, 1) forwards; }
       @keyframes m3-slide-up { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
@@ -41,9 +27,15 @@
       .scrollbar-hide::-webkit-scrollbar { display: none; }
     </style>
     <script>
-      // POLYFILL CRÍTICO
       window.process = { env: { API_KEY: '' } };
       window.global = window;
+      
+      // Registro de Service Worker para habilitar instalación
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch(err => console.log('SW error:', err));
+        });
+      }
     </script>
     <script type="importmap">
     {

@@ -1,21 +1,25 @@
 {
   "short_name": "GESTOR_MAS",
-  "name": "GESTOR_MAS - Sistema de Gestión",
+  "name": "GESTOR_MAS - Distribución",
+  "description": "Sistema de Gestión para Distribuidoras",
   "icons": [
     {
       "src": "https://raw.githubusercontent.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "https://raw.githubusercontent.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ],
-  "start_url": ".",
+  "start_url": "./index.html",
   "display": "standalone",
   "theme_color": "#059669",
-  "background_color": "#F3CF7A"
+  "background_color": "#F3CF7A",
+  "scope": "./",
+  "orientation": "portrait-primary"
 }
