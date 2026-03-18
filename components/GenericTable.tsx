@@ -206,7 +206,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
       </div>
 
       {isMobile ? (
-        <div className="space-y-4">
+        <div className="space-y-4 px-1">
           {paginatedData.map((row, idx) => {
             const rowId = getRowId(row, idx);
             const isSelected = selectedIds?.includes(rowId);
@@ -214,13 +214,13 @@ const GenericTable: React.FC<GenericTableProps> = ({
             const isFinalized = status === 'PAGADO' || status === 'COBRADO';
             const isForwarded = status === 'SALDO PASADO';
             return (
-              <div key={rowId} className={`bg-white p-6 rounded-[2rem] shadow-md border-2 transition-all ${isSelected ? 'border-emerald-500 bg-emerald-50/30' : 'border-transparent'}`}>
-                <div className="flex justify-between items-start mb-4">
-                  <div className="flex items-center gap-3">
-                    {enableSelection && <button onClick={() => toggleSelectRow(rowId)} className="text-emerald-600">{isSelected ? <CheckSquare size={22}/> : <Square size={22} className="text-slate-200"/>}</button>}
-                    <h3 className="font-black text-slate-800 uppercase text-sm leading-tight">{findValueByColumnName(row, columns[0])}</h3>
+              <div key={rowId} className={`bg-white p-6 rounded-[2.5rem] shadow-xl border-2 transition-all ${isSelected ? 'border-emerald-500 bg-emerald-50/20' : 'border-black/5'}`}>
+                <div className="flex justify-between items-start mb-5 pb-4 border-b border-slate-50">
+                  <div className="flex items-center gap-3 flex-1 min-w-0">
+                    {enableSelection && <button onClick={() => toggleSelectRow(rowId)} className="text-emerald-600 shrink-0">{isSelected ? <CheckSquare size={26}/> : <Square size={26} className="text-slate-200"/>}</button>}
+                    <h3 className="font-black text-slate-800 uppercase text-sm leading-tight truncate">{findValueByColumnName(row, columns[0])}</h3>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex gap-2 shrink-0 ml-2">
                     {isForwarded ? (
                       <div className="px-4 py-2 bg-rose-600 text-white rounded-2xl flex items-center gap-2 shadow-lg animate-m3-fade-in border border-rose-500">
                         <span className="text-[10px] font-black uppercase tracking-widest">A BTA SIGUIENTE</span>
@@ -232,17 +232,17 @@ const GenericTable: React.FC<GenericTableProps> = ({
                       </div>
                     ) : (
                       <>
-                        {onEdit && <button onClick={() => onEdit(row)} className="p-3 bg-blue-50 text-blue-600 rounded-xl"><Edit size={18}/></button>}
-                        {onDelete && <button onClick={() => onDelete(row)} className="p-3 bg-rose-50 text-rose-600 rounded-xl"><Trash2 size={18}/></button>}
+                        {onEdit && <button onClick={() => onEdit(row)} className="p-3.5 bg-blue-50 text-blue-600 rounded-2xl shadow-sm"><Edit size={20}/></button>}
+                        {onDelete && <button onClick={() => onDelete(row)} className="p-3.5 bg-rose-50 text-rose-600 rounded-2xl shadow-sm"><Trash2 size={20}/></button>}
                       </>
                     )}
                   </div>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="grid grid-cols-1 gap-3">
                   {columns.slice(1).map((col, cIdx) => (
-                    <div key={cIdx} className="bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100 flex items-center gap-2">
-                      <span className="text-[10px] font-black text-slate-400 uppercase tracking-tighter">{col}:</span>
-                      <span className="text-[11px] font-bold text-slate-700">{formatCellValue(findValueByColumnName(row, col), col)}</span>
+                    <div key={cIdx} className="bg-slate-50/80 px-4 py-3 rounded-2xl border border-slate-100 flex items-center justify-between">
+                      <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{col}</span>
+                      <span className="text-[11px] font-black text-slate-700 uppercase">{formatCellValue(findValueByColumnName(row, col), col)}</span>
                     </div>
                   ))}
                 </div>

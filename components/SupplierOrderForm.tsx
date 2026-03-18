@@ -203,7 +203,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
              <button onClick={sortItemsByCategory} className="flex items-center gap-2 px-6 py-3 bg-white border border-black/5 rounded-2xl font-black text-[10px] uppercase tracking-widest text-slate-600 hover:bg-emerald-50 hover:text-emerald-700 transition-all shadow-sm active:scale-95"><ListFilter size={14} /> Ordenar por Categoría</button>
           </div>
 
-          <div className="space-y-3 pb-32">
+          <div className="space-y-4 pb-32">
             {items.map((it, idx) => (
               <div 
                 key={it.id || idx} 
@@ -211,32 +211,59 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
                 onDragStart={() => handleDragStart(idx)}
                 onDragOver={(e) => handleDragOver(e, idx)}
                 onDragEnd={handleDragEnd}
-                className={`bg-white p-5 rounded-[2rem] shadow-sm border border-black/5 transition-all flex flex-col lg:flex-row justify-between items-center gap-6 cursor-move active:cursor-grabbing ${draggedIndex === idx ? 'opacity-30 scale-95 border-emerald-500 ring-2 ring-emerald-200' : 'hover:border-emerald-200'}`}
+                className={`bg-white p-5 rounded-[2.5rem] shadow-sm border border-black/5 transition-all flex flex-col lg:flex-row justify-between items-center gap-6 cursor-move active:cursor-grabbing ${draggedIndex === idx ? 'opacity-30 scale-95 border-emerald-500 ring-2 ring-emerald-200' : 'hover:border-emerald-200'}`}
               >
                 <div className="flex-1 w-full lg:w-auto flex items-center gap-4">
-                  <div className="p-2 bg-slate-50 rounded-xl text-slate-300 group-hover:text-emerald-500 transition-colors">
-                     <GripVertical size={20} />
+                  <div className="p-3 bg-slate-50 rounded-2xl text-slate-300 group-hover:text-emerald-500 transition-colors">
+                     <GripVertical size={24} />
                   </div>
                   <div className="flex-1">
-                    <div className="flex items-center gap-3 mb-1"><span className="text-[10px] font-black uppercase text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded">{it.categoria || 'S/C'}</span></div>
-                    <input value={it.descripcion} onChange={e => updateItem(idx, 'descripcion', e.target.value)} disabled={isLocked} className="w-full font-black text-xs uppercase outline-none bg-transparent text-slate-800" />
+                    <div className="flex items-center gap-3 mb-1.5"><span className="text-[10px] font-black uppercase text-emerald-600 bg-emerald-50 px-3 py-1 rounded-lg border border-emerald-100">{it.categoria || 'S/C'}</span></div>
+                    <input value={it.descripcion} onChange={e => updateItem(idx, 'descripcion', e.target.value)} disabled={isLocked} className="w-full font-black text-sm uppercase outline-none bg-transparent text-slate-800" />
                   </div>
                 </div>
-                <div className="grid grid-cols-4 gap-3 w-full lg:w-[450px]">
-                  <div className="bg-slate-50 p-2 rounded-xl text-center"><p className="text-[10px] font-black uppercase text-slate-400">Bultos</p><input type="number" value={it.bultos} onChange={e => updateItem(idx, 'bultos', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-xs bg-transparent outline-none" /></div>
-                  <div className="bg-slate-50 p-2 rounded-xl text-center"><p className="text-[10px] font-black uppercase text-slate-400">Unidades</p><input type="number" value={it.cantidad} onChange={e => updateItem(idx, 'cantidad', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-xs bg-transparent outline-none" /></div>
-                  <div className="bg-slate-50 p-2 rounded-xl text-center"><p className="text-[10px] font-black uppercase text-slate-400">Costo U.</p><input type="number" value={it.costo_unitario} onChange={e => updateItem(idx, 'costo_unitario', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-xs bg-transparent outline-none" /></div>
-                  <div className="bg-emerald-50 p-2 rounded-xl text-center flex flex-col justify-center border border-emerald-100"><p className="text-[10px] font-black uppercase text-emerald-600">Subtotal</p><p className="font-black text-[11px] text-emerald-700 tracking-tighter">$ {Number(it.total_costo).toLocaleString('es-AR')}</p></div>
+                
+                {/* GRILLA DE DATOS CORREGIDA PARA MÓVIL */}
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 w-full lg:w-[500px]">
+                  <div className="bg-slate-50 p-3 rounded-2xl text-center border border-slate-100 flex flex-col items-center">
+                    <p className="text-[10px] font-black uppercase text-slate-400 mb-1">Bultos</p>
+                    <input type="number" value={it.bultos} onChange={e => updateItem(idx, 'bultos', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" />
+                  </div>
+                  <div className="bg-slate-50 p-3 rounded-2xl text-center border border-slate-100 flex flex-col items-center">
+                    <p className="text-[10px] font-black uppercase text-slate-400 mb-1">Unidades</p>
+                    <input type="number" value={it.cantidad} onChange={e => updateItem(idx, 'cantidad', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" />
+                  </div>
+                  <div className="bg-slate-50 p-3 rounded-2xl text-center border border-slate-100 flex flex-col items-center">
+                    <p className="text-[10px] font-black uppercase text-slate-400 mb-1">Costo U.</p>
+                    <input type="number" value={it.costo_unitario} onChange={e => updateItem(idx, 'costo_unitario', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" />
+                  </div>
+                  <div className="bg-emerald-50 p-3 rounded-2xl text-center flex flex-col items-center justify-center border border-emerald-100 col-span-2 md:col-span-1">
+                    <p className="text-[10px] font-black uppercase text-emerald-600 mb-1">Subtotal</p>
+                    <p className="font-black text-sm text-emerald-700 tracking-tighter">$ {Number(it.total_costo).toLocaleString('es-AR')}</p>
+                  </div>
                 </div>
-                <button onClick={() => setItems(items.filter((_, i) => i !== idx))} disabled={isLocked} className="p-2 text-rose-300 hover:text-rose-500 transition-all"><Trash2 size={18} /></button>
+                
+                <button onClick={() => setItems(items.filter((_, i) => i !== idx))} disabled={isLocked} className="p-3 text-rose-300 hover:text-rose-500 hover:bg-rose-50 rounded-2xl transition-all self-end lg:self-center"><Trash2 size={20} /></button>
               </div>
             ))}
           </div>
         </div>
 
-        <footer className="shrink-0 px-4 py-6 bg-white border-t flex flex-col md:flex-row items-center justify-between gap-4 shadow-2xl">
-            <div className="bg-emerald-50 px-6 py-3 rounded-2xl border border-emerald-100 w-full md:w-auto text-center"><span className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-0.5 block">Monto Total de Operación</span><h3 className="text-xl font-black text-slate-900 tracking-tighter">$ {formData.total.toLocaleString()}</h3></div>
-            {!isLocked && (<button onClick={async () => { setIsSaving(true); try { await onSave({ ...formData, items, total: formData.total }); onCancel(); } finally { setIsSaving(false); } }} disabled={isSaving} className="w-full md:w-auto px-12 py-5 bg-slate-900 text-emerald-400 rounded-2xl font-black text-xs uppercase tracking-widest flex items-center justify-center gap-3 shadow-xl active:scale-95 transition-all">{isSaving ? <Loader2 className="animate-spin" size={16} /> : <Save size={18} />} Guardar Pedido</button>)}
+        <footer className="shrink-0 px-6 py-6 bg-white border-t flex flex-col md:flex-row items-center justify-between gap-6 shadow-2xl">
+            <div className="bg-emerald-50 px-8 py-4 rounded-[2rem] border border-emerald-100 w-full md:w-auto text-center flex flex-col items-center">
+                <span className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-1 block">Monto Total de Operación</span>
+                <h3 className="text-2xl font-black text-slate-900 tracking-tighter">$ {formData.total.toLocaleString()}</h3>
+            </div>
+            {!isLocked && (
+                <button 
+                  onClick={async () => { setIsSaving(true); try { await onSave({ ...formData, items, total: formData.total }); onCancel(); } finally { setIsSaving(false); } }} 
+                  disabled={isSaving} 
+                  className="w-full md:w-auto px-16 py-6 bg-slate-900 text-emerald-400 rounded-[2rem] font-black text-xs uppercase tracking-[0.2em] flex items-center justify-center gap-4 shadow-2xl active:scale-95 transition-all"
+                >
+                    {isSaving ? <Loader2 className="animate-spin" size={20} /> : <Save size={20} />} 
+                    Guardar Pedido
+                </button>
+            )}
         </footer>
       </div>
     </div>
