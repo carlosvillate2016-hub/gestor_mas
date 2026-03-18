@@ -277,7 +277,7 @@ const App: React.FC = () => {
                 {currentView === ViewState.ARTICULOS && <GenericTable title="Inventario" columns={['Detalle', 'Costo', 'Venta', 'Porcentaje', 'Fecha']} data={data.articles} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('articulos', it.id, it.descripcion)} enableDateFilter={false} showSearch={true} />}
                 {currentView === ViewState.VENTAS && (
                   <GenericTable 
-                    title="Ventas" 
+                    title="Ventas y Presupuestos" 
                     columns={['Nombre Comercial', 'Direccion', 'Telefono', 'Localidad', 'Importe Total', 'Fecha', 'Estado']} 
                     data={filteredBudgets} 
                     onAdd={() => setIsCreating(true)} 
