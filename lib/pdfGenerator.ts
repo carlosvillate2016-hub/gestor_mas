@@ -1,6 +1,6 @@
 /* 
- * ATENTION DEVELOPER: Strictly modified Order PDF Generator according to exact specifications.
- * - CUSTOM SORT: Precise category and keyword order as requested.
+ * ATENTION DEVELOPER: Strictly modified Order PDF Generator.
+ * - Removed automatic sorting to respect the UI item positions.
  */
 
 import jsPDF from 'jspdf';
@@ -162,69 +162,7 @@ export const generateOrderPDF = (orderOrOrders: any | any[], options: { printOnl
     if (typeof rawItems === 'string') { try { rawItems = JSON.parse(rawItems); } catch (e) { rawItems = []; } }
     const itemsList = Array.isArray(rawItems) ? [...rawItems] : [];
     
-    // LISTA DE PRIORIDAD SEGÚN SOLICITUD EXACTA
-    const PRIORITY = [
-      'CAMISETAS',
-      'CAMISETAS CIUDAD',
-      'BOSAS DE TELA',
-      'BANDAS ELASTICAS',
-      'ARRANQUES CHICOS',
-      'ARRANQUES GRUESOS',
-      'ARRANQUES FINOS',
-      'PAPELES',
-      'LAMINAS',
-      'FILM',
-      'ETIQUETA BALANZA',
-      'TICKET',
-      'RESIDUOS',
-      'CONSORCIO',
-      'FREEZER Y HOENO',
-      'ROLLOS OGAREÑOS',
-      'EXPANDIDO',
-      'ETIQUETA DE MOTEX',
-      'CINTAS',
-      'DESCARTABLE',
-      'GUANTES',
-      'POLIPROPILENO',
-      'RESMAS'
-    ];
-
-    const normalize = (s: string) => String(s || '').toUpperCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-
-    itemsList.sort((a, b) => {
-      const nameA = normalize(a.descripcion);
-      const nameB = normalize(b.descripcion);
-      const catA = normalize(a.categoria);
-      const catB = normalize(b.categoria);
-
-      // 1. SALDO ANTERIOR SIEMPRE AL PRINCIPIO
-      const isStartA = nameA.includes("SALDO ANTERIOR");
-      const isStartB = nameB.includes("SALDO ANTERIOR");
-      if (isStartA && !isStartB) return -1;
-      if (!isStartA && isStartB) return 1;
-
-      // 2. DEVOLUCION / ENTREGA SIEMPRE AL FINAL
-      const isEndA = nameA.includes("DEVOLUCION") || nameA.includes("ENTREGA");
-      const isEndB = nameB.includes("DEVOLUCION") || nameB.includes("ENTREGA");
-      if (isEndA && !isEndB) return 1;
-      if (!isEndA && isEndB) return -1;
-
-      // 3. ORDEN POR CATEGORÍA (LISTA PRIORITY)
-      const idxA = PRIORITY.findIndex(p => normalize(p) === catA);
-      const idxB = PRIORITY.findIndex(p => normalize(p) === catB);
-
-      if (idxA !== -1 && idxB !== -1) {
-        if (idxA !== idxB) return idxA - idxB;
-        // Si es la misma categoría, ordenar por descripción (A-Z)
-        return nameA.localeCompare(nameB, 'es', { numeric: true });
-      }
-
-      if (idxA !== -1) return -1;
-      if (idxB !== -1) return 1;
-
-      // 4. RESTO POR ALFABÉTICO
-      return nameA.localeCompare(nameB, 'es', { numeric: true });
-    });
+    // SE HA ELIMINADO EL ORDENAMIENTO AUTOMÁTICO PARA RESPETAR LA POSICIÓN DE LA UI
 
     let currentItemIdx = 0;
 
