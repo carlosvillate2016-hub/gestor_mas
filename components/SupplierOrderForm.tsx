@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { 
-  X, Trash2, ShoppingCart, Save, Loader2, ListFilter, GripVertical, Package
+  X, Trash2, ShoppingCart, Save, Loader2, ListFilter, GripVertical, Package, Wallet, ArrowRight
 } from 'lucide-react';
 
 const getLocalDate = () => {
@@ -27,8 +27,9 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const [selectedArtId, setSelectedArtId] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
+  const [showSaldoModal, setShowSaldoModal] = useState(false);
   
-  const isLocked = useMemo(() => ['Pagado'].includes(formData.estado), [formData.estado]);
+  const isLocked = useMemo(() => ['Pagado', 'Saldo Pasado'].includes(formData.estado), [formData.estado]);
   const artMap = useMemo(() => new Map<string, any>(articles.map((a: any) => [String(a.id), a])), [articles]);
 
   const availableArticles = useMemo(() => {
@@ -168,6 +169,19 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     setItems(newItems);
   };
 
+  const handleStatusChange = (val: string) => {
+    if (val === 'Saldo Acumulado') {
+      setShowSaldoModal(true);
+    } else {
+      setFormData({...formData, estado: val});
+    }
+  };
+
+  const confirmSaldoPasado = () => {
+    setFormData({...formData, estado: 'Saldo Pasado'});
+    setShowSaldoModal(false);
+  };
+
   return (
     <div className="fixed inset-0 z-[100] bg-black/40 backdrop-blur-sm flex items-center justify-center p-0 lg:p-4 animate-m3-sheet">
       <div className="w-full h-full lg:max-w-7xl lg:max-h-[92vh] bg-[#FAF3E1] lg:rounded-[3rem] shadow-2xl overflow-hidden flex flex-col relative border border-white/20">
@@ -183,24 +197,37 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 bg-white/60 p-6 rounded-[2.5rem] border border-black/5">
             <div className="space-y-1"><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Proveedor</label><input type="text" value={formData.proveedor} disabled className="w-full px-4 py-3 bg-slate-100 rounded-xl font-black text-xs text-slate-500" /></div>
             <div className="space-y-1"><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Fecha</label><input type="date" value={formData.fecha} disabled className="w-full px-4 py-3 bg-slate-100 rounded-xl font-black text-xs text-slate-500" /></div>
-            <div className="space-y-1"><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Estado</label><select value={formData.estado} onChange={e => setFormData({...formData, estado: e.target.value})} disabled={isLocked} className="w-full px-4 py-3 bg-white border-2 border-emerald-100 rounded-xl font-black text-xs outline-none"><option value="A Pagar">A Pagar</option><option value="Parcial">Parcial</option><option value="Pagado">Pagado</option></select></div>
+            <div className="space-y-1">
+              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Estado</label>
+              <select 
+                value={formData.estado === 'Saldo Pasado' ? 'Saldo Acumulado' : formData.estado} 
+                onChange={e => handleStatusChange(e.target.value)} 
+                disabled={isLocked} 
+                className="w-full px-4 py-3 bg-white border-2 border-emerald-100 rounded-xl font-black text-xs outline-none"
+              >
+                <option value="A Pagar">A Pagar</option>
+                <option value="Parcial">Parcial</option>
+                <option value="Pagado">Pagado</option>
+                <option value="Saldo Acumulado">Saldo Acumulado</option>
+              </select>
+            </div>
           </div>
 
           <div className="bg-[#417646] p-6 rounded-[2.5rem] shadow-xl space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
               <div className="md:col-span-3">
-                <select value={selectedArtId} onChange={e => setSelectedArtId(e.target.value)} className="w-full px-4 py-4 bg-white rounded-xl font-black text-xs outline-none appearance-none">
+                <select value={selectedArtId} onChange={e => setSelectedArtId(e.target.value)} disabled={isLocked} className="w-full px-4 py-4 bg-white rounded-xl font-black text-xs outline-none appearance-none">
                   <option value="">-- SELECCIONAR PRODUCTO --</option>
                   <option value="manual_blank">+ AGREGAR ITEM MANUAL</option>
                   {availableArticles.map((a: any) => <option key={a.id} value={a.id}>{a.descripcion}</option>)}
                 </select>
               </div>
-              <button onClick={handleAddItem} disabled={!selectedArtId} className="w-full py-4 bg-slate-900 text-emerald-400 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-xl active:scale-95 transition-all">Añadir</button>
+              <button onClick={handleAddItem} disabled={!selectedArtId || isLocked} className="w-full py-4 bg-slate-900 text-emerald-400 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-xl active:scale-95 transition-all">Añadir</button>
             </div>
           </div>
 
           <div className="flex justify-end px-2">
-             <button onClick={sortItemsByCategory} className="flex items-center gap-2 px-6 py-3 bg-white border border-black/5 rounded-2xl font-black text-[10px] uppercase tracking-widest text-slate-600 hover:bg-emerald-50 hover:text-emerald-700 transition-all shadow-sm active:scale-95"><ListFilter size={14} /> Ordenar por Categoría</button>
+             <button onClick={sortItemsByCategory} disabled={isLocked} className="flex items-center gap-2 px-6 py-3 bg-white border border-black/5 rounded-2xl font-black text-[10px] uppercase tracking-widest text-slate-600 hover:bg-emerald-50 hover:text-emerald-700 transition-all shadow-sm active:scale-95"><ListFilter size={14} /> Ordenar por Categoría</button>
           </div>
 
           <div className="space-y-4 pb-32">
@@ -223,7 +250,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
                   </div>
                 </div>
                 
-                {/* GRILLA DE DATOS CORREGIDA PARA MÓVIL */}
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4 w-full lg:w-[500px]">
                   <div className="bg-slate-50 p-3 rounded-2xl text-center border border-slate-100 flex flex-col items-center">
                     <p className="text-[10px] font-black uppercase text-slate-400 mb-1">Bultos</p>
@@ -266,6 +292,37 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
             )}
         </footer>
       </div>
+
+      {showSaldoModal && (
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
+           <div className="bg-white rounded-[3rem] shadow-2xl w-full max-w-sm overflow-hidden animate-m3-sheet border-4 border-emerald-600">
+              <div className="p-10 flex flex-col items-center text-center">
+                 <div className="w-20 h-20 bg-emerald-50 text-emerald-600 rounded-[2rem] flex items-center justify-center mb-6 shadow-xl">
+                    <Wallet size={40} />
+                 </div>
+                 <h4 className="text-xl font-black text-emerald-600 uppercase mb-4 tracking-tighter leading-tight">Saldo Acumulado</h4>
+                 <p className="text-xs font-bold text-emerald-800 uppercase mb-10 leading-relaxed">
+                   "Este saldo pasará a la boleta del siguiente día sumándose a las compras"
+                 </p>
+                 <div className="flex gap-4 w-full">
+                    <button 
+                      onClick={confirmSaldoPasado}
+                      className="flex-1 py-5 bg-emerald-600 text-white font-black rounded-2xl text-[10px] uppercase shadow-xl active:scale-95 flex items-center justify-center gap-2"
+                    >
+                      <ArrowRight size={16} />
+                      Siguiente
+                    </button>
+                    <button 
+                      onClick={() => setShowSaldoModal(false)}
+                      className="flex-1 py-5 bg-slate-100 text-slate-500 font-black rounded-2xl text-[10px] uppercase active:scale-95"
+                    >
+                      Cancelar
+                    </button>
+                 </div>
+              </div>
+           </div>
+        </div>
+      )}
     </div>
   );
 };
