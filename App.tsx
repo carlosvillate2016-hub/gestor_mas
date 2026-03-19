@@ -134,13 +134,9 @@ const App: React.FC = () => {
       dateBudgets.forEach(b => {
         const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
         items.forEach((it: any) => {
-          // IMPORTANTE: Solo consolidar ítems que tienen articleId (Productos de inventario)
-          // Los ítems negativos (devoluciones) o manuales no deben sumarse automáticamente al pedido
           if (!it.articleId || Number(it.cantidad) < 0) return;
-          
           const pName = (it.proveedor || 'S/D').trim().toUpperCase();
           if (['S/D', 'VARIOS', 'MANUAL', ''].includes(pName)) return;
-          
           if (!providerItemsMap.has(pName)) providerItemsMap.set(pName, []);
           providerItemsMap.get(pName)?.push(it);
         });
@@ -169,6 +165,7 @@ const App: React.FC = () => {
           const art = data.articles.find((a: any) => String(a.id) === String(it.articleId));
           it.precioUnitario = art ? Number(art.costo) : Number(it.precioUnitario || 0);
           it.totalLinea = Math.round(it.cantidad * it.precioUnitario * 100) / 100;
+          it.isManual = false; // Estos vienen de la venta, no son manuales
         });
 
         const existingOrder = allOrders.find(o => o.fecha === budgetDate && (o.proveedor || "").trim().toUpperCase() === pName && o.estado !== 'Pagado');
@@ -176,11 +173,14 @@ const App: React.FC = () => {
         let manualItems: any[] = [];
         if (existingOrder) {
           const oldItems = Array.isArray(existingOrder.items) ? existingOrder.items : (typeof existingOrder.items === 'string' ? JSON.parse(existingOrder.items) : []);
-          // Mantener solo los ítems que fueron cargados manualmente en el formulario de abastecimiento
+          // PROTECCIÓN: Mantener ítems que son manuales o no tienen articleId
           manualItems = oldItems.filter((it: any) => !it.articleId || it.isManual);
         }
         
-        let finalItems = [...consolidatedItems, ...manualItems];
+        // FILTRAR: Si un producto ya está en manualItems, NO usar la versión consolidada de la venta
+        const autoItems = consolidatedItems.filter(cIt => !manualItems.some(mIt => String(mIt.articleId) === String(cIt.articleId)));
+        
+        let finalItems = [...manualItems, ...autoItems];
         
         finalItems.sort((a, b) => {
           const nA = normalize(a.descripcion); const nB = normalize(b.descripcion);

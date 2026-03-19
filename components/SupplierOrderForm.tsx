@@ -65,7 +65,8 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         total_costo: Number(it.total_costo || it.totalLinea || 0),
         cantidad: Number(it.cantidad || 0),
         bultos: it.bultos === 0 ? '' : (it.bultos || ''),
-        categoria: it.categoria || 'S/C'
+        categoria: it.categoria || 'S/C',
+        isManual: it.isManual || false // Preservar flag de manualidad
       })));
     }
   }, [initialData]);
@@ -140,12 +141,12 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     if (!selectedArtId || isLocked) return;
     let newItem: any;
     if (selectedArtId === 'manual_blank') {
-      newItem = { articleId: null, descripcion: 'NUEVO ÍTEM MANUAL...', cantidad: 1, bultos: '', costo_unitario: 0, total_costo: 0, categoria: 'MANUAL' };
+      newItem = { articleId: null, descripcion: 'NUEVO ÍTEM MANUAL...', cantidad: 1, bultos: '', costo_unitario: 0, total_costo: 0, categoria: 'MANUAL', isManual: true };
     } else {
       const art = artMap.get(selectedArtId);
       if (!art) return;
       const ub = Number(art.unidad_bulto || 1);
-      newItem = { articleId: art.id, descripcion: art.descripcion, cantidad: ub, bultos: 1, costo_unitario: Number(art.costo || 0), total_costo: Math.round(ub * Number(art.costo || 0) * 100) / 100, categoria: art.categoria || 'S/C' };
+      newItem = { articleId: art.id, descripcion: art.descripcion, cantidad: ub, bultos: 1, costo_unitario: Number(art.costo || 0), total_costo: Math.round(ub * Number(art.costo || 0) * 100) / 100, categoria: art.categoria || 'S/C', isManual: true };
     }
     setItems([...items, newItem]);
     setSelectedArtId('');
@@ -154,7 +155,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const updateItem = (index: number, field: string, value: any) => {
     if (isLocked) return;
     const newItems = [...items];
-    const it = { ...newItems[index] };
+    const it = { ...newItems[index], isManual: true }; // Marcar como manual al editar
     
     if (field === 'descripcion') {
       it.descripcion = value; 
@@ -268,7 +269,10 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
                      <GripVertical size={24} />
                   </div>
                   <div className="flex-1">
-                    <div className="flex items-center gap-3 mb-1.5"><span className="text-[10px] font-black uppercase text-emerald-600 bg-emerald-50 px-3 py-1 rounded-lg border border-emerald-100">{it.categoria || 'S/C'}</span></div>
+                    <div className="flex items-center gap-3 mb-1.5">
+                      <span className="text-[10px] font-black uppercase text-emerald-600 bg-emerald-50 px-3 py-1 rounded-lg border border-emerald-100">{it.categoria || 'S/C'}</span>
+                      {it.isManual && <span className="text-[8px] font-black uppercase text-blue-600 bg-blue-50 px-2 py-0.5 rounded border border-blue-100">Manual</span>}
+                    </div>
                     <input value={it.descripcion} onChange={e => updateItem(idx, 'descripcion', e.target.value)} disabled={isLocked} className="w-full font-black text-sm uppercase outline-none bg-transparent text-slate-800" />
                   </div>
                 </div>
