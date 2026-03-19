@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { 
-  X, Trash2, ShoppingCart, Save, Loader2, ListFilter, GripVertical, Package, Wallet, ArrowRight
+  X, Trash2, ShoppingCart, Save, Loader2, ListFilter, GripVertical, Package, Wallet, ArrowRight, CheckCircle2, DollarSign
 } from 'lucide-react';
 
 const getLocalDate = () => {
@@ -28,8 +28,11 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const [isSaving, setIsSaving] = useState(false);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [showSaldoModal, setShowSaldoModal] = useState(false);
+  const [showPagadoModal, setShowPagadoModal] = useState(false);
   
-  const isLocked = useMemo(() => ['Pagado', 'Saldo Pasado'].includes(formData.estado), [formData.estado]);
+  // Bloqueo solo si el estado INICIAL ya era finalizado
+  const isLocked = useMemo(() => ['Pagado', 'Saldo Pasado'].includes(initialData?.estado || ''), [initialData]);
+  
   const artMap = useMemo(() => new Map<string, any>(articles.map((a: any) => [String(a.id), a])), [articles]);
 
   const availableArticles = useMemo(() => {
@@ -66,7 +69,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         cantidad: Number(it.cantidad || 0),
         bultos: it.bultos === 0 ? '' : (it.bultos || ''),
         categoria: it.categoria || 'S/C',
-        isManual: it.isManual || false // Preservar flag de manualidad
+        isManual: it.isManual || false
       })));
     }
   }, [initialData]);
@@ -84,7 +87,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const handleDragOver = (e: React.DragEvent, idx: number) => {
     e.preventDefault();
     if (isLocked || draggedIndex === null || draggedIndex === idx) return;
-    
     const newItems = [...items];
     const item = newItems.splice(draggedIndex, 1)[0];
     newItems.splice(idx, 0, item);
@@ -92,48 +94,26 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     setItems(newItems);
   };
 
-  const handleDragEnd = () => {
-    setDraggedIndex(null);
-  };
+  const handleDragEnd = () => setDraggedIndex(null);
 
   const sortItemsByCategory = () => {
-    const PRIORITY = [
-      'CAMISETAS', 'CAMISETAS CIUDAD', 'BOSAS DE TELA', 'BOLSAS DE TELA', 'BANDAS ELASTICAS', 
-      'ARRANQUES CHICOS', 'ARRANQUES GRUESOS', 'ARRANQUES FINOS', 'PAPELES', 'LAMINAS', 'FILM', 
-      'ETIQUETA BALANZA', 'TICKET', 'RESIDUOS', 'CONSORCIO', 'FREEZER Y HOENO', 'FREEZER Y HORNO', 
-      'ROLLOS OGAREÑOS', 'ROLLOS HOGAREÑOS', 'EXPANDIDO', 'ETIQUETA DE MOTEX', 'CINTAS', 
-      'DESCARTABLE', 'GUANTES', 'POLIPROPILENO', 'RESMAS'
-    ];
-
+    const PRIORITY = ['CAMISETAS', 'CAMISETAS CIUDAD', 'BOSAS DE TELA', 'BOLSAS DE TELA', 'BANDAS ELASTICAS', 'ARRANQUES CHICOS', 'ARRANQUES GRUESOS', 'ARRANQUES FINOS', 'PAPELES', 'LAMINAS', 'FILM', 'ETIQUETA BALANZA', 'TICKET', 'RESIDUOS', 'CONSORCIO', 'FREEZER Y HOENO', 'FREEZER Y HORNO', 'ROLLOS OGAREÑOS', 'ROLLOS HOGAREÑOS', 'EXPANDIDO', 'ETIQUETA DE MOTEX', 'CINTAS', 'DESCARTABLE', 'GUANTES', 'POLIPROPILENO', 'RESMAS'];
     const normalize = (s: string) => String(s || '').toUpperCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-
     const sorted = [...items].sort((a, b) => {
-      const nameA = normalize(a.descripcion);
-      const nameB = normalize(b.descripcion);
-      const catA = normalize(a.categoria);
-      const catB = normalize(b.categoria);
-
+      const nameA = normalize(a.descripcion); const nameB = normalize(b.descripcion);
+      const catA = normalize(a.categoria); const catB = normalize(b.categoria);
       if (nameA.includes("SALDO ANTERIOR") && !nameB.includes("SALDO ANTERIOR")) return -1;
       if (!nameA.includes("SALDO ANTERIOR") && nameB.includes("SALDO ANTERIOR")) return 1;
-
       const isEndA = nameA.includes("DEVOLUCION") || nameA.includes("ENTREGA");
       const isEndB = nameB.includes("DEVOLUCION") || nameB.includes("ENTREGA");
       if (isEndA && !isEndB) return 1;
       if (!isEndA && isEndB) return -1;
-
       const idxA = PRIORITY.findIndex(p => normalize(p) === catA);
       const idxB = PRIORITY.findIndex(p => normalize(p) === catB);
-
-      if (idxA !== -1 && idxB !== -1) {
-        if (idxA !== idxB) return idxA - idxB;
-        return nameA.localeCompare(nameB, 'es', { numeric: true });
-      }
-      if (idxA !== -1) return -1;
-      if (idxB !== -1) return 1;
-
-      return catA.localeCompare(catB) || nameA.localeCompare(nameB);
+      if (idxA !== -1 && idxB !== -1) { if (idxA !== idxB) return idxA - idxB; return nameA.localeCompare(nameB, 'es', { numeric: true }); }
+      if (idxA !== -1) return -1; if (idxB !== -1) return 1;
+      return catA.localeCompare(cB) || nA.localeCompare(nB);
     });
-
     setItems(sorted);
   };
 
@@ -155,11 +135,9 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const updateItem = (index: number, field: string, value: any) => {
     if (isLocked) return;
     const newItems = [...items];
-    const it = { ...newItems[index], isManual: true }; // Marcar como manual al editar
-    
-    if (field === 'descripcion') {
-      it.descripcion = value; 
-    } else {
+    const it = { ...newItems[index], isManual: true };
+    if (field === 'descripcion') { it.descripcion = value; } 
+    else {
       if (it.articleId) {
         const numVal = value === '' ? 0 : Number(value);
         it[field] = numVal;
@@ -168,27 +146,19 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         if (field === 'bultos' && ub > 0) it.cantidad = numVal * ub;
         else if (field === 'cantidad' && ub > 0) it.bultos = (numVal % ub === 0) ? numVal / ub : '';
       } else {
-        if (field === 'bultos' || field === 'cantidad' || field === 'costo_unitario') {
-          it[field] = value === '' ? '' : Number(value);
-        } else {
-          it[field] = value;
-        }
+        if (field === 'bultos' || field === 'cantidad' || field === 'costo_unitario') it[field] = value === '' ? '' : Number(value);
+        else it[field] = value;
       }
-      const qty = Number(it.cantidad) || 0;
-      const cost = Number(it.costo_unitario) || 0;
-      it.total_costo = Math.round(qty * cost * 100) / 100;
+      it.total_costo = Math.round((Number(it.cantidad) || 0) * (Number(it.costo_unitario) || 0) * 100) / 100;
     }
-    
     newItems[index] = it;
     setItems(newItems);
   };
 
   const handleStatusChange = (val: string) => {
-    if (val === 'Saldo Acumulado') {
-      setShowSaldoModal(true);
-    } else {
-      setFormData({...formData, estado: val});
-    }
+    if (val === 'Saldo Acumulado') setShowSaldoModal(true);
+    else if (val === 'Pagado') setShowPagadoModal(true);
+    else setFormData({...formData, estado: val});
   };
 
   const confirmSaldoPasado = async () => {
@@ -196,14 +166,17 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     setFormData(updatedData);
     setShowSaldoModal(false);
     setIsSaving(true);
-    try {
-      await onSave({ ...updatedData, items, total: formData.total });
-      onCancel();
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setIsSaving(false);
-    }
+    try { await onSave({ ...updatedData, items, total: formData.total }); onCancel(); }
+    catch (e) { console.error(e); } finally { setIsSaving(false); }
+  };
+
+  const confirmPagado = async () => {
+    const updatedData = { ...formData, estado: 'Pagado' };
+    setFormData(updatedData);
+    setShowPagadoModal(false);
+    setIsSaving(true);
+    try { await onSave({ ...updatedData, items, total: formData.total }); onCancel(); }
+    catch (e) { console.error(e); } finally { setIsSaving(false); }
   };
 
   return (
@@ -214,7 +187,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
             <div className="p-2 bg-emerald-600 rounded-xl"><ShoppingCart size={18} /></div>
             <h2 className="text-[11px] lg:text-sm font-black uppercase tracking-widest leading-none">Abastecimiento</h2>
           </div>
-          <button onClick={onCancel} className="p-2 hover:bg-white/10 rounded-full transition-colors"><X size={24}/></button>
+          <button onClick={onCancel} className="p-1 hover:bg-white/10 rounded-full transition-colors"><X size={24}/></button>
         </header>
 
         <div className="flex-1 overflow-y-auto p-4 lg:p-10 space-y-6 scrollbar-hide bg-[#FAF3E1]/30">
@@ -322,31 +295,25 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
       {showSaldoModal && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
-           <div className="bg-white rounded-[3rem] shadow-2xl w-full max-w-sm overflow-hidden animate-m3-sheet border-4 border-rose-600">
+           <div className="bg-white rounded-[3rem] shadow-2xl w-full max-sm overflow-hidden animate-m3-sheet border-4 border-rose-600">
               <div className="p-10 flex flex-col items-center text-center">
-                 <div className="w-20 h-20 bg-rose-50 text-rose-600 rounded-[2rem] flex items-center justify-center mb-6 shadow-xl">
-                    <Wallet size={40} className="text-rose-600" />
-                 </div>
+                 <div className="w-20 h-20 bg-rose-50 text-rose-600 rounded-[2rem] flex items-center justify-center mb-6 shadow-xl"><Wallet size={40} className="text-rose-600" /></div>
                  <h4 className="text-xl font-black text-rose-600 uppercase mb-4 tracking-tighter leading-tight">Saldo Acumulado</h4>
-                 <p className="text-xs font-bold text-rose-600 uppercase mb-10 leading-relaxed">
-                   "Este saldo pasará a la boleta del siguiente día sumándose a las compras"
-                 </p>
-                 <div className="flex gap-4 w-full">
-                    <button 
-                      onClick={confirmSaldoPasado}
-                      disabled={isSaving}
-                      className="flex-1 py-5 bg-rose-600 text-white font-black rounded-2xl text-[10px] uppercase shadow-xl active:scale-95 flex items-center justify-center gap-2"
-                    >
-                      {isSaving ? <Loader2 className="animate-spin" size={16} /> : <ArrowRight size={16} />}
-                      {isSaving ? 'Guardando...' : 'Siguiente'}
-                    </button>
-                    <button 
-                      onClick={() => setShowSaldoModal(false)}
-                      className="flex-1 py-5 bg-slate-100 text-slate-500 font-black rounded-2xl text-[10px] uppercase active:scale-95"
-                    >
-                      Cancelar
-                    </button>
-                 </div>
+                 <p className="text-xs font-bold text-rose-600 uppercase mb-10 leading-relaxed">"Este saldo pasará a la boleta del siguiente día sumándose a las compras"</p>
+                 <div className="flex gap-4 w-full"><button onClick={confirmSaldoPasado} disabled={isSaving} className="flex-1 py-5 bg-rose-600 text-white font-black rounded-2xl text-[10px] uppercase shadow-xl active:scale-95 flex items-center justify-center gap-2">{isSaving ? <Loader2 className="animate-spin" size={16} /> : <ArrowRight size={16} />}{isSaving ? 'Guardando...' : 'Siguiente'}</button><button onClick={() => setShowSaldoModal(false)} className="flex-1 py-5 bg-slate-100 text-slate-500 font-black rounded-2xl text-[10px] uppercase active:scale-95">Cancelar</button></div>
+              </div>
+           </div>
+        </div>
+      )}
+
+      {showPagadoModal && (
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
+           <div className="bg-white rounded-[3rem] shadow-2xl w-full max-w-sm overflow-hidden animate-m3-sheet border-4 border-emerald-600">
+              <div className="p-10 flex flex-col items-center text-center">
+                 <div className="w-20 h-20 bg-emerald-50 text-emerald-600 rounded-[2rem] flex items-center justify-center mb-6 shadow-xl"><CheckCircle2 size={40} /></div>
+                 <h4 className="text-xl font-black text-emerald-600 uppercase mb-4 tracking-tighter leading-tight">Confirmar Pago</h4>
+                 <p className="text-xs font-bold text-slate-700 uppercase mb-10 leading-relaxed">¿Desea marcar este pedido como <span className="text-emerald-600">PAGADO</span> por un total de <span className="text-emerald-600">$ {formData.total.toLocaleString()}</span>? Una vez guardado no podrá editarse.</p>
+                 <div className="flex gap-4 w-full"><button onClick={confirmPagado} disabled={isSaving} className="flex-1 py-5 bg-emerald-600 text-white font-black rounded-2xl text-[10px] uppercase shadow-xl active:scale-95 flex items-center justify-center gap-2">{isSaving ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />}{isSaving ? 'Procesando...' : 'Confirmar'}</button><button onClick={() => { setShowPagadoModal(false); setFormData({...formData, estado: initialData?.estado || 'A Pagar'}); }} className="flex-1 py-5 bg-slate-100 text-slate-500 font-black rounded-2xl text-[10px] uppercase active:scale-95">Cancelar</button></div>
               </div>
            </div>
         </div>
