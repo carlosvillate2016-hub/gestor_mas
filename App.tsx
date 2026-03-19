@@ -125,48 +125,63 @@ const App: React.FC = () => {
       const allBudgets = await resBudgets.json();
       const resOrders = await fetch(`${API_URL}?action=fetch&table=pedidos&admin_id=${session.admin_id}`);
       const allOrders = await resOrders.json();
+      
       if (!Array.isArray(allBudgets) || !Array.isArray(allOrders)) return;
+      
       const dateBudgets = allBudgets.filter(b => b.fecha === budgetDate && b.estado !== 'Anulado');
       const providerItemsMap = new Map<string, any[]>();
+      
       dateBudgets.forEach(b => {
         const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
         items.forEach((it: any) => {
-          if (Number(it.cantidad) < 0 || Number(it.totalLinea) < 0) return;
+          // IMPORTANTE: Solo consolidar ítems que tienen articleId (Productos de inventario)
+          // Los ítems negativos (devoluciones) o manuales no deben sumarse automáticamente al pedido
+          if (!it.articleId || Number(it.cantidad) < 0) return;
+          
           const pName = (it.proveedor || 'S/D').trim().toUpperCase();
           if (['S/D', 'VARIOS', 'MANUAL', ''].includes(pName)) return;
+          
           if (!providerItemsMap.has(pName)) providerItemsMap.set(pName, []);
           providerItemsMap.get(pName)?.push(it);
         });
       });
+
       const processedOrderIds = new Set<number>();
-      
       const PRIORITY = ['CAMISETAS','CAMISETAS CIUDAD','BOSAS DE TELA','BOLSAS DE TELA','BANDAS ELASTICAS','ARRANQUES CHICOS','ARRANQUES GRUESOS','ARRANQUES FINOS','PAPELES','LAMINAS','FILM','ETIQUETA BALANZA','TICKET','RESIDUOS','CONSORCIO','FREEZER Y HOENO','FREEZER Y HORNO','ROLLOS OGAREÑOS','ROLLOS HOGAREÑOS','EXPANDIDO','ETIQUETA DE MOTEX','CINTAS','DESCARTABLE','GUANTES','POLIPROPILENO','RESMAS'];
       const normalize = (s: string) => String(s || '').toUpperCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
       for (const [pName, pItems] of Array.from(providerItemsMap.entries())) {
         const provider = data.providers.find((p: any) => (p.razon_social || "").trim().toUpperCase() === pName);
         if (!provider) continue;
+
         const consolidatedItems: any[] = [];
         pItems.forEach(it => {
           const existing = consolidatedItems.find(i => String(i.articleId) === String(it.articleId));
-          if (existing) { existing.cantidad += Number(it.cantidad || 0); existing.bultos += Number(it.bultos || 0); } 
-          else { consolidatedItems.push({ ...it, cantidad: Number(it.cantidad || 0), bultos: Number(it.bultos || 0) }); }
+          if (existing) { 
+            existing.cantidad += Number(it.cantidad || 0); 
+            existing.bultos += Number(it.bultos || 0); 
+          } else { 
+            consolidatedItems.push({ ...it, cantidad: Number(it.cantidad || 0), bultos: Number(it.bultos || 0) }); 
+          }
         });
+
         consolidatedItems.forEach(it => {
           const art = data.articles.find((a: any) => String(a.id) === String(it.articleId));
           it.precioUnitario = art ? Number(art.costo) : Number(it.precioUnitario || 0);
           it.totalLinea = Math.round(it.cantidad * it.precioUnitario * 100) / 100;
         });
+
         const existingOrder = allOrders.find(o => o.fecha === budgetDate && (o.proveedor || "").trim().toUpperCase() === pName && o.estado !== 'Pagado');
+        
         let manualItems: any[] = [];
         if (existingOrder) {
           const oldItems = Array.isArray(existingOrder.items) ? existingOrder.items : (typeof existingOrder.items === 'string' ? JSON.parse(existingOrder.items) : []);
+          // Mantener solo los ítems que fueron cargados manualmente en el formulario de abastecimiento
           manualItems = oldItems.filter((it: any) => !it.articleId || it.isManual);
         }
         
         let finalItems = [...consolidatedItems, ...manualItems];
         
-        // APLICAR ORDENAMIENTO JERÁRQUICO
         finalItems.sort((a, b) => {
           const nA = normalize(a.descripcion); const nB = normalize(b.descripcion);
           const cA = normalize(a.categoria); const cB = normalize(b.categoria);
@@ -184,15 +199,36 @@ const App: React.FC = () => {
         });
 
         const orderTotal = finalItems.reduce((acc, i) => acc + (Number(i.totalLinea) || Number(i.total_costo) || 0), 0);
-        const payload = { id: existingOrder ? existingOrder.id : null, proveedor: provider.razon_social, proveedor_id: provider.id, proveedor_telefono: provider.telefono || '', proveedor_localidad: provider.localidad || '', proveedor_direccion: provider.direccion || '', fecha: budgetDate, total: Math.round(orderTotal * 100) / 100, estado: existingOrder ? existingOrder.estado : 'A Pagar', items: finalItems };
-        const res = await fetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        const payload = { 
+          id: existingOrder ? existingOrder.id : null, 
+          proveedor: provider.razon_social, 
+          proveedor_id: provider.id, 
+          proveedor_telefono: provider.telefono || '', 
+          proveedor_localidad: provider.localidad || '', 
+          proveedor_direccion: provider.direccion || '', 
+          fecha: budgetDate, 
+          total: Math.round(orderTotal * 100) / 100, 
+          estado: existingOrder ? existingOrder.estado : 'A Pagar', 
+          items: finalItems 
+        };
+
+        const res = await fetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, { 
+          method: 'POST', 
+          headers: { 'Content-Type': 'application/json' }, 
+          body: JSON.stringify(payload) 
+        });
         const saved = await res.json();
         if (saved.last_id) processedOrderIds.add(Number(saved.last_id));
         else if (existingOrder) processedOrderIds.add(Number(existingOrder.id));
       }
+
       const ordersToDelete = allOrders.filter(o => o.fecha === budgetDate && o.estado !== 'Pagado' && !processedOrderIds.has(Number(o.id)));
-      for (const o of ordersToDelete) { await fetch(`${API_URL}?action=delete&table=pedidos&id=${o.id}&admin_id=${session.admin_id}`); }
-    } catch (e) { console.error("Error consolidando pedidos:", e); }
+      for (const o of ordersToDelete) { 
+        await fetch(`${API_URL}?action=delete&table=pedidos&id=${o.id}&admin_id=${session.admin_id}`); 
+      }
+    } catch (e) { 
+      console.error("Error consolidando pedidos:", e); 
+    }
   };
 
   const handleSave = async (table: string, payload: any) => {
