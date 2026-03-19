@@ -114,22 +114,29 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       }
     });
 
-    // COMPRAS: Filtramos ítems sin articleId
+    // COMPRAS: Sumar todas las compras y restar cargas manuales
     orders.forEach(o => {
       if (o.estado === 'Anulado' || !o.fecha) return;
       const parts = o.fecha.split('-');
       const mIdx = parseInt(parts[1]) - 1, dNum = parseInt(parts[2]);
       if (mIdx >= 0 && mIdx < 12) {
         const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
-        // Sumar solo artículos con ID
-        const invTotal = items.reduce((acc: number, it: any) => {
-          if (!it.articleId) return acc;
-          return acc + (Number(it.total_costo) || Number(it.totalLinea) || 0);
+        
+        // 1. Sumar el total de la compra (orden)
+        const orderTotal = Number(o.total) || 0;
+        
+        // 2. Calcular el total de cargas manuales (ítems sin articleId)
+        const manualTotal = items.reduce((acc: number, it: any) => {
+          if (!it.articleId) return acc + (Number(it.total_costo) || Number(it.totalLinea) || 0);
+          return acc;
         }, 0);
 
-        months[mIdx][`d${dNum}`] -= invTotal;
-        if (invTotal !== 0) activeDaysSet.add(dNum);
-        if (o.fecha.startsWith(currentMonthStr)) cAcc += invTotal;
+        // 3. Valor neto de compra = Total - Manuales
+        const netPurchase = orderTotal - manualTotal;
+
+        months[mIdx][`d${dNum}`] -= netPurchase;
+        if (netPurchase !== 0) activeDaysSet.add(dNum);
+        if (o.fecha.startsWith(currentMonthStr)) cAcc += netPurchase;
       }
     });
     return { profitChartData: months, registeredDays: Array.from(activeDaysSet).sort((a,b) => a-b), totalVentasMes: vAcc, totalComprasMes: cAcc };
@@ -169,7 +176,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     <div className="space-y-8 animate-m3-sheet max-w-7xl mx-auto px-1 sm:px-4 pb-32">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
         <StatWidget title="Ventas Mes" value={`$${fN(totalVentasMes)}`} subValue="Solo artículos de inventario" icon={TrendingUp} gradient="bg-gradient-to-br from-emerald-500 to-teal-700" borderShadow="border-teal-900 shadow-emerald-500/20" />
-        <StatWidget title="Compras Mes" value={`$${fN(totalComprasMes)}`} subValue="Solo artículos de inventario" icon={ShoppingBag} gradient="bg-gradient-to-br from-blue-500 to-indigo-700" borderShadow="border-indigo-950 shadow-blue-500/20" />
+        <StatWidget title="Compras Mes" value={`$${fN(totalComprasMes)}`} subValue="Total neto sin manuales" icon={ShoppingBag} gradient="bg-gradient-to-br from-blue-500 to-indigo-700" borderShadow="border-indigo-950 shadow-blue-500/20" />
         <StatWidget title="Clientes" value={clients.length.toLocaleString()} subValue="Cartera total" icon={Users} gradient="bg-gradient-to-br from-purple-500 to-indigo-800" borderShadow="border-indigo-950 shadow-purple-500/20" />
         <StatWidget title="Proveedores" value={providers.length.toLocaleString()} subValue="Red activa" icon={Truck} gradient="bg-gradient-to-br from-slate-600 to-slate-800" borderShadow="border-slate-950 shadow-slate-500/20" />
       </div>
