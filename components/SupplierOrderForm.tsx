@@ -190,9 +190,19 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     }
   };
 
-  const confirmSaldoPasado = () => {
-    setFormData({...formData, estado: 'Saldo Pasado'});
+  const confirmSaldoPasado = async () => {
+    const updatedData = { ...formData, estado: 'Saldo Pasado' };
+    setFormData(updatedData);
     setShowSaldoModal(false);
+    setIsSaving(true);
+    try {
+      await onSave({ ...updatedData, items, total: formData.total });
+      onCancel();
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -320,10 +330,11 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
                  <div className="flex gap-4 w-full">
                     <button 
                       onClick={confirmSaldoPasado}
+                      disabled={isSaving}
                       className="flex-1 py-5 bg-emerald-600 text-white font-black rounded-2xl text-[10px] uppercase shadow-xl active:scale-95 flex items-center justify-center gap-2"
                     >
-                      <ArrowRight size={16} />
-                      Siguiente
+                      {isSaving ? <Loader2 className="animate-spin" size={16} /> : <ArrowRight size={16} />}
+                      {isSaving ? 'Guardando...' : 'Siguiente'}
                     </button>
                     <button 
                       onClick={() => setShowSaldoModal(false)}
