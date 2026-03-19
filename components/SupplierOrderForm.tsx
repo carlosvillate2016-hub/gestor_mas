@@ -318,20 +318,20 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
       {showSaldoModal && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
-           <div className="bg-white rounded-[3rem] shadow-2xl w-full max-w-sm overflow-hidden animate-m3-sheet border-4 border-emerald-600">
+           <div className="bg-white rounded-[3rem] shadow-2xl w-full max-w-sm overflow-hidden animate-m3-sheet border-4 border-rose-600">
               <div className="p-10 flex flex-col items-center text-center">
-                 <div className="w-20 h-20 bg-emerald-50 text-emerald-600 rounded-[2rem] flex items-center justify-center mb-6 shadow-xl">
-                    <Wallet size={40} />
+                 <div className="w-20 h-20 bg-rose-50 text-rose-600 rounded-[2rem] flex items-center justify-center mb-6 shadow-xl">
+                    <Wallet size={40} className="text-rose-600" />
                  </div>
-                 <h4 className="text-xl font-black text-emerald-600 uppercase mb-4 tracking-tighter leading-tight">Saldo Acumulado</h4>
-                 <p className="text-xs font-bold text-emerald-600 uppercase mb-10 leading-relaxed">
+                 <h4 className="text-xl font-black text-rose-600 uppercase mb-4 tracking-tighter leading-tight">Saldo Acumulado</h4>
+                 <p className="text-xs font-bold text-rose-600 uppercase mb-10 leading-relaxed">
                    "Este saldo pasará a la boleta del siguiente día sumándose a las compras"
                  </p>
                  <div className="flex gap-4 w-full">
                     <button 
                       onClick={confirmSaldoPasado}
                       disabled={isSaving}
-                      className="flex-1 py-5 bg-emerald-600 text-white font-black rounded-2xl text-[10px] uppercase shadow-xl active:scale-95 flex items-center justify-center gap-2"
+                      className="flex-1 py-5 bg-rose-600 text-white font-black rounded-2xl text-[10px] uppercase shadow-xl active:scale-95 flex items-center justify-center gap-2"
                     >
                       {isSaving ? <Loader2 className="animate-spin" size={16} /> : <ArrowRight size={16} />}
                       {isSaving ? 'Guardando...' : 'Siguiente'}
