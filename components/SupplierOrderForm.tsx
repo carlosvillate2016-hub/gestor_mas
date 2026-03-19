@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { 
   X, Trash2, ShoppingCart, Save, Loader2, ListFilter, GripVertical, Package, Wallet, ArrowRight
 } from 'lucide-react';
@@ -160,7 +160,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       it.descripcion = value; 
     } else {
       if (it.articleId) {
-        // Lógica para productos de inventario (con ID)
         const numVal = value === '' ? 0 : Number(value);
         it[field] = numVal;
         const art = artMap.get(String(it.articleId));
@@ -168,15 +167,12 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         if (field === 'bultos' && ub > 0) it.cantidad = numVal * ub;
         else if (field === 'cantidad' && ub > 0) it.bultos = (numVal % ub === 0) ? numVal / ub : '';
       } else {
-        // Lógica para ítems manuales (sin ID): Sin control cruzado
         if (field === 'bultos' || field === 'cantidad' || field === 'costo_unitario') {
           it[field] = value === '' ? '' : Number(value);
         } else {
           it[field] = value;
         }
       }
-      
-      // Recalcular total de línea siempre
       const qty = Number(it.cantidad) || 0;
       const cost = Number(it.costo_unitario) || 0;
       it.total_costo = Math.round(qty * cost * 100) / 100;
@@ -318,7 +314,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
                     <Wallet size={40} />
                  </div>
                  <h4 className="text-xl font-black text-emerald-600 uppercase mb-4 tracking-tighter leading-tight">Saldo Acumulado</h4>
-                 <p className="text-xs font-bold text-emerald-800 uppercase mb-10 leading-relaxed">
+                 <p className="text-xs font-bold text-emerald-600 uppercase mb-10 leading-relaxed">
                    "Este saldo pasará a la boleta del siguiente día sumándose a las compras"
                  </p>
                  <div className="flex gap-4 w-full">
