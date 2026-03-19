@@ -91,20 +91,21 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     const activeDaysSet = new Set<number>();
     let vAcc = 0, cAcc = 0;
 
-    // VENTAS: Filtramos ítems sin articleId (Carga Manual / Deuda)
+    // VENTAS: Filtro estricto de inventario
     budgets.forEach(b => {
       if (b.estado === 'Anulado' || !b.fecha) return;
       const parts = b.fecha.split('-');
       const mIdx = parseInt(parts[1]) - 1, dNum = parseInt(parts[2]);
       if (mIdx >= 0 && mIdx < 12) {
         const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
-        // Sumar solo artículos con ID
+        
         const invTotal = items.reduce((acc: number, it: any) => {
-          if (!it.articleId) return acc;
+          // Solo sumar si tiene ID de artículo y NO es manual
+          const isInventory = it.articleId && it.articleId !== 'null' && !it.isManual;
+          if (!isInventory) return acc;
           return acc + (Number(it.totalLinea) || 0);
         }, 0);
         
-        // Aplicamos el descuento global proporcional al total de inventario
         const factor = 1 - (Number(b.descuento_global || 0) / 100);
         const finalDocTotal = invTotal * factor;
 
@@ -114,7 +115,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       }
     });
 
-    // COMPRAS: Lógica corregida según solicitud
+    // COMPRAS: Filtro estricto de inventario y resta de negativos
     orders.forEach(o => {
       if (o.estado === 'Anulado' || !o.fecha) return;
       const parts = o.fecha.split('-');
@@ -122,23 +123,22 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       if (mIdx >= 0 && mIdx < 12) {
         const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
         
-        // Calculamos el total neto de inventario para este pedido
-        // 1. Sumamos artículos con ID (positivos y negativos)
-        // 2. Ignoramos artículos sin ID (cargas manuales)
+        // Calculamos el total neto recorriendo cada ítem
         const inventoryNetTotal = items.reduce((acc: number, it: any) => {
-          if (it.articleId) {
-            // Sumamos el valor (si es negativo, restará automáticamente)
-            return acc + (Number(it.total_costo) || Number(it.totalLinea) || 0);
+          // CRITERIO: Debe tener articleId Y NO ser manual
+          const isInventory = it.articleId && it.articleId !== 'null' && !it.isManual;
+          
+          if (isInventory) {
+            const val = Number(it.total_costo) || Number(it.totalLinea) || 0;
+            // Si val es negativo (devolución), se restará del acumulador automáticamente
+            return acc + val;
           }
           return acc;
         }, 0);
 
-        // El valor neto de compra para estadísticas es solo lo que es inventario
-        const netPurchase = inventoryNetTotal;
-
-        months[mIdx][`d${dNum}`] -= netPurchase;
-        if (netPurchase !== 0) activeDaysSet.add(dNum);
-        if (o.fecha.startsWith(currentMonthStr)) cAcc += netPurchase;
+        months[mIdx][`d${dNum}`] -= inventoryNetTotal;
+        if (inventoryNetTotal !== 0) activeDaysSet.add(dNum);
+        if (o.fecha.startsWith(currentMonthStr)) cAcc += inventoryNetTotal;
       }
     });
     return { profitChartData: months, registeredDays: Array.from(activeDaysSet).sort((a,b) => a-b), totalVentasMes: vAcc, totalComprasMes: cAcc };
@@ -150,7 +150,8 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
       const factor = 1 - (Number(b.descuento_global || 0) / 100);
       items.forEach((it: any) => {
-        if (!it.articleId) return;
+        const isInventory = it.articleId && it.articleId !== 'null' && !it.isManual;
+        if (!isInventory) return;
         const art = articles.find((a: any) => String(a.id) === String(it.articleId));
         const gain = (Number(it.cantidad) * Number(it.precioUnitario) * (1 - (Number(it.descuento)/100)) * factor) - (Number(it.cantidad) * Number(art?.costo || 0));
         pMap.set(it.descripcion, (pMap.get(it.descripcion) || 0) + gain);
@@ -168,8 +169,11 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     orders.filter(o => o.estado !== 'Anulado' && o.fecha && o.fecha.startsWith(currentMonthStr)).forEach(o => {
       const prov = o.proveedor || 'S/D';
       const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
-      const invTotal = items.reduce((acc: number, it: any) => it.articleId ? acc + (Number(it.total_costo) || Number(it.totalLinea) || 0) : acc, 0);
-      if (invTotal > 0) map.set(prov, (map.get(prov) || 0) + invTotal);
+      const invTotal = items.reduce((acc: number, it: any) => {
+        const isInventory = it.articleId && it.articleId !== 'null' && !it.isManual;
+        return isInventory ? acc + (Number(it.total_costo) || Number(it.totalLinea) || 0) : acc;
+      }, 0);
+      if (invTotal !== 0) map.set(prov, (map.get(prov) || 0) + invTotal);
     });
     return Array.from(map.entries()).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value).slice(0, 8);
   }, [orders, currentMonthStr]);
