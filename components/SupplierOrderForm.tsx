@@ -95,29 +95,30 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const handleDragEnd = () => setDraggedIndex(null);
 
   const sortItemsByCategory = () => {
+    // LISTA DE PRIORIDAD ESTRICTA
     const PRIORITY = [
-      'CAMISETAS', 
-      'CAMISETAS CIUDAD', 
-      'BOLSAS DE TELA', 'BOSAS DE TELA', 
-      'BANDAS ELASTICAS', 
-      'ARRANQUES CHICOS', 
-      'ARRANQUES GRUESOS', 
-      'ARRANQUES FINOS', 
-      'PAPELES', 
-      'LAMINAS', 
-      'FILM', 
-      'ETIQUETA BALANZA', 
-      'TICKET', 
-      'RESIDUOS', 
-      'CONSORCIO', 
-      'FREEZER Y HORNO', 'FREEZER Y HOENO', 
-      'ROLLOS HOGAREÑOS', 'ROLLOS OGAREÑOS', 
-      'EXPANDIDO', 
-      'ETIQUETA DE MOTEX', 
-      'CINTAS', 
-      'DESCARTABLE', 
-      'GUANTES', 
-      'POLIPROPILENO', 
+      'CAMISETAS',
+      'CAMISETAS CIUDAD',
+      'BOLSAS DE TELA',
+      'BANDAS ELASTICAS',
+      'ARRANQUES CHICOS',
+      'ARRANQUES GRUESOS',
+      'ARRANQUES FINOS',
+      'PAPELES',
+      'LAMINAS',
+      'FILM',
+      'ETIQUETA BALANZA',
+      'TICKET',
+      'RESIDUOS',
+      'CONSORCIO',
+      'FREEZER Y HORNO',
+      'ROLLOS HOGAREÑOS',
+      'EXPANDIDO',
+      'ETIQUETA DE MOTEX',
+      'CINTAS',
+      'DESCARTABLE',
+      'GUANTES',
+      'POLIPROPILENO',
       'RESMAS'
     ];
 
@@ -131,37 +132,52 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const qA = Number(a.cantidad) || 0;
       const qB = Number(b.cantidad) || 0;
 
-      // Función para determinar el rango de posición (Jerarquía)
+      // 1. DETERMINAR RANGO JERÁRQUICO (RANK)
       const getRank = (name: string, qty: number) => {
-        if (name.includes("SALDO") || name.includes("ANTERIOR")) return 0; // PRINCIPIO
-        if (name.includes("ENTREGA") || name.includes("TRANSFERENCIA")) return 2; // FINAL NIVEL 1
-        if (name.includes("DEVOLUCION")) return 3; // FINAL NIVEL 2
-        if (qty < 0) return 4; // FINAL NIVEL 3 (Negativos)
-        return 1; // CUERPO CENTRAL (Categorías)
+        // PRINCIPIO: Saldo o Anterior
+        if (name.includes("SALDO") || name.includes("ANTERIOR")) return 0;
+        
+        // FINAL NIVEL 1: Entrega o Transferencia
+        if (name.includes("ENTREGA") || name.includes("TRANSFERENCIA")) return 2;
+        
+        // FINAL NIVEL 2: Devolución
+        if (name.includes("DEVOLUCION")) return 3;
+        
+        // FINAL NIVEL 3: Unidades en negativo
+        if (qty < 0) return 4;
+        
+        // CUERPO CENTRAL: Categorías normales
+        return 1;
       };
 
       const rankA = getRank(nA, qA);
       const rankB = getRank(nB, qB);
 
+      // Si los rangos son distintos, manda el rango
       if (rankA !== rankB) return rankA - rankB;
 
-      // Si están en el CUERPO CENTRAL (Rank 1), ordenar por la lista de prioridad
+      // 2. ORDENAMIENTO DENTRO DEL MISMO RANGO
       if (rankA === 1) {
+        // Estamos en el cuerpo central (Categorías)
         const idxA = PRIORITY.findIndex(p => normalize(p) === cA);
         const idxB = PRIORITY.findIndex(p => normalize(p) === cB);
         
         if (idxA !== -1 && idxB !== -1) {
+          // Ambas categorías están en la lista de prioridad
           if (idxA !== idxB) return idxA - idxB;
+          // Misma categoría: Ordenar de menor a mayor por descripción
           return nA.localeCompare(nB, 'es', { numeric: true });
         }
+        
+        // Si una está en la lista y la otra no
         if (idxA !== -1) return -1;
         if (idxB !== -1) return 1;
         
-        // Si no están en la lista de prioridad, ordenar por categoría y luego nombre
+        // Ninguna está en la lista: Ordenar por categoría y luego descripción
         return cA.localeCompare(cB) || nA.localeCompare(nB);
       }
 
-      // Para los otros rangos (Saldo, Entrega, etc.), orden alfabético simple
+      // Para los rangos de Saldo, Entrega, Devolución o Negativos: Orden alfabético simple
       return nA.localeCompare(nB);
     });
 
@@ -358,29 +374,10 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
            <div className="bg-white rounded-[3rem] shadow-2xl w-full max-w-sm overflow-hidden animate-m3-sheet border-4 border-rose-600">
               <div className="p-10 flex flex-col items-center text-center">
-                 <div className="w-20 h-20 bg-rose-50 text-rose-600 rounded-[2rem] flex items-center justify-center mb-6 shadow-xl">
-                    <Wallet size={40} className="text-rose-600" />
-                 </div>
+                 <div className="w-20 h-20 bg-rose-50 text-rose-600 rounded-[2rem] flex items-center justify-center mb-6 shadow-xl"><Wallet size={40} className="text-rose-600" /></div>
                  <h4 className="text-xl font-black text-rose-600 uppercase mb-4 tracking-tighter leading-tight">Saldo Acumulado</h4>
-                 <p className="text-xs font-bold text-rose-600 uppercase mb-10 leading-relaxed">
-                   "Este saldo pasará a la boleta del siguiente día sumándose a las compras"
-                 </p>
-                 <div className="flex gap-4 w-full">
-                    <button 
-                      onClick={confirmSaldoPasado}
-                      disabled={isSaving}
-                      className="flex-1 py-5 bg-rose-600 text-white font-black rounded-2xl text-[10px] uppercase shadow-xl active:scale-95 flex items-center justify-center gap-2"
-                    >
-                      {isSaving ? <Loader2 className="animate-spin" size={16} /> : <ArrowRight size={16} />}
-                      {isSaving ? 'Guardando...' : 'Siguiente'}
-                    </button>
-                    <button 
-                      onClick={() => setShowSaldoModal(false)}
-                      className="flex-1 py-5 bg-slate-100 text-slate-500 font-black rounded-2xl text-[10px] uppercase active:scale-95"
-                    >
-                      Cancelar
-                    </button>
-                 </div>
+                 <p className="text-xs font-bold text-rose-600 uppercase mb-10 leading-relaxed">"Este saldo pasará a la boleta del siguiente día sumándose a las compras"</p>
+                 <div className="flex gap-4 w-full"><button onClick={confirmSaldoPasado} disabled={isSaving} className="flex-1 py-5 bg-rose-600 text-white font-black rounded-2xl text-[10px] uppercase shadow-xl active:scale-95 flex items-center justify-center gap-2">{isSaving ? <Loader2 className="animate-spin" size={16} /> : <ArrowRight size={16} />}{isSaving ? 'Guardando...' : 'Siguiente'}</button><button onClick={() => setShowSaldoModal(false)} className="flex-1 py-5 bg-slate-100 text-slate-500 font-black rounded-2xl text-[10px] uppercase active:scale-95">Cancelar</button></div>
               </div>
            </div>
         </div>
