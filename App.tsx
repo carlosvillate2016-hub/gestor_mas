@@ -50,6 +50,9 @@ const App: React.FC = () => {
   const [editingItem, setEditingItem] = useState<any>(null);
   const [toasts, setToasts] = useState<any[]>([]);
   
+  // Estado para persistencia de página
+  const [currentPage, setCurrentPage] = useState(1);
+  
   const [deleteConfirm, setDeleteConfirm] = useState<{
     isOpen: boolean;
     table: string;
@@ -123,6 +126,11 @@ const App: React.FC = () => {
 
   useEffect(() => { if (session?.admin_id) syncData(); }, [session, syncData]);
 
+  // Resetear página al cambiar de vista
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [currentView]);
+
   const handleApplyPriceUpdate = async (params: any) => {
     if (!session?.admin_id) return;
     setIsSyncing(true);
@@ -151,7 +159,6 @@ const App: React.FC = () => {
           updatedArt.precio_venta = Math.max(0, applyChange(Number(art.precio_venta || 0)));
         }
 
-        // Recalcular porcentaje si cambió el costo o la venta
         if (Number(updatedArt.costo) > 0) {
           updatedArt.porcentaje = (((Number(updatedArt.precio_venta) / Number(updatedArt.costo)) - 1) * 100).toFixed(2);
         }
@@ -257,6 +264,8 @@ const App: React.FC = () => {
                     onDelete={(it) => openDeleteConfirm('articulos', it.id, it.descripcion)} 
                     enableDateFilter={false} 
                     showSearch={true} 
+                    currentPage={currentPage}
+                    onPageChange={setCurrentPage}
                     beforeAddContent={
                       <button 
                         onClick={() => setIsUpdatingPrices(true)}
@@ -285,6 +294,8 @@ const App: React.FC = () => {
                     showSearch={true}
                     searchTerm={ventaSearchTerm}
                     onSearchChange={setVentaSearchTerm}
+                    currentPage={currentPage}
+                    onPageChange={setCurrentPage}
                   />
                 )}
                 {currentView === ViewState.PEDIDOS && (
@@ -301,14 +312,16 @@ const App: React.FC = () => {
                     enableSelection={true} 
                     selectedIds={selectedOrderIds} 
                     onSelectionChange={setSelectedOrderIds} 
+                    currentPage={currentPage}
+                    onPageChange={setCurrentPage}
                   />
                 )}
-                {currentView === ViewState.CLIENTES_MANTENIMIENTO && <GenericTable title="Mantenimiento de Clientes" columns={['Nombre Comercial', 'Dirección', 'Teléfono', 'Localidad', 'Fecha']} data={data.clients} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('clientes', it.id, it.razon_social)} enableDateFilter={false} showSearch={true} />}
+                {currentView === ViewState.CLIENTES_MANTENIMIENTO && <GenericTable title="Mantenimiento de Clientes" columns={['Nombre Comercial', 'Dirección', 'Teléfono', 'Localidad', 'Fecha']} data={data.clients} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('clientes', it.id, it.razon_social)} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}
                 {currentView === ViewState.CLIENTES_SEGUIMIENTO && <ClientFollowUpView clients={data.clients} budgets={data.budgets} />}
-                {currentView === ViewState.PROVEEDORES && <GenericTable title="Proveedores" columns={['Nombre', 'Dirección', 'Teléfono', 'Localidad', 'Forma de Pago']} data={data.providers} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('proveedores', it.id, it.razon_social)} enableDateFilter={false} showSearch={true} />}
-                {currentView === ViewState.AGENTE_MANTENIMIENTO && <GenericTable title="Agentes" columns={['Nombre', 'Zona', 'Comision']} data={data.agents} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('agentes', it.id, it.nombre)} enableDateFilter={false} showSearch={true} />}
-                {currentView === ViewState.TRANSPORTISTA && <GenericTable title="Transportistas" columns={['Empresa', 'Telefono', 'Patente']} data={data.transporters} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('transportistas', it.id, it.empresa)} enableDateFilter={false} showSearch={true} />}
-                {currentView === ViewState.USUARIOS && <GenericTable title="Usuarios" columns={['Nombre', 'Email', 'Rol']} data={data.users} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('usuarios', it.id, it.username)} enableDateFilter={false} showSearch={true} />}
+                {currentView === ViewState.PROVEEDORES && <GenericTable title="Proveedores" columns={['Nombre', 'Dirección', 'Teléfono', 'Localidad', 'Forma de Pago']} data={data.providers} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('proveedores', it.id, it.razon_social)} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}
+                {currentView === ViewState.AGENTE_MANTENIMIENTO && <GenericTable title="Agentes" columns={['Nombre', 'Zona', 'Comision']} data={data.agents} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('agentes', it.id, it.nombre)} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}
+                {currentView === ViewState.TRANSPORTISTA && <GenericTable title="Transportistas" columns={['Empresa', 'Telefono', 'Patente']} data={data.transporters} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('transportistas', it.id, it.empresa)} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}
+                {currentView === ViewState.USUARIOS && <GenericTable title="Usuarios" columns={['Nombre', 'Email', 'Rol']} data={data.users} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('usuarios', it.id, it.username)} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}
                 {currentView === ViewState.CAJA && <CajaView budgets={data.budgets} />}
                 {currentView === ViewState.ESTADISTICAS && <StatisticsView budgets={data.budgets} articles={data.articles} orders={data.orders} clients={data.clients} providers={data.providers} />}
                 {currentView === ViewState.AGENTE && <AiAssistant businessData={data} />}
