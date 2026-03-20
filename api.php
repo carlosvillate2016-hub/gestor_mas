@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v87) - ULTRA-RESILIENT SYNC
+ * GESTOR_MAS - API Bridge (v88) - DATE FILTER SUPPORT
  */
 ob_start();
 error_reporting(E_ALL);
@@ -83,7 +83,6 @@ try {
         $response = [];
         foreach ($tablesToSync as $key => $tableName) {
             try {
-                // Verificar existencia real
                 $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
                 if ($check->rowCount() == 0) {
                     $baseName = str_replace(['_j', '_n'], '', $tableName);
@@ -106,13 +105,12 @@ try {
                 $stmt->execute($params);
                 $response[$key] = $stmt->fetchAll() ?: [];
             } catch (Exception $eTable) {
-                $response[$key] = []; // Si falla una tabla, devolvemos vacío pero no rompemos el JSON
+                $response[$key] = [];
             }
         }
         sendJson($response);
     }
 
-    // Lógica estándar para acciones individuales
     $nameMap = ['articulos'=>'articulo', 'presupuestos'=>'presupuesto', 'pedidos'=>'pedidos', 'clientes'=>'clientes', 'proveedores'=>'proveedores', 'caja'=>'caja', 'configuracion'=>'configuracion', 'usuarios'=>'usuarios', 'agentes'=>'agentes', 'transportistas'=>'transportistas', 'empresa' => 'empresa'];
     $baseName = $nameMap[$baseTable] ?? $baseTable;
     $globalTables = ['usuarios', 'configuracion', 'caja', 'empresa', 'agentes', 'transportistas'];
@@ -128,9 +126,16 @@ try {
     $idField = in_array('presupuesto_id', $validColumns) ? 'presupuesto_id' : (in_array('id', $validColumns) ? 'id' : 'admin_id');
 
     if ($action === 'fetch') {
-        $sql = "SELECT * FROM `$tableName`";
+        $sql = "SELECT * FROM `$tableName` WHERE 1=1";
         $params = [];
-        if ($hasAdminId) { $sql .= " WHERE admin_id = ?"; $params[] = $adminId; }
+        if ($hasAdminId) { $sql .= " AND admin_id = ?"; $params[] = $adminId; }
+        
+        // FILTRO POR FECHA SI SE PROVEE
+        if (isset($_GET['fecha']) && in_array('fecha', $validColumns)) {
+            $sql .= " AND fecha = ?";
+            $params[] = $_GET['fecha'];
+        }
+
         $sql .= " ORDER BY `$idField` DESC";
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
