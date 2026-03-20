@@ -132,7 +132,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const qA = Number(a.cantidad) || 0;
       const qB = Number(b.cantidad) || 0;
 
-      // 1. DETERMINAR RANGO JERÁRQUICO ESTRICTO (MUTUAMENTE EXCLUYENTE)
+      // 1. DETERMINAR RANGO JERÁRQUICO ESTRICTO
       const getStrictRank = (name: string, qty: number) => {
         // NIVEL 0: SALDO O ANTERIOR (SIEMPRE AL PRINCIPIO)
         if (name.includes("SALDO") || name.includes("ANTERIOR")) return 0;
@@ -153,30 +153,40 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const rankA = getStrictRank(nA, qA);
       const rankB = getStrictRank(nB, qB);
 
-      // Si los rangos son diferentes, manda el rango
       if (rankA !== rankB) return rankA - rankB;
 
-      // 2. ORDENAMIENTO DENTRO DEL MISMO RANGO
+      // 2. ORDENAMIENTO DENTRO DEL CUERPO CENTRAL (NIVEL 1)
       if (rankA === 1) {
-        // Estamos en el cuerpo central: Buscar en la lista de prioridad
-        const idxA = PRIORITY.findIndex(p => normalize(p) === cA);
-        const idxB = PRIORITY.findIndex(p => normalize(p) === cB);
+        const getPriorityIndex = (cat: string, desc: string) => {
+          const nCat = normalize(cat);
+          const nDesc = normalize(desc);
+          
+          // Buscar coincidencia en categoría primero
+          const idx = PRIORITY.findIndex(p => {
+            const nP = normalize(p);
+            return nCat === nP || nCat.includes(nP) || nP.includes(nCat);
+          });
+          
+          if (idx !== -1) return idx;
+
+          // Si no hay coincidencia en categoría (ej: S/C), buscar en descripción
+          return PRIORITY.findIndex(p => nDesc.includes(normalize(p)));
+        };
+
+        const idxA = getPriorityIndex(a.categoria, a.descripcion);
+        const idxB = getPriorityIndex(b.categoria, b.descripcion);
         
         if (idxA !== -1 && idxB !== -1) {
-          // Ambas categorías están en la lista: Respetar orden de lista y luego A-Z
           if (idxA !== idxB) return idxA - idxB;
           return nA.localeCompare(nB, 'es', { numeric: true });
         }
         
-        // Si una está en la lista y la otra no, la de la lista va primero
         if (idxA !== -1) return -1;
         if (idxB !== -1) return 1;
         
-        // Ninguna está en la lista: Ordenar por categoría y luego descripción A-Z
         return cA.localeCompare(cB) || nA.localeCompare(nB);
       }
 
-      // Para los otros rangos (Saldos, Entregas, etc.): Ordenar alfabéticamente A-Z
       return nA.localeCompare(nB, 'es', { numeric: true });
     });
 
