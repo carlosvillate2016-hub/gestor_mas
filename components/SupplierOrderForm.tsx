@@ -95,11 +95,11 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const handleDragEnd = () => setDraggedIndex(null);
 
   const sortItemsByCategory = () => {
-    // LISTA DE PRIORIDAD ESTRICTA
+    // LISTA DE PRIORIDAD ESTRICTA SEGÚN SOLICITUD
     const PRIORITY = [
       'CAMISETAS',
       'CAMISETAS CIUDAD',
-      'BOLSAS DE TELA',
+      'BOSAS DE TELA',
       'BANDAS ELASTICAS',
       'ARRANQUES CHICOS',
       'ARRANQUES GRUESOS',
@@ -111,8 +111,8 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       'TICKET',
       'RESIDUOS',
       'CONSORCIO',
-      'FREEZER Y HORNO',
-      'ROLLOS HOGAREÑOS',
+      'FREEZER Y HOENO',
+      'ROLLOS OGAREÑOS',
       'EXPANDIDO',
       'ETIQUETA DE MOTEX',
       'CINTAS',
@@ -132,53 +132,52 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const qA = Number(a.cantidad) || 0;
       const qB = Number(b.cantidad) || 0;
 
-      // 1. DETERMINAR RANGO JERÁRQUICO (RANK)
-      const getRank = (name: string, qty: number) => {
-        // PRINCIPIO: Saldo o Anterior
+      // 1. DETERMINAR RANGO JERÁRQUICO ESTRICTO
+      const getStrictRank = (name: string, qty: number) => {
+        // NIVEL 0: SALDO O ANTERIOR (SIEMPRE AL PRINCIPIO)
         if (name.includes("SALDO") || name.includes("ANTERIOR")) return 0;
         
-        // FINAL NIVEL 1: Entrega o Transferencia
+        // NIVEL 2: ENTREGA O TRANSFERENCIA (AL FINAL PARTE 1)
         if (name.includes("ENTREGA") || name.includes("TRANSFERENCIA")) return 2;
         
-        // FINAL NIVEL 2: Devolución
+        // NIVEL 3: DEVOLUCION (AL FINAL PARTE 2)
         if (name.includes("DEVOLUCION")) return 3;
         
-        // FINAL NIVEL 3: Unidades en negativo
+        // NIVEL 4: UNIDADES EN NEGATIVO (AL FINAL PARTE 3)
         if (qty < 0) return 4;
         
-        // CUERPO CENTRAL: Categorías normales
+        // NIVEL 1: CUERPO CENTRAL (CATEGORÍAS)
         return 1;
       };
 
-      const rankA = getRank(nA, qA);
-      const rankB = getRank(nB, qB);
+      const rankA = getStrictRank(nA, qA);
+      const rankB = getStrictRank(nB, qB);
 
-      // Si los rangos son distintos, manda el rango
+      // Si los rangos son diferentes, manda el rango
       if (rankA !== rankB) return rankA - rankB;
 
       // 2. ORDENAMIENTO DENTRO DEL MISMO RANGO
       if (rankA === 1) {
-        // Estamos en el cuerpo central (Categorías)
-        const idxA = PRIORITY.findIndex(p => normalize(p) === cA);
-        const idxB = PRIORITY.findIndex(p => normalize(p) === cB);
+        // Estamos en el cuerpo central: Buscar en la lista de prioridad
+        const idxA = PRIORITY.indexOf(cA);
+        const idxB = PRIORITY.indexOf(cB);
         
         if (idxA !== -1 && idxB !== -1) {
-          // Ambas categorías están en la lista de prioridad
+          // Ambas categorías están en la lista: Respetar orden de lista y luego A-Z
           if (idxA !== idxB) return idxA - idxB;
-          // Misma categoría: Ordenar de menor a mayor por descripción
           return nA.localeCompare(nB, 'es', { numeric: true });
         }
         
-        // Si una está en la lista y la otra no
+        // Si una está en la lista y la otra no, la de la lista va primero
         if (idxA !== -1) return -1;
         if (idxB !== -1) return 1;
         
-        // Ninguna está en la lista: Ordenar por categoría y luego descripción
+        // Ninguna está en la lista: Ordenar por categoría y luego descripción A-Z
         return cA.localeCompare(cB) || nA.localeCompare(nB);
       }
 
-      // Para los rangos de Saldo, Entrega, Devolución o Negativos: Orden alfabético simple
-      return nA.localeCompare(nB);
+      // Para los otros rangos (Saldos, Entregas, etc.): Ordenar alfabéticamente A-Z
+      return nA.localeCompare(nB, 'es', { numeric: true });
     });
 
     setItems(sorted);
