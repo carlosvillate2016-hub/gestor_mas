@@ -78,13 +78,12 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   }, [items]);
 
   const handleDragStart = (idx: number) => {
-    if (isLocked) return;
     setDraggedIndex(idx);
   };
 
   const handleDragOver = (e: React.DragEvent, idx: number) => {
     e.preventDefault();
-    if (isLocked || draggedIndex === null || draggedIndex === idx) return;
+    if (draggedIndex === null || draggedIndex === idx) return;
     const newItems = [...items];
     const item = newItems.splice(draggedIndex, 1)[0];
     newItems.splice(idx, 0, item);
@@ -272,7 +271,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
           <div className="space-y-4 pb-32">
             {items.map((it, idx) => (
-              <div key={it.id || idx} draggable={!isLocked} onDragStart={() => handleDragStart(idx)} onDragOver={(e) => handleDragOver(e, idx)} onDragEnd={handleDragEnd} className={`bg-white p-5 rounded-[2.5rem] shadow-sm border border-black/5 transition-all flex flex-col lg:flex-row justify-between items-center gap-6 cursor-move active:cursor-grabbing ${draggedIndex === idx ? 'opacity-30 scale-95 border-emerald-500 ring-2 ring-emerald-200' : 'hover:border-emerald-200'}`}>
+              <div key={it.id || idx} draggable={true} onDragStart={() => handleDragStart(idx)} onDragOver={(e) => handleDragOver(e, idx)} onDragEnd={handleDragEnd} className={`bg-white p-5 rounded-[2.5rem] shadow-sm border border-black/5 transition-all flex flex-col lg:flex-row justify-between items-center gap-6 cursor-move active:cursor-grabbing ${draggedIndex === idx ? 'opacity-30 scale-95 border-emerald-500 ring-2 ring-emerald-200' : 'hover:border-emerald-200'}`}>
                 <div className="flex-1 w-full lg:w-auto flex items-center gap-4">
                   <div className="p-3 bg-slate-50 rounded-2xl text-slate-300 group-hover:text-emerald-500 transition-colors"><GripVertical size={24} /></div>
                   <div className="flex-1">
