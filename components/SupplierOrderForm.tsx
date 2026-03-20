@@ -87,7 +87,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     if (isLocked || draggedIndex === null || draggedIndex === idx) return;
     const newItems = [...items];
     const item = newItems.splice(draggedIndex, 1)[0];
-    newItems.splice(idx, 0, item);
+    newList.splice(idx, 0, item);
     setDraggedIndex(idx);
     setItems(newItems);
   };
@@ -95,67 +95,81 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const handleDragEnd = () => setDraggedIndex(null);
 
   const sortItemsByCategory = () => {
-    // LISTA DE PRIORIDAD ESTRICTA (CON TUS TÉRMINOS EXACTOS)
-    const PRIORITY = [
-      'CAMISETAS', 'CAMISETAS CIUDAD', 'BOSAS DE TELA', 'BANDAS ELASTICAS',
-      'ARRANQUES CHICOS', 'ARRANQUES GRUESOS', 'ARRANQUES FINOS', 'PAPELES',
-      'LAMINAS', 'FILM', 'ETIQUETA BALANZA', 'TICKET', 'RESIDUOS', 'CONSORCIO',
-      'FREEZER Y HOENO', 'ROLLOS OGAREÑOS', 'EXPANDIDO', 'ETIQUETA DE MOTEX',
-      'CINTAS', 'DESCARTABLE', 'GUANTES', 'POLIPROPILENO', 'RESMAS'
+    // GRUPOS DE PRIORIDAD (Términos exactos y variaciones comunes)
+    const PRIORITY_GROUPS = [
+      ['CAMISETAS', 'CAMISETA'],
+      ['CAMISETAS CIUDAD', 'CAMISETA CIUDAD'],
+      ['BOLSAS DE TELA', 'BOLSA DE TELA', 'BOSAS DE TELA', 'BOSA DE TELA'],
+      ['BANDAS ELASTICAS', 'BANDA ELASTICA'],
+      ['ARRANQUES CHICOS', 'ARRANQUE CHICO'],
+      ['ARRANQUES GRUESOS', 'ARRANQUE GRUESO'],
+      ['ARRANQUES FINOS', 'ARRANQUE FINO'],
+      ['ARRANQUES', 'ARRANQUE'],
+      ['PAPELES', 'PAPEL'],
+      ['LAMINAS', 'LAMINA'],
+      ['FILM'],
+      ['ETIQUETA BALANZA'],
+      ['TICKET'],
+      ['RESIDUOS', 'RESIDUO'],
+      ['CONSORCIO'],
+      ['FREEZER Y HORNO', 'FREEZER Y HOENO'],
+      ['ROLLOS HOGAREÑOS', 'ROLLOS OGAREÑOS', 'ROLLO HOGAREÑO', 'ROLLO OGAREÑO'],
+      ['EXPANDIDO'],
+      ['ETIQUETA DE MOTEX', 'MOTEX'],
+      ['CINTAS', 'CINTA'],
+      ['DESCARTABLE', 'DESCARTABLES'],
+      ['GUANTES', 'GUANTE'],
+      ['POLIPROPILENO'],
+      ['RESMAS', 'RESMA']
     ];
 
     const normalize = (s: string) => String(s || '').toUpperCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
+    const getPriorityIndex = (cat: string, desc: string) => {
+      const text = normalize(cat + " " + desc);
+      for (let i = 0; i < PRIORITY_GROUPS.length; i++) {
+        for (const term of PRIORITY_GROUPS[i]) {
+          if (text.includes(normalize(term))) return i;
+        }
+      }
+      return 999;
+    };
+
     const sorted = [...items].sort((a, b) => {
       const nA = normalize(a.descripcion);
       const nB = normalize(b.descripcion);
-      const cA = normalize(a.categoria);
-      const cB = normalize(b.categoria);
       const qA = Number(a.cantidad) || 0;
       const qB = Number(b.cantidad) || 0;
 
-      // 1. DETERMINAR EL RANGO JERÁRQUICO (0 es arriba, 4 es abajo)
-      const getRank = (name: string, qty: number) => {
-        if (name.includes("SALDO") || name.includes("ANTERIOR")) return 0;
-        if (name.includes("ENTREGA") || name.includes("TRANSFERENCIA")) return 2;
-        if (name.includes("DEVOLUCION")) return 3;
-        if (qty < 0) return 4;
-        return 1; // Cuerpo central
-      };
+      // NIVEL 1: SALDOS (ARRIBA)
+      const isSaldoA = nA.includes("SALDO") || nA.includes("ANTERIOR");
+      const isSaldoB = nB.includes("SALDO") || nB.includes("ANTERIOR");
+      if (isSaldoA && !isSaldoB) return -1;
+      if (!isSaldoA && isSaldoB) return 1;
 
-      const rankA = getRank(nA, qA);
-      const rankB = getRank(nB, qB);
+      // NIVEL 2: ENTREGAS / TRANSFERENCIAS (ABAJO DEL CUERPO)
+      const isEndA = nA.includes("ENTREGA") || nA.includes("TRANSFERENCIA");
+      const isEndB = nB.includes("ENTREGA") || nB.includes("TRANSFERENCIA");
+      if (isEndA && !isEndB) return 1;
+      if (!isEndA && isEndB) return -1;
 
-      if (rankA !== rankB) return rankA - rankB;
+      // NIVEL 3: DEVOLUCIONES (DEBAJO DE ENTREGAS)
+      const isDevA = nA.includes("DEVOLUCION");
+      const isDevB = nB.includes("DEVOLUCION");
+      if (isDevA && !isDevB) return 1;
+      if (!isDevA && isDevB) return -1;
 
-      // 2. SI AMBOS SON DEL CUERPO CENTRAL (RANK 1), APLICAR LISTA DE PRIORIDAD
-      if (rankA === 1) {
-        const getPriorityIndex = (cat: string, desc: string) => {
-          const normCat = normalize(cat);
-          const normDesc = normalize(desc);
-          
-          for (let i = 0; i < PRIORITY.length; i++) {
-            const p = normalize(PRIORITY[i]);
-            // Quitamos la 'S' final para que 'CAMISETA' coincida con 'CAMISETAS'
-            const pSingular = p.endsWith('S') ? p.slice(0, -1) : p;
-            
-            if (normCat.includes(pSingular) || normDesc.includes(pSingular)) {
-              return i;
-            }
-          }
-          return 999;
-        };
+      // NIVEL 4: NEGATIVOS (AL FINAL ABSOLUTO)
+      if (qA < 0 && qB >= 0) return 1;
+      if (qA >= 0 && qB < 0) return -1;
 
-        const idxA = getPriorityIndex(a.categoria, a.descripcion);
-        const idxB = getPriorityIndex(b.categoria, b.descripcion);
+      // NIVEL 5: CUERPO CENTRAL (ORDEN POR CATEGORÍA)
+      const idxA = getPriorityIndex(a.categoria, a.descripcion);
+      const idxB = getPriorityIndex(b.categoria, b.descripcion);
 
-        if (idxA !== idxB) return idxA - idxB;
-        
-        // Si tienen la misma prioridad, ordenar A-Z por descripción
-        return nA.localeCompare(nB, 'es', { numeric: true });
-      }
-
-      // 3. PARA LOS DEMÁS RANGOS, ORDENAR A-Z
+      if (idxA !== idxB) return idxA - idxB;
+      
+      // Si son de la misma categoría, ordenar A-Z
       return nA.localeCompare(nB, 'es', { numeric: true });
     });
 
