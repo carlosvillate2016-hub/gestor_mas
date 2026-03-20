@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { 
   X, DollarSign, Percent, TrendingUp, Filter, 
   Package, Truck, Tag, CheckCircle2, AlertTriangle, Loader2, Settings2,
-  CheckSquare, Square, Search as SearchIcon, ArrowRight, Save
+  CheckSquare, Square, Search as SearchIcon, ArrowRight, Save, Eye
 } from 'lucide-react';
 
 interface PriceUpdatePanelProps {
@@ -20,14 +20,18 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
   });
 
   const [operation, setOperation] = useState({
-    target: 'costo', // 'costo', 'precio_venta' o 'ambos'
-    method: 'porcentaje', // 'porcentaje' o 'fijo'
+    target: 'costo',
+    method: 'porcentaje',
     value: '',
-    type: 'aumento' // 'aumento' o 'descuento'
+    type: 'aumento'
   });
 
   const [selectedArticleIds, setSelectedArticleIds] = useState<Set<string>>(new Set());
   const [isProcessing, setIsProcessing] = useState(false);
+
+  const hasFiltersActive = useMemo(() => {
+    return filters.proveedor !== '' || filters.categoria !== '' || filters.search.trim() !== '';
+  }, [filters]);
 
   const categories = useMemo(() => {
     const filteredByProvider = filters.proveedor 
@@ -38,17 +42,22 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
   }, [articles, filters.proveedor]);
 
   const candidateArticles = useMemo(() => {
+    if (!hasFiltersActive) return [];
     return articles.filter(a => {
       const matchProv = !filters.proveedor || a.proveedor === filters.proveedor;
       const matchCat = !filters.categoria || a.categoria === filters.categoria;
       const matchSearch = !filters.search || a.descripcion.toLowerCase().includes(filters.search.toLowerCase());
       return matchProv && matchCat && matchSearch;
     });
-  }, [articles, filters]);
+  }, [articles, filters, hasFiltersActive]);
 
   useEffect(() => {
-    setSelectedArticleIds(new Set(candidateArticles.map(a => String(a.id))));
-  }, [candidateArticles]);
+    if (hasFiltersActive) {
+      setSelectedArticleIds(new Set(candidateArticles.map(a => String(a.id))));
+    } else {
+      setSelectedArticleIds(new Set());
+    }
+  }, [candidateArticles, hasFiltersActive]);
 
   const toggleArticleSelection = (id: string) => {
     setSelectedArticleIds(prev => {
@@ -113,7 +122,7 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
 
   return (
     <div className="fixed inset-0 z-[110] bg-black/60 backdrop-blur-md flex items-center justify-center p-0 lg:p-6 animate-m3-sheet">
-      <div className="w-full h-full lg:max-w-6xl lg:h-[90vh] bg-[#FAF3E1] lg:rounded-[3rem] shadow-2xl overflow-hidden flex flex-col border border-white/20">
+      <div className="w-full h-full lg:max-w-6xl lg:h-[92vh] bg-[#FAF3E1] lg:rounded-[3rem] shadow-2xl overflow-hidden flex flex-col border border-white/20">
         
         <header className="px-6 py-5 bg-slate-900 text-white flex justify-between items-center shrink-0 shadow-lg">
           <div className="flex items-center gap-4">
@@ -130,7 +139,7 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
           </button>
         </header>
 
-        <div className="flex-1 overflow-y-auto p-4 lg:p-10 space-y-8 scrollbar-hide bg-[#FAF3E1]/30">
+        <div className="flex-1 overflow-y-auto p-4 lg:p-10 space-y-10 scrollbar-hide bg-[#FAF3E1]/30">
           
           {/* 1. FILTROS DE SEGMENTACIÓN */}
           <section className="space-y-4">
@@ -183,11 +192,66 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
             </div>
           </section>
 
-          {/* 2. CONFIGURACIÓN DEL AJUSTE */}
+          {/* 2. SELECCIÓN DE PRODUCTOS (SOLO SI HAY FILTROS) */}
+          <section className="space-y-4">
+            <div className="flex items-center justify-between px-2">
+               <div className="flex items-center gap-2">
+                  <Package size={14} className="text-slate-400" />
+                  <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">2. Seleccionar Productos ({candidateArticles.length})</h3>
+               </div>
+               {hasFiltersActive && (
+                 <button onClick={toggleAllVisible} className="text-[9px] font-black text-emerald-600 uppercase bg-emerald-50 px-4 py-2 rounded-full hover:bg-emerald-100 transition-colors">
+                   {selectedArticleIds.size === candidateArticles.length ? 'Deseleccionar todos' : 'Seleccionar todos'}
+                 </button>
+               )}
+            </div>
+            
+            <div className="bg-white rounded-[2.5rem] border border-black/5 overflow-hidden shadow-sm min-h-[150px] flex flex-col">
+              {!hasFiltersActive ? (
+                <div className="flex-1 flex flex-col items-center justify-center p-10 text-center opacity-30">
+                   <Filter size={40} className="mb-3" />
+                   <p className="text-[10px] font-black uppercase tracking-widest">Seleccione un filtro para listar productos</p>
+                </div>
+              ) : (
+                <div className="max-h-[300px] overflow-y-auto scrollbar-hide">
+                  <table className="w-full text-left border-collapse">
+                    <thead className="sticky top-0 bg-slate-50 z-10">
+                      <tr>
+                        <th className="p-5 w-12"></th>
+                        <th className="p-5 text-[9px] font-black text-slate-400 uppercase tracking-widest">Producto</th>
+                        <th className="p-5 text-[9px] font-black text-slate-400 uppercase tracking-widest text-right">Costo</th>
+                        <th className="p-5 text-[9px] font-black text-slate-400 uppercase tracking-widest text-right">Venta</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-50">
+                      {candidateArticles.map(art => {
+                        const isSelected = selectedArticleIds.has(String(art.id));
+                        return (
+                          <tr key={art.id} onClick={() => toggleArticleSelection(String(art.id))} className={`cursor-pointer transition-colors ${isSelected ? 'bg-emerald-50/30' : 'hover:bg-slate-50'}`}>
+                            <td className="p-5 text-center">
+                               {isSelected ? <CheckSquare size={20} className="text-emerald-600 mx-auto" /> : <Square size={20} className="text-slate-200 mx-auto" />}
+                            </td>
+                            <td className="p-5">
+                               <p className="text-[11px] font-black text-slate-800 uppercase leading-tight">{art.descripcion}</p>
+                               <span className="text-[8px] font-bold text-slate-400 uppercase tracking-widest">{art.categoria || 'S/C'}</span>
+                            </td>
+                            <td className="p-5 text-right text-[11px] font-bold text-slate-400">$ {fN(Number(art.costo))}</td>
+                            <td className="p-5 text-right text-[11px] font-bold text-slate-400">$ {fN(Number(art.precio_venta))}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* 3. CONFIGURACIÓN DEL AJUSTE */}
           <section className="space-y-4">
             <div className="flex items-center gap-2 ml-2">
                <Settings2 size={14} className="text-slate-400" />
-               <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">2. Configurar Ajuste</h3>
+               <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">3. Configurar Ajuste</h3>
             </div>
             <div className="bg-emerald-700 p-6 lg:p-8 rounded-[3rem] text-white shadow-xl space-y-6">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -221,100 +285,52 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
             </div>
           </section>
 
-          {/* 3. SELECCIÓN DE PRODUCTOS */}
+          {/* 4. VISTA PREVIA DE DATOS MODIFICADOS (DENTRO DEL FORMULARIO) */}
           <section className="space-y-4">
-            <div className="flex items-center justify-between px-2">
-               <div className="flex items-center gap-2">
-                  <Package size={14} className="text-slate-400" />
-                  <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">3. Seleccionar Productos ({candidateArticles.length})</h3>
-               </div>
-               <button onClick={toggleAllVisible} className="text-[9px] font-black text-emerald-600 uppercase bg-emerald-50 px-4 py-2 rounded-full hover:bg-emerald-100 transition-colors">
-                 {selectedArticleIds.size === candidateArticles.length ? 'Deseleccionar todos' : 'Seleccionar todos'}
-               </button>
+            <div className="flex items-center gap-2 ml-2">
+               <Eye size={14} className="text-slate-400" />
+               <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">4. Vista Previa de Cambios ({selectedArticleIds.size})</h3>
             </div>
-            
             <div className="bg-white rounded-[2.5rem] border border-black/5 overflow-hidden shadow-sm">
-              <div className="max-h-[300px] overflow-y-auto scrollbar-hide">
-                {candidateArticles.length > 0 ? (
-                  <table className="w-full text-left border-collapse">
-                    <thead className="sticky top-0 bg-slate-50 z-10">
-                      <tr>
-                        <th className="p-5 w-12"></th>
-                        <th className="p-5 text-[9px] font-black text-slate-400 uppercase tracking-widest">Producto</th>
-                        <th className="p-5 text-[9px] font-black text-slate-400 uppercase tracking-widest text-right">Costo</th>
-                        <th className="p-5 text-[9px] font-black text-slate-400 uppercase tracking-widest text-right">Venta</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-50">
-                      {candidateArticles.map(art => {
-                        const isSelected = selectedArticleIds.has(String(art.id));
-                        return (
-                          <tr key={art.id} onClick={() => toggleArticleSelection(String(art.id))} className={`cursor-pointer transition-colors ${isSelected ? 'bg-emerald-50/30' : 'hover:bg-slate-50'}`}>
-                            <td className="p-5 text-center">
-                               {isSelected ? <CheckSquare size={20} className="text-emerald-600 mx-auto" /> : <Square size={20} className="text-slate-200 mx-auto" />}
-                            </td>
-                            <td className="p-5">
-                               <p className="text-[11px] font-black text-slate-800 uppercase leading-tight">{art.descripcion}</p>
-                               <span className="text-[8px] font-bold text-slate-400 uppercase tracking-widest">{art.categoria || 'S/C'}</span>
-                            </td>
-                            <td className="p-5 text-right text-[11px] font-bold text-slate-400">$ {fN(Number(art.costo))}</td>
-                            <td className="p-5 text-right text-[11px] font-bold text-slate-400">$ {fN(Number(art.precio_venta))}</td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                ) : (
-                  <div className="p-20 text-center flex flex-col items-center gap-4 opacity-20">
-                    <SearchIcon size={48} />
-                    <p className="text-xs font-black uppercase tracking-widest">No se encontraron artículos</p>
-                  </div>
-                )}
+              <div className="p-6 max-h-[250px] overflow-y-auto scrollbar-hide grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                 {selectedItemsPreview.length > 0 ? selectedItemsPreview.map(art => {
+                   const newCosto = (operation.target === 'costo' || operation.target === 'ambos') ? calculatePreview(Number(art.costo)) : Number(art.costo);
+                   const newVenta = (operation.target === 'precio_venta' || operation.target === 'ambos') ? calculatePreview(Number(art.precio_venta)) : Number(art.precio_venta);
+                   return (
+                     <div key={art.id} className="bg-slate-50 p-4 rounded-2xl border border-slate-100 flex flex-col justify-between">
+                        <p className="text-[10px] font-black text-slate-700 uppercase truncate mb-2">{art.descripcion}</p>
+                        <div className="flex justify-between items-center">
+                           <div className="flex flex-col">
+                              <span className="text-[8px] font-black text-slate-400 uppercase">Venta</span>
+                              <span className={`text-[11px] font-black ${newVenta !== Number(art.precio_venta) ? 'text-emerald-600' : 'text-slate-600'}`}>$ {fN(newVenta)}</span>
+                           </div>
+                           <div className="flex flex-col text-right">
+                              <span className="text-[8px] font-black text-slate-400 uppercase">Costo</span>
+                              <span className={`text-[11px] font-black ${newCosto !== Number(art.costo) ? 'text-blue-600' : 'text-slate-600'}`}>$ {fN(newCosto)}</span>
+                           </div>
+                        </div>
+                     </div>
+                   );
+                 }) : (
+                   <div className="col-span-full py-10 text-center opacity-20">
+                      <p className="text-[10px] font-black uppercase tracking-widest italic">Seleccione productos para previsualizar el impacto</p>
+                   </div>
+                 )}
               </div>
             </div>
           </section>
         </div>
 
-        <footer className="p-6 lg:p-10 bg-white border-t flex flex-col lg:flex-row justify-between items-stretch gap-6 shrink-0 shadow-2xl">
-          {/* VISTA PREVIA DE DATOS MODIFICADOS */}
-          <div className="flex-1 bg-slate-50 rounded-[2rem] border border-slate-200 overflow-hidden flex flex-col">
-            <div className="px-6 py-3 bg-slate-100 border-b border-slate-200 flex justify-between items-center">
-               <span className="text-[9px] font-black text-slate-500 uppercase tracking-widest">Vista Previa de Cambios ({selectedArticleIds.size})</span>
-               <div className="flex gap-3 text-[8px] font-black uppercase">
-                  <span className="text-emerald-600">V: Venta</span>
-                  <span className="text-blue-600">C: Costo</span>
-               </div>
-            </div>
-            <div className="p-4 max-h-[120px] overflow-y-auto scrollbar-hide grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3">
-               {selectedItemsPreview.length > 0 ? selectedItemsPreview.map(art => {
-                 const newCosto = (operation.target === 'costo' || operation.target === 'ambos') ? calculatePreview(Number(art.costo)) : Number(art.costo);
-                 const newVenta = (operation.target === 'precio_venta' || operation.target === 'ambos') ? calculatePreview(Number(art.precio_venta)) : Number(art.precio_venta);
-                 return (
-                   <div key={art.id} className="border-l-2 border-emerald-500 pl-3 py-1">
-                      <p className="text-[10px] font-black text-slate-700 uppercase truncate">{art.descripcion}</p>
-                      <div className="flex gap-4 mt-0.5">
-                         <span className="text-[10px] font-bold text-emerald-600">V: $ {fN(newVenta)}</span>
-                         <span className="text-[10px] font-bold text-blue-600">C: $ {fN(newCosto)}</span>
-                      </div>
-                   </div>
-                 );
-               }) : (
-                 <p className="col-span-full text-center py-4 text-[10px] font-black text-slate-300 uppercase italic">Seleccione productos para previsualizar</p>
-               )}
-            </div>
-          </div>
-          
-          <div className="flex flex-col sm:flex-row gap-3 shrink-0 justify-center">
-            <button onClick={onCancel} className="px-10 py-5 bg-slate-100 text-slate-500 rounded-[2rem] font-black text-xs uppercase tracking-widest active:scale-95 transition-all">Cancelar</button>
-            <button 
-              onClick={handleApply}
-              disabled={isProcessing || selectedArticleIds.size === 0}
-              className="px-14 py-5 bg-emerald-600 text-white rounded-[2rem] font-black text-xs uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center justify-center gap-3 disabled:opacity-50"
-            >
-              {isProcessing ? <Loader2 className="animate-spin" size={20}/> : <Save size={20}/>}
-              <span>{isProcessing ? 'Procesando...' : 'Confirmar Cambios'}</span>
-            </button>
-          </div>
+        <footer className="p-6 lg:p-8 bg-white border-t flex justify-center gap-4 shrink-0 shadow-2xl">
+          <button onClick={onCancel} disabled={isProcessing} className="px-10 py-4 bg-slate-100 text-slate-500 rounded-[1.5rem] font-black text-xs uppercase tracking-widest active:scale-95 transition-all">Cancelar</button>
+          <button 
+            onClick={handleApply}
+            disabled={isProcessing || selectedArticleIds.size === 0}
+            className="px-14 py-4 bg-emerald-600 text-white rounded-[1.5rem] font-black text-xs uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center justify-center gap-3 disabled:opacity-50"
+          >
+            {isProcessing ? <Loader2 className="animate-spin" size={18}/> : <Save size={18}/>}
+            <span>{isProcessing ? 'Procesando...' : 'Confirmar Cambios'}</span>
+          </button>
         </footer>
       </div>
     </div>
