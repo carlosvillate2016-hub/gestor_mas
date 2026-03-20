@@ -95,7 +95,32 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const handleDragEnd = () => setDraggedIndex(null);
 
   const sortItemsByCategory = () => {
-    const PRIORITY = ['CAMISETAS', 'CAMISETAS CIUDAD', 'BOSAS DE TELA', 'BOLSAS DE TELA', 'BANDAS ELASTICAS', 'ARRANQUES CHICOS', 'ARRANQUES GRUESOS', 'ARRANQUES FINOS', 'PAPELES', 'LAMINAS', 'FILM', 'ETIQUETA BALANZA', 'TICKET', 'RESIDUOS', 'CONSORCIO', 'FREEZER Y HOENO', 'FREEZER Y HORNO', 'ROLLOS OGAREÑOS', 'ROLLOS HOGAREÑOS', 'EXPANDIDO', 'ETIQUETA DE MOTEX', 'CINTAS', 'DESCARTABLE', 'GUANTES', 'POLIPROPILENO', 'RESMAS'];
+    const PRIORITY = [
+      'CAMISETAS', 
+      'CAMISETAS CIUDAD', 
+      'BOLSAS DE TELA', 'BOSAS DE TELA', 
+      'BANDAS ELASTICAS', 
+      'ARRANQUES CHICOS', 
+      'ARRANQUES GRUESOS', 
+      'ARRANQUES FINOS', 
+      'PAPELES', 
+      'LAMINAS', 
+      'FILM', 
+      'ETIQUETA BALANZA', 
+      'TICKET', 
+      'RESIDUOS', 
+      'CONSORCIO', 
+      'FREEZER Y HORNO', 'FREEZER Y HOENO', 
+      'ROLLOS HOGAREÑOS', 'ROLLOS OGAREÑOS', 
+      'EXPANDIDO', 
+      'ETIQUETA DE MOTEX', 
+      'CINTAS', 
+      'DESCARTABLE', 
+      'GUANTES', 
+      'POLIPROPILENO', 
+      'RESMAS'
+    ];
+
     const normalize = (s: string) => String(s || '').toUpperCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
     const sorted = [...items].sort((a, b) => {
@@ -106,13 +131,13 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const qA = Number(a.cantidad) || 0;
       const qB = Number(b.cantidad) || 0;
 
-      // Función para determinar el rango de posición
+      // Función para determinar el rango de posición (Jerarquía)
       const getRank = (name: string, qty: number) => {
-        if (name.includes("SALDO") || name.includes("ANTERIOR")) return 0; // TOP
-        if (name.includes("ENTREGA") || name.includes("TRANSFERENCIA")) return 2; // BOTTOM 1
-        if (name.includes("DEVOLUCION")) return 3; // BOTTOM 2
-        if (qty < 0) return 4; // BOTTOM 3 (Negativos)
-        return 1; // MIDDLE (Normales)
+        if (name.includes("SALDO") || name.includes("ANTERIOR")) return 0; // PRINCIPIO
+        if (name.includes("ENTREGA") || name.includes("TRANSFERENCIA")) return 2; // FINAL NIVEL 1
+        if (name.includes("DEVOLUCION")) return 3; // FINAL NIVEL 2
+        if (qty < 0) return 4; // FINAL NIVEL 3 (Negativos)
+        return 1; // CUERPO CENTRAL (Categorías)
       };
 
       const rankA = getRank(nA, qA);
@@ -120,7 +145,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
       if (rankA !== rankB) return rankA - rankB;
 
-      // Si están en el mismo rango (especialmente el MIDDLE), ordenar por categoría y luego nombre
+      // Si están en el CUERPO CENTRAL (Rank 1), ordenar por la lista de prioridad
       if (rankA === 1) {
         const idxA = PRIORITY.findIndex(p => normalize(p) === cA);
         const idxB = PRIORITY.findIndex(p => normalize(p) === cB);
@@ -131,10 +156,12 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         }
         if (idxA !== -1) return -1;
         if (idxB !== -1) return 1;
+        
+        // Si no están en la lista de prioridad, ordenar por categoría y luego nombre
         return cA.localeCompare(cB) || nA.localeCompare(nB);
       }
 
-      // Para otros rangos, orden alfabético simple
+      // Para los otros rangos (Saldo, Entrega, etc.), orden alfabético simple
       return nA.localeCompare(nB);
     });
 
@@ -145,7 +172,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     if (!selectedArtId || isLocked) return;
     let newItem: any;
     if (selectedArtId === 'manual_blank') {
-      // CARGA MANUAL: Bultos y Unidades vacíos
       newItem = { 
         articleId: null, 
         descripcion: 'NUEVO ÍTEM MANUAL...', 
