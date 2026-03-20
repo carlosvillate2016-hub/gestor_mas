@@ -99,7 +99,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     const PRIORITY = [
       'CAMISETAS',
       'CAMISETAS CIUDAD',
-      'BOSAS DE TELA',
+      'BOLSAS DE TELA', 'BOSAS DE TELA',
       'BANDAS ELASTICAS',
       'ARRANQUES CHICOS',
       'ARRANQUES GRUESOS',
@@ -111,8 +111,8 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       'TICKET',
       'RESIDUOS',
       'CONSORCIO',
-      'FREEZER Y HOENO',
-      'ROLLOS OGAREÑOS',
+      'FREEZER Y HORNO', 'FREEZER Y HOENO',
+      'ROLLOS HOGAREÑOS', 'ROLLOS OGAREÑOS',
       'EXPANDIDO',
       'ETIQUETA DE MOTEX',
       'CINTAS',
@@ -132,19 +132,19 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const qA = Number(a.cantidad) || 0;
       const qB = Number(b.cantidad) || 0;
 
-      // 1. DETERMINAR RANGO JERÁRQUICO ESTRICTO
+      // 1. DETERMINAR RANGO JERÁRQUICO ESTRICTO (MUTUAMENTE EXCLUYENTE)
       const getStrictRank = (name: string, qty: number) => {
         // NIVEL 0: SALDO O ANTERIOR (SIEMPRE AL PRINCIPIO)
         if (name.includes("SALDO") || name.includes("ANTERIOR")) return 0;
         
+        // NIVEL 4: UNIDADES EN NEGATIVO (AL FINAL ABSOLUTO)
+        if (qty < 0) return 4;
+
+        // NIVEL 3: DEVOLUCION (DEBAJO DE ENTREGA)
+        if (name.includes("DEVOLUCION")) return 3;
+
         // NIVEL 2: ENTREGA O TRANSFERENCIA (AL FINAL PARTE 1)
         if (name.includes("ENTREGA") || name.includes("TRANSFERENCIA")) return 2;
-        
-        // NIVEL 3: DEVOLUCION (AL FINAL PARTE 2)
-        if (name.includes("DEVOLUCION")) return 3;
-        
-        // NIVEL 4: UNIDADES EN NEGATIVO (AL FINAL PARTE 3)
-        if (qty < 0) return 4;
         
         // NIVEL 1: CUERPO CENTRAL (CATEGORÍAS)
         return 1;
@@ -159,8 +159,8 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       // 2. ORDENAMIENTO DENTRO DEL MISMO RANGO
       if (rankA === 1) {
         // Estamos en el cuerpo central: Buscar en la lista de prioridad
-        const idxA = PRIORITY.indexOf(cA);
-        const idxB = PRIORITY.indexOf(cB);
+        const idxA = PRIORITY.findIndex(p => normalize(p) === cA);
+        const idxB = PRIORITY.findIndex(p => normalize(p) === cB);
         
         if (idxA !== -1 && idxB !== -1) {
           // Ambas categorías están en la lista: Respetar orden de lista y luego A-Z
