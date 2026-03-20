@@ -59,7 +59,7 @@ const App: React.FC = () => {
     isOpen: false, table: '', id: null, title: '', message: ''
   });
   
-  const [selectedOrderDate, setSelectedOrderDate] = useState(getLocalDate());
+  const [selectedOrderDate, setSelectedOrderDate] = useState(getArgentinaDate());
   const [selectedVentaDate, setSelectedVentaDate] = useState(getArgentinaDate());
   const [ventaSearchTerm, setVentaSearchTerm] = useState("");
   
