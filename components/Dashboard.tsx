@@ -255,8 +255,9 @@ const Dashboard: React.FC<any> = ({
     setIsGenerating(true);
     const todayStr = selectedRouteDate;
     
+    // FILTRO: Solo pedidos en estado 'A Pagar'
     const provs = orders
-      .filter((o:any) => o.fecha === todayStr && o.estado !== 'Anulado')
+      .filter((o:any) => o.fecha === todayStr && o.estado === 'A Pagar')
       .map((o:any) => {
         const coords = getCoordsFromText(o.proveedor);
         return {
@@ -269,8 +270,9 @@ const Dashboard: React.FC<any> = ({
         };
       });
 
+    // FILTRO: Solo presupuestos en estado 'Pendiente'
     const clis = budgets
-      .filter((b:any) => b.fecha === todayStr && b.estado !== 'Anulado')
+      .filter((b:any) => b.fecha === todayStr && b.estado === 'Pendiente')
       .map((b:any) => {
         const coords = getCoordsFromText(b.cliente);
         return {
@@ -285,7 +287,6 @@ const Dashboard: React.FC<any> = ({
 
     const allStops = [...provs, ...clis];
     
-    // Optimización automática al cargar
     if (currentPos && allStops.length > 0) {
       const optimized = optimizeRouteLogic(allStops, currentPos.lat, currentPos.lng);
       setRouteSheet(optimized);
@@ -517,7 +518,6 @@ const Dashboard: React.FC<any> = ({
                            {stop.status === 'completed' && <span className="text-[7px] font-black bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded uppercase">Realizado</span>}
                            {stop.status === 'failed' && <span className="text-[7px] font-black bg-rose-100 text-rose-700 px-2 py-0.5 rounded uppercase">No realizado</span>}
                         </div>
-                        {/* MOSTRAR DIRECCIÓN COMO TÍTULO PRINCIPAL */}
                         <h4 className="text-[12px] font-black text-slate-900 uppercase truncate tracking-tight">{stop.address}</h4>
                         <p className="text-[9px] font-bold text-slate-400 uppercase tracking-tighter mt-1 line-clamp-1">{stop.name}</p>
                       </div>
