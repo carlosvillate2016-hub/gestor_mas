@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { 
   X, DollarSign, Percent, TrendingUp, Filter, 
   Package, Truck, Tag, CheckCircle2, AlertTriangle, Loader2, Settings2,
-  CheckSquare, Square, Search as SearchIcon, ArrowRight
+  CheckSquare, Square, Search as SearchIcon, ArrowRight, Save
 } from 'lucide-react';
 
 interface PriceUpdatePanelProps {
@@ -305,7 +305,7 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
           </div>
           
           <div className="flex flex-col sm:flex-row gap-3 shrink-0 justify-center">
-            <button onClick={onCancel} disabled={isProcessing} className="px-10 py-5 bg-slate-100 text-slate-500 rounded-[2rem] font-black text-xs uppercase tracking-widest active:scale-95 transition-all">Cancelar</button>
+            <button onClick={onCancel} className="px-10 py-5 bg-slate-100 text-slate-500 rounded-[2rem] font-black text-xs uppercase tracking-widest active:scale-95 transition-all">Cancelar</button>
             <button 
               onClick={handleApply}
               disabled={isProcessing || selectedArticleIds.size === 0}
