@@ -20,8 +20,9 @@ import AiAssistant from './components/AiAssistant';
 import CompanyForm from './components/CompanyForm';
 import CajaView from './components/CajaView';
 import ClientFollowUpView from './components/ClientFollowUpView';
+import PriceUpdatePanel from './components/PriceUpdatePanel';
 import { ViewState } from './types';
-import { Menu, RefreshCw, Loader2, LogOut, Printer, User, X, Search } from 'lucide-react';
+import { Menu, RefreshCw, Loader2, LogOut, Printer, User, X, Search, TrendingUp } from 'lucide-react';
 import { generateOrderPDF } from './lib/pdfGenerator';
 import { generateSalesPDF } from './lib/salesPdfGenerator';
 
@@ -45,6 +46,7 @@ const App: React.FC = () => {
   const [currentView, setCurrentView] = useState<ViewState>(ViewState.PANEL);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
+  const [isUpdatingPrices, setIsUpdatingPrices] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
   const [toasts, setToasts] = useState<any[]>([]);
@@ -88,7 +90,7 @@ const App: React.FC = () => {
     
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 30000); // Aumentado a 30s
+      const timeoutId = setTimeout(() => controller.abort(), 30000);
 
       const res = await fetch(`${API_URL}?action=sync_all&admin_id=${session.admin_id}`, {
         signal: controller.signal
@@ -122,109 +124,52 @@ const App: React.FC = () => {
 
   useEffect(() => { if (session?.admin_id) syncData(); }, [session, syncData]);
 
-  const syncOrdersWithBudget = async (budgetDate: string) => {
-    if (!budgetDate || !session?.admin_id) return;
+  const handleApplyPriceUpdate = async (params: any) => {
+    if (!session?.admin_id) return;
+    setIsSyncing(true);
     try {
-      const allBudgets = data.budgets;
-      const allOrders = data.orders;
+      const { articleIds, target, method, value, type } = params;
       
-      const dateBudgets = allBudgets.filter((b:any) => b.fecha === budgetDate && b.estado !== 'Anulado');
-      const providerItemsMap = new Map<string, any[]>();
-      
-      dateBudgets.forEach((b:any) => {
-        const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
-        items.forEach((it: any) => {
-          if (!it.articleId || Number(it.cantidad) < 0) return;
-          const pName = (it.proveedor || 'S/D').trim().toUpperCase();
-          if (['S/D', 'VARIOS', 'MANUAL', ''].includes(pName)) return;
-          if (!providerItemsMap.has(pName)) providerItemsMap.set(pName, []);
-          providerItemsMap.get(pName)?.push(it);
-        });
-      });
+      for (const id of articleIds) {
+        const art = data.articles.find((a: any) => String(a.id) === String(id));
+        if (!art) continue;
 
-      const processedOrderIds = new Set<number>();
-      const PRIORITY = ['CAMISETAS','CAMISETAS CIUDAD','BOSAS DE TELA','BOLSAS DE TELA','BANDAS ELASTICAS','ARRANQUES CHICOS','ARRANQUES GRUESOS','ARRANQUES FINOS','PAPELES','LAMINAS','FILM','ETIQUETA BALANZA','TICKET','RESIDUOS','CONSORCIO','FREEZER Y HOENO','FREEZER Y HORNO','ROLLOS OGAREÑOS','ROLLOS HOGAREÑOS','EXPANDIDO','ETIQUETA DE MOTEX','CINTAS','DESCARTABLE','GUANTES','POLIPROPILENO','RESMAS'];
-      const normalize = (s: string) => String(s || '').toUpperCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-
-      for (const [pName, pItems] of Array.from(providerItemsMap.entries())) {
-        const provider = data.providers.find((p: any) => (p.razon_social || "").trim().toUpperCase() === pName);
-        if (!provider) continue;
-
-        const consolidatedItems: any[] = [];
-        pItems.forEach(it => {
-          const existing = consolidatedItems.find(i => String(i.articleId) === String(it.articleId));
-          if (existing) { 
-            existing.cantidad += Number(it.cantidad || 0); 
-            existing.bultos += Number(it.bultos || 0); 
-          } else { 
-            consolidatedItems.push({ ...it, cantidad: Number(it.cantidad || 0), bultos: Number(it.bultos || 0) }); 
+        const updatedArt = { ...art };
+        const factor = type === 'aumento' ? 1 : -1;
+        
+        const applyChange = (currentVal: number) => {
+          if (method === 'porcentaje') {
+            return currentVal * (1 + (factor * value / 100));
+          } else {
+            return currentVal + (factor * value);
           }
-        });
-
-        consolidatedItems.forEach(it => {
-          const art = data.articles.find((a: any) => String(a.id) === String(it.articleId));
-          it.precioUnitario = art ? Number(art.costo) : Number(it.precioUnitario || 0);
-          it.totalLinea = Math.round(it.cantidad * it.precioUnitario * 100) / 100;
-          it.isManual = false;
-        });
-
-        const existingOrder = allOrders.find((o:any) => o.fecha === budgetDate && (o.proveedor || "").trim().toUpperCase() === pName && o.estado !== 'Pagado');
-        
-        let manualItems: any[] = [];
-        if (existingOrder) {
-          const oldItems = Array.isArray(existingOrder.items) ? existingOrder.items : (typeof existingOrder.items === 'string' ? JSON.parse(existingOrder.items) : []);
-          manualItems = oldItems.filter((it: any) => !it.articleId || it.isManual);
-        }
-        
-        const autoItems = consolidatedItems.filter(cIt => !manualItems.some(mIt => String(mIt.articleId) === String(cIt.articleId)));
-        let finalItems = [...manualItems, ...autoItems];
-        
-        finalItems.sort((a, b) => {
-          const nA = normalize(a.descripcion); const nB = normalize(b.descripcion);
-          const cA = normalize(a.categoria); const cB = normalize(b.categoria);
-          if (nA.includes("SALDO ANTERIOR") && !nB.includes("SALDO ANTERIOR")) return -1;
-          if (!nA.includes("SALDO ANTERIOR") && nB.includes("SALDO ANTERIOR")) return 1;
-          const isEndA = nA.includes("DEVOLUCION") || nA.includes("ENTREGA");
-          const isEndB = nB.includes("DEVOLUCION") || nB.includes("ENTREGA");
-          if (isEndA && !isEndB) return 1;
-          if (!isEndA && isEndB) return -1;
-          const iA = PRIORITY.findIndex(p => normalize(p) === cA);
-          const iB = PRIORITY.findIndex(p => normalize(p) === cB);
-          if (iA !== -1 && iB !== -1) { if (iA !== iB) return iA - iB; return nA.localeCompare(nB, 'es', { numeric: true }); }
-          if (iA !== -1) return -1; if (iB !== -1) return 1;
-          return cA.localeCompare(cB) || nA.localeCompare(nB);
-        });
-
-        const orderTotal = finalItems.reduce((acc, i) => acc + (Number(i.totalLinea) || Number(i.total_costo) || 0), 0);
-        const payload = { 
-          id: existingOrder ? existingOrder.id : null, 
-          proveedor: provider.razon_social, 
-          proveedor_id: provider.id, 
-          proveedor_telefono: provider.telefono || '', 
-          proveedor_localidad: provider.localidad || '', 
-          proveedor_direccion: provider.direccion || '', 
-          fecha: budgetDate, 
-          total: Math.round(orderTotal * 100) / 100, 
-          estado: existingOrder ? existingOrder.estado : 'A Pagar', 
-          items: finalItems 
         };
 
-        const res = await fetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, { 
-          method: 'POST', 
-          headers: { 'Content-Type': 'application/json' }, 
-          body: JSON.stringify(payload) 
-        });
-        const saved = await res.json();
-        if (saved.last_id) processedOrderIds.add(Number(saved.last_id));
-        else if (existingOrder) processedOrderIds.add(Number(existingOrder.id));
-      }
+        if (target === 'costo' || target === 'ambos') {
+          updatedArt.costo = Math.max(0, applyChange(Number(art.costo || 0)));
+        }
+        if (target === 'precio_venta' || target === 'ambos') {
+          updatedArt.precio_venta = Math.max(0, applyChange(Number(art.precio_venta || 0)));
+        }
 
-      const ordersToDelete = allOrders.filter((o:any) => o.fecha === budgetDate && o.estado !== 'Pagado' && !processedOrderIds.has(Number(o.id)));
-      for (const o of ordersToDelete) { 
-        await fetch(`${API_URL}?action=delete&table=pedidos&id=${o.id}&admin_id=${session.admin_id}`); 
+        // Recalcular porcentaje si cambió el costo o la venta
+        if (Number(updatedArt.costo) > 0) {
+          updatedArt.porcentaje = (((Number(updatedArt.precio_venta) / Number(updatedArt.costo)) - 1) * 100).toFixed(2);
+        }
+
+        await fetch(`${API_URL}?action=save&table=articulos&admin_id=${session.admin_id}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(updatedArt)
+        });
       }
-    } catch (e) { 
-      console.error("Error consolidando pedidos:", e); 
+      
+      addToast("Precios actualizados correctamente");
+      await syncData();
+    } catch (e: any) {
+      addToast("Error al actualizar precios", "error");
+    } finally {
+      setIsSyncing(false);
     }
   };
 
@@ -234,8 +179,6 @@ const App: React.FC = () => {
     try {
       const finalPayload = { ...payload };
       if (table === 'presupuestos' && payload.presupuesto_id) finalPayload.id = payload.presupuesto_id;
-      const oldDate = (table === 'presupuestos' && editingItem) ? editingItem.fecha : null;
-      const newDate = (table === 'presupuestos') ? payload.fecha : null;
       
       const res = await fetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, { 
         method: 'POST', 
@@ -249,16 +192,6 @@ const App: React.FC = () => {
       setIsCreating(false); 
       setEditingItem(null); 
       addToast("Operación exitosa");
-      
-      if (table === 'presupuestos') {
-        if (oldDate && newDate && oldDate !== newDate) { 
-          await syncOrdersWithBudget(oldDate); 
-          await syncOrdersWithBudget(newDate); 
-        } else { 
-          await syncOrdersWithBudget(newDate || payload.fecha); 
-        }
-      }
-      
       await syncData();
       return result;
     } catch (e: any) { 
@@ -274,51 +207,16 @@ const App: React.FC = () => {
     if (!session || !id) return;
     setIsSyncing(true); setDeleteConfirm(prev => ({ ...prev, isOpen: false }));
     try {
-      let targetDate = null;
-      if (table === 'presupuestos') { const budget = data.budgets.find((b: any) => String(b.presupuesto_id) === String(id)); if (budget) targetDate = budget.fecha; }
       await fetch(`${API_URL}?action=delete&table=${table}&id=${id}&admin_id=${session.admin_id}`);
       addToast("Registro eliminado");
-      if (targetDate) await syncOrdersWithBudget(targetDate);
       await syncData();
     } catch (e: any) { addToast(e.message, "error"); } finally { setIsSyncing(false); }
   };
 
   const openDeleteConfirm = (table: string, id: any, name?: string) => { setDeleteConfirm({ isOpen: true, table, id, title: 'Eliminar Registro', message: `¿Confirma la eliminación de "${name || 'este registro'}"?` }); };
 
-  const handlePrintSelectedSales = async () => {
-    if (selectedBudgetIds.length === 0) return;
-    const selectedSales = data.budgets.filter((b: any) => selectedBudgetIds.includes(b.presupuesto_id));
-    const resEmp = await fetch(`${API_URL}?action=fetch&table=empresa&admin_id=${session.admin_id}`);
-    const empData = await resEmp.json();
-    const company = Array.isArray(empData) ? empData[0] : null;
-    generateSalesPDF(selectedSales, { printOnly: true, companyData: company });
-    setSelectedBudgetIds([]); addToast("Enviando a impresora...");
-  };
-
-  const handlePrintSelectedOrders = async () => {
-    if (selectedOrderIds.length === 0) return;
-    const selectedOrders = data.orders.filter((o: any) => selectedOrderIds.includes(o.id));
-    const resEmp = await fetch(`${API_URL}?action=fetch&table=empresa&admin_id=${session.admin_id}`);
-    const empData = await resEmp.json();
-    const company = Array.isArray(empData) ? empData[0] : null;
-    generateOrderPDF(selectedOrders, { printOnly: true, companyData: company });
-    setSelectedOrderIds([]); addToast("Enviando a impresora...");
-  };
-
-  const filteredBudgets = useMemo(() => !selectedVentaDate ? data.budgets : data.budgets.filter((b: any) => b.fecha === selectedVentaDate), [data.budgets, selectedVentaDate]);
-  const filteredOrders = useMemo(() => !selectedOrderDate ? data.orders : data.orders.filter((o: any) => o.fecha === selectedOrderDate), [data.orders, selectedOrderDate]);
-  const totalVentasDia = useMemo(() => filteredBudgets.reduce((acc: number, b: any) => acc + (Number(b.total) || 0), 0), [filteredBudgets]);
-  const totalPedidosDia = useMemo(() => filteredOrders.reduce((acc: number, o: any) => acc + (Number(o.total) || 0), 0), [filteredOrders]);
-
   if (isAuthChecking) return (<div className="h-screen w-full flex flex-col items-center justify-center bg-[#F3CF7A]"><Loader2 className="animate-spin text-emerald-700 mb-4" size={60} /><p className="text-[10px] font-black uppercase tracking-widest text-emerald-800">Cargando...</p></div>);
   if (!session) return <LoginForm onLoginSuccess={(u) => { localStorage.setItem('gestor_mas_session', JSON.stringify(u)); setSession(u); }} />;
-
-  const TotalBadge = ({ amount }: { amount: number }) => (
-    <div className="bg-white/10 px-4 py-2 rounded-xl border border-white/20 text-right min-w-[120px]">
-      <p className="text-[7px] font-black uppercase text-emerald-100 tracking-widest">TOTAL DÍA</p>
-      <p className="text-sm font-black text-white tracking-tighter">$ {amount.toLocaleString('es-AR', { minimumFractionDigits: 2 })}</p>
-    </div>
-  );
 
   return (
     <div className="h-screen w-full flex bg-[#F3CF7A] overflow-hidden">
@@ -350,14 +248,33 @@ const App: React.FC = () => {
             ) : (
               <>
                 {currentView === ViewState.PANEL && <Dashboard budgets={data.budgets} orders={data.orders} clients={data.clients} userName={session.nombre} userRole={session.rol} onNavigateToFollowUp={() => setCurrentView(ViewState.CLIENTES_SEGUIMIENTO)} />}
-                {currentView === ViewState.ARTICULOS && <GenericTable title="Inventario" columns={['Detalle', 'Categoría', 'Costo', 'Venta', 'Porcentaje', 'Fecha']} data={data.articles} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('articulos', it.id, it.descripcion)} enableDateFilter={false} showSearch={true} />}
+                {currentView === ViewState.ARTICULOS && (
+                  <GenericTable 
+                    title="Inventario" 
+                    columns={['Detalle', 'Categoría', 'Costo', 'Venta', 'Porcentaje', 'Fecha']} 
+                    data={data.articles} 
+                    onAdd={() => setIsCreating(true)} 
+                    onEdit={setEditingItem} 
+                    onDelete={(it) => openDeleteConfirm('articulos', it.id, it.descripcion)} 
+                    enableDateFilter={false} 
+                    showSearch={true} 
+                    beforeAddContent={
+                      <button 
+                        onClick={() => setIsUpdatingPrices(true)}
+                        className="h-11 px-4 bg-slate-900 text-emerald-400 rounded-xl flex items-center justify-center gap-2 shadow-xl active:scale-90 transition-all font-black text-[10px] uppercase tracking-widest shrink-0 border border-emerald-500/30"
+                      >
+                        <TrendingUp size={18} />
+                        <span className="hidden sm:inline">Actualizar Precios</span>
+                      </button>
+                    }
+                  />
+                )}
                 {currentView === ViewState.VENTAS && (
                   <GenericTable 
                     title="Ventas y Presupuestos" 
                     columns={['Nombre Comercial', 'Direccion', 'Telefono', 'Localidad', 'Importe Total', 'Fecha', 'Estado']} 
-                    data={filteredBudgets} 
+                    data={data.budgets.filter((b: any) => b.fecha === selectedVentaDate)} 
                     onAdd={() => setIsCreating(true)} 
-                    addButtonLabel=""
                     onEdit={setEditingItem} 
                     onDelete={(it) => openDeleteConfirm('presupuestos', it.presupuesto_id, it.cliente)} 
                     enableDateFilter={true} 
@@ -369,29 +286,13 @@ const App: React.FC = () => {
                     showSearch={false}
                     searchTerm={ventaSearchTerm}
                     onSearchChange={setVentaSearchTerm}
-                    beforeDateContent={
-                      <div className="flex items-center gap-4 mr-4">
-                        <div className="relative">
-                          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-300" size={14} />
-                          <input 
-                            type="text" 
-                            value={ventaSearchTerm}
-                            onChange={(e) => setVentaSearchTerm(e.target.value)}
-                            placeholder="INICIO DE PALABRA..."
-                            className="pl-9 pr-4 py-2.5 bg-black/20 border border-white/10 rounded-xl font-black text-[10px] outline-none text-white placeholder:text-emerald-300/40 uppercase w-48 lg:w-64"
-                          />
-                        </div>
-                        <TotalBadge amount={totalVentasDia} />
-                      </div>
-                    }
-                    afterAddContent={selectedBudgetIds.length > 0 && <button onClick={handlePrintSelectedSales} className="p-3 bg-slate-900 text-emerald-400 rounded-xl shadow-xl active:scale-90 transition-all border border-emerald-500/30"><Printer size={20} /></button>}
                   />
                 )}
                 {currentView === ViewState.PEDIDOS && (
                   <GenericTable 
                     title="Pedidos Compra" 
                     columns={['Nombre', 'Direccion', 'Total', 'Fecha', 'Estado']} 
-                    data={filteredOrders} 
+                    data={data.orders.filter((o: any) => o.fecha === selectedOrderDate)} 
                     onEdit={setEditingItem} 
                     onDelete={(it) => openDeleteConfirm('pedidos', it.id, it.proveedor)} 
                     enableDateFilter={true} 
@@ -401,12 +302,6 @@ const App: React.FC = () => {
                     enableSelection={true} 
                     selectedIds={selectedOrderIds} 
                     onSelectionChange={setSelectedOrderIds} 
-                    afterAddContent={
-                      <div className="flex items-center gap-2">
-                        <TotalBadge amount={totalPedidosDia} />
-                        {selectedOrderIds.length > 0 && <button onClick={handlePrintSelectedOrders} className="p-3 bg-slate-900 text-emerald-400 rounded-xl shadow-xl active:scale-90 transition-all border border-emerald-500/30"><Printer size={20} /></button>}
-                      </div>
-                    }
                   />
                 )}
                 {currentView === ViewState.CLIENTES_MANTENIMIENTO && <GenericTable title="Mantenimiento de Clientes" columns={['Nombre Comercial', 'Dirección', 'Teléfono', 'Localidad', 'Fecha']} data={data.clients} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('clientes', it.id, it.razon_social)} enableDateFilter={false} showSearch={true} />}
@@ -426,6 +321,16 @@ const App: React.FC = () => {
           </div>
         </div>
       </main>
+
+      {isUpdatingPrices && (
+        <PriceUpdatePanel 
+          onCancel={() => setIsUpdatingPrices(false)} 
+          onApply={handleApplyPriceUpdate} 
+          articles={data.articles} 
+          providers={data.providers} 
+        />
+      )}
+
       <ConfirmDialog isOpen={deleteConfirm.isOpen} title={deleteConfirm.title} message={deleteConfirm.message} onConfirm={processDelete} onCancel={() => setDeleteConfirm(prev => ({ ...prev, isOpen: false }))} />
       <div className="fixed bottom-24 lg:bottom-8 right-4 lg:right-8 z-[1000] flex flex-col gap-2">
         {toasts.map(t => (

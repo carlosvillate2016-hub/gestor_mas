@@ -21,6 +21,7 @@ interface GenericTableProps {
   onSearchChange?: (val: string) => void;
   extraHeaderContent?: React.ReactNode;
   beforeDateContent?: React.ReactNode;
+  beforeAddContent?: React.ReactNode;
   afterAddContent?: React.ReactNode;
   enableSelection?: boolean;
   selectedIds?: any[];
@@ -33,7 +34,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
   title, columns, data, onAdd, addButtonLabel, onEdit, onDelete,
   enableDateFilter = true, selectedDate, onDateChange, 
   showSearch = true, searchTerm: externalSearchTerm, onSearchChange,
-  extraHeaderContent, beforeDateContent, afterAddContent,
+  extraHeaderContent, beforeDateContent, beforeAddContent, afterAddContent,
   enableSelection = false, selectedIds = [], onSelectionChange
 }) => {
   const [currentPage, setCurrentPage] = useState(1);
@@ -183,6 +184,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
                 <input type="date" value={selectedDate || ""} onChange={(e) => onDateChange(e.target.value)} className="w-full pl-9 pr-3 py-2.5 bg-black/20 border border-white/10 rounded-xl font-black text-[10px] outline-none text-white uppercase" />
               </div>
             )}
+            {beforeAddContent}
             {onAdd && (
               <button onClick={onAdd} className="h-11 px-4 bg-white text-[#417646] rounded-xl flex items-center justify-center gap-2 shadow-xl active:scale-90 transition-all font-black text-[10px] uppercase tracking-widest shrink-0">
                 <Plus size={18} strokeWidth={3} />
