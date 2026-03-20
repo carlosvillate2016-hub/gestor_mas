@@ -137,7 +137,6 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, se
             <div className="space-y-1 px-3">
               <SubMenuItem label="Datos Empresa" view={ViewState.EMPRESA} icon={Building} />
               <SubMenuItem label="Usuarios" view={ViewState.USUARIOS} icon={Users} />
-              <SubMenuItem label="Sistema SQL" view={ViewState.SQL} icon={Database} />
             </div>
           )}
 

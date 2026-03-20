@@ -14,7 +14,6 @@ import TransporterForm from './components/TransporterForm';
 import ProviderForm from './components/ProviderForm';
 import UserForm from './components/UserForm';
 import SettlementView from './components/SettlementView';
-import SqlView from './components/SqlView';
 import GenericTable from './components/GenericTable';
 import AiAssistant from './components/AiAssistant';
 import CompanyForm from './components/CompanyForm';
@@ -314,7 +313,6 @@ const App: React.FC = () => {
                 {currentView === ViewState.ESTADISTICAS && <StatisticsView budgets={data.budgets} articles={data.articles} orders={data.orders} clients={data.clients} providers={data.providers} />}
                 {currentView === ViewState.AGENTE && <AiAssistant businessData={data} />}
                 {currentView === ViewState.EMPRESA && <CompanyForm session={session} />}
-                {currentView === ViewState.SQL && <SqlView />}
                 {currentView === ViewState.LIQUIDACION && <SettlementView agents={data.agents} clients={data.clients} sales={data.budgets} />}
               </>
             )}

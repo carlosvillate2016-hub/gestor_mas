@@ -13,7 +13,6 @@ export enum ViewState {
   PEDIDOS = 'PEDIDOS',
   VENTAS = 'VENTAS',
   USUARIOS = 'USUARIOS',
-  SQL = 'SQL',
   EMPRESA = 'EMPRESA',
   CAJA = 'CAJA'
 }
