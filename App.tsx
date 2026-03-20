@@ -82,29 +82,27 @@ const App: React.FC = () => {
     setSession(null);
   };
 
-  const syncData = useCallback(async (targetTable?: string) => {
+  const syncData = useCallback(async () => {
     if (!session || !session.admin_id) return;
     setIsSyncing(true);
-    const tables = targetTable ? [targetTable] : ['agentes', 'transportistas', 'clientes', 'proveedores', 'articulos', 'presupuestos', 'pedidos', 'usuarios'];
-    const map: any = { agentes: 'agents', transportistas: 'transporters', clientes: 'clients', proveedores: 'providers', articulos: 'articles', presupuestos: 'budgets', pedidos: 'orders', usuarios: 'users' };
-
+    
     try {
-      const results = await Promise.all(tables.map(async (t) => {
-        const res = await fetch(`${API_URL}?action=fetch&table=${t}&admin_id=${session.admin_id}`);
-        return await res.json();
-      }));
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 15000); // 15s timeout
 
-      setData((prev: any) => {
-        const next = { ...prev };
-        tables.forEach((t, i) => { 
-          if (map[t] && !results[i].error) {
-            next[map[t]] = results[i]; 
-          }
-        });
-        return next;
+      const res = await fetch(`${API_URL}?action=sync_all&admin_id=${session.admin_id}`, {
+        signal: controller.signal
       });
+      
+      clearTimeout(timeoutId);
+      const result = await res.json();
+
+      if (result.error) throw new Error(result.error);
+      
+      setData(result);
     } catch (e: any) { 
-      addToast("Error de conexión", "error");
+      console.error("Sync error:", e);
+      addToast(e.name === 'AbortError' ? "Tiempo de espera agotado" : "Error de sincronización", "error");
     } finally { 
       setIsSyncing(false); 
     }
@@ -121,17 +119,14 @@ const App: React.FC = () => {
   const syncOrdersWithBudget = async (budgetDate: string) => {
     if (!budgetDate || !session?.admin_id) return;
     try {
-      const resBudgets = await fetch(`${API_URL}?action=fetch&table=presupuestos&admin_id=${session.admin_id}`);
-      const allBudgets = await resBudgets.json();
-      const resOrders = await fetch(`${API_URL}?action=fetch&table=pedidos&admin_id=${session.admin_id}`);
-      const allOrders = await resOrders.json();
+      // Usamos los datos ya cargados en memoria para evitar fetch extra
+      const allBudgets = data.budgets;
+      const allOrders = data.orders;
       
-      if (!Array.isArray(allBudgets) || !Array.isArray(allOrders)) return;
-      
-      const dateBudgets = allBudgets.filter(b => b.fecha === budgetDate && b.estado !== 'Anulado');
+      const dateBudgets = allBudgets.filter((b:any) => b.fecha === budgetDate && b.estado !== 'Anulado');
       const providerItemsMap = new Map<string, any[]>();
       
-      dateBudgets.forEach(b => {
+      dateBudgets.forEach((b:any) => {
         const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
         items.forEach((it: any) => {
           if (!it.articleId || Number(it.cantidad) < 0) return;
@@ -165,21 +160,18 @@ const App: React.FC = () => {
           const art = data.articles.find((a: any) => String(a.id) === String(it.articleId));
           it.precioUnitario = art ? Number(art.costo) : Number(it.precioUnitario || 0);
           it.totalLinea = Math.round(it.cantidad * it.precioUnitario * 100) / 100;
-          it.isManual = false; // Estos vienen de la venta, no son manuales
+          it.isManual = false;
         });
 
-        const existingOrder = allOrders.find(o => o.fecha === budgetDate && (o.proveedor || "").trim().toUpperCase() === pName && o.estado !== 'Pagado');
+        const existingOrder = allOrders.find((o:any) => o.fecha === budgetDate && (o.proveedor || "").trim().toUpperCase() === pName && o.estado !== 'Pagado');
         
         let manualItems: any[] = [];
         if (existingOrder) {
           const oldItems = Array.isArray(existingOrder.items) ? existingOrder.items : (typeof existingOrder.items === 'string' ? JSON.parse(existingOrder.items) : []);
-          // PROTECCIÓN: Mantener ítems que son manuales o no tienen articleId
           manualItems = oldItems.filter((it: any) => !it.articleId || it.isManual);
         }
         
-        // FILTRAR: Si un producto ya está en manualItems, NO usar la versión consolidada de la venta
         const autoItems = consolidatedItems.filter(cIt => !manualItems.some(mIt => String(mIt.articleId) === String(cIt.articleId)));
-        
         let finalItems = [...manualItems, ...autoItems];
         
         finalItems.sort((a, b) => {
@@ -222,7 +214,7 @@ const App: React.FC = () => {
         else if (existingOrder) processedOrderIds.add(Number(existingOrder.id));
       }
 
-      const ordersToDelete = allOrders.filter(o => o.fecha === budgetDate && o.estado !== 'Pagado' && !processedOrderIds.has(Number(o.id)));
+      const ordersToDelete = allOrders.filter((o:any) => o.fecha === budgetDate && o.estado !== 'Pagado' && !processedOrderIds.has(Number(o.id)));
       for (const o of ordersToDelete) { 
         await fetch(`${API_URL}?action=delete&table=pedidos&id=${o.id}&admin_id=${session.admin_id}`); 
       }
@@ -239,17 +231,37 @@ const App: React.FC = () => {
       if (table === 'presupuestos' && payload.presupuesto_id) finalPayload.id = payload.presupuesto_id;
       const oldDate = (table === 'presupuestos' && editingItem) ? editingItem.fecha : null;
       const newDate = (table === 'presupuestos') ? payload.fecha : null;
-      const res = await fetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(finalPayload) });
+      
+      const res = await fetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, { 
+        method: 'POST', 
+        headers: { 'Content-Type': 'application/json' }, 
+        body: JSON.stringify(finalPayload) 
+      });
+      
       const result = await res.json();
       if (result.error) throw new Error(result.error);
-      setIsCreating(false); setEditingItem(null); addToast("Operación exitosa");
+      
+      setIsCreating(false); 
+      setEditingItem(null); 
+      addToast("Operación exitosa");
+      
       if (table === 'presupuestos') {
-        if (oldDate && newDate && oldDate !== newDate) { await syncOrdersWithBudget(oldDate); await syncOrdersWithBudget(newDate); } 
-        else { await syncOrdersWithBudget(newDate || payload.fecha); }
-        syncData();
-      } else { syncData(); }
+        if (oldDate && newDate && oldDate !== newDate) { 
+          await syncOrdersWithBudget(oldDate); 
+          await syncOrdersWithBudget(newDate); 
+        } else { 
+          await syncOrdersWithBudget(newDate || payload.fecha); 
+        }
+      }
+      
+      await syncData();
       return result;
-    } catch (e: any) { addToast(e.message, "error"); return { error: e.message }; } finally { setIsSyncing(false); }
+    } catch (e: any) { 
+      addToast(e.message, "error"); 
+      return { error: e.message }; 
+    } finally { 
+      setIsSyncing(false); 
+    }
   };
 
   const processDelete = async () => {

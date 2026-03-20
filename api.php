@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v85) - HYBRID AUTH SYSTEM
+ * GESTOR_MAS - API Bridge (v86) - OPTIMIZED SYNC SYSTEM
  */
 ob_start();
 error_reporting(E_ALL);
@@ -43,7 +43,7 @@ try {
 
     if ($action === 'login') {
         $email = trim($input['email'] ?? '');
-        $password = $input['password'] ?? ''; // No trim para permitir espacios si existen
+        $password = $input['password'] ?? '';
 
         if (empty($email) || empty($password)) {
             sendJson(["error" => "Email y contraseña requeridos"], 400);
@@ -60,19 +60,9 @@ try {
         $dbPass = $user['password'];
         $isValid = false;
 
-        // --- SISTEMA DE VALIDACIÓN MULTI-FORMATO ---
-        // 1. Comparación directa (Texto plano)
-        if ($password === $dbPass || trim($password) === trim($dbPass)) {
-            $isValid = true;
-        } 
-        // 2. Bcrypt (Estándar moderno)
-        else if (password_verify($password, $dbPass)) {
-            $isValid = true;
-        }
-        // 3. MD5 (Legacy / Migraciones)
-        else if (md5($password) === $dbPass) {
-            $isValid = true;
-        }
+        if ($password === $dbPass || trim($password) === trim($dbPass)) { $isValid = true; } 
+        else if (password_verify($password, $dbPass)) { $isValid = true; }
+        else if (md5($password) === $dbPass) { $isValid = true; }
 
         if ($isValid) {
             unset($user['password']);
@@ -80,35 +70,6 @@ try {
         } else {
             sendJson(["error" => "Contraseña incorrecta"], 401);
         }
-    }
-
-    if ($action === 'signup') {
-        $email = trim($input['email'] ?? '');
-        $pass = $input['password'] ?? '';
-        $nombre = trim($input['nombre'] ?? '');
-        $rol = $input['rol'] ?? 'Vendedor';
-        $adminCode = trim($input['admin_code'] ?? '');
-        $adminAsignado = $input['admin_id_asignado'] ?? '';
-
-        if (empty($email) || empty($pass)) throw new Exception("Datos incompletos.");
-        if ($rol === 'Administrador' && $adminCode !== $ADMIN_SECRET_CODE) throw new Exception("Código incorrecto.");
-
-        // Hasheamos la contraseña para nuevos usuarios
-        $hashedPass = password_hash($pass, PASSWORD_DEFAULT);
-        $newAdminId = ($rol === 'Administrador') ? md5(uniqid($email, true)) : $adminAsignado;
-        
-        $stmt = $pdo->prepare("INSERT INTO usuarios (admin_id, username, password, email, nombre, rol) VALUES (?, ?, ?, ?, ?, ?)");
-        $stmt->execute([$newAdminId, $email, $hashedPass, $email, $nombre, $rol]);
-        sendJson(["success" => true]);
-    }
-
-    if ($action === 'get_administradores') {
-        $stmt = $pdo->query("SELECT admin_id as id, nombre FROM usuarios WHERE rol = 'Administrador' ORDER BY nombre ASC");
-        sendJson(["success" => true, "data" => $stmt->fetchAll()]);
-    }
-
-    if (in_array($action, ['fetch', 'save', 'delete'])) {
-        if (empty($baseTable)) throw new Exception("Tabla requerida.");
     }
 
     function resolveLatestAdminId($id, $pdo) {
@@ -121,14 +82,54 @@ try {
     }
 
     $adminId = resolveLatestAdminId($providedAdminId, $pdo);
+    $isJUser = ($adminId == '0ca6373096fdcc9b858b2edc942e0284' || $adminId == '1' || $adminId == '573652235');
+    $suffix = $isJUser ? '_j' : '_n';
+
+    // --- NUEVA ACCIÓN DE SINCRONIZACIÓN TOTAL ---
+    if ($action === 'sync_all') {
+        $tablesToSync = [
+            'agents' => 'agentes',
+            'transporters' => 'transportistas',
+            'clients' => 'clientes' . $suffix,
+            'providers' => 'proveedores' . $suffix,
+            'articles' => 'articulo' . $suffix,
+            'budgets' => 'presupuesto' . $suffix,
+            'orders' => 'pedidos' . $suffix,
+            'users' => 'usuarios'
+        ];
+
+        $response = [];
+        foreach ($tablesToSync as $key => $tableName) {
+            // Verificar si la tabla existe antes de consultar
+            $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
+            if ($check->rowCount() == 0) {
+                // Si no existe con sufijo, intentar sin sufijo
+                $baseName = str_replace(['_j', '_n'], '', $tableName);
+                $tableName = $baseName;
+            }
+
+            $qCols = $pdo->query("DESCRIBE `$tableName` ");
+            $cols = $qCols->fetchAll(PDO::FETCH_COLUMN);
+            $hasAdminId = in_array('admin_id', $cols);
+            $idField = in_array('presupuesto_id', $cols) ? 'presupuesto_id' : 'id';
+
+            $sql = "SELECT * FROM `$tableName`";
+            $params = [];
+            if ($hasAdminId) { $sql .= " WHERE admin_id = ?"; $params[] = $adminId; }
+            $sql .= " ORDER BY `$idField` DESC";
+            
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute($params);
+            $response[$key] = $stmt->fetchAll() ?: [];
+        }
+        sendJson($response);
+    }
+
+    // Lógica estándar para save/delete/fetch individual
     $nameMap = ['articulos'=>'articulo', 'presupuestos'=>'presupuesto', 'pedidos'=>'pedidos', 'clientes'=>'clientes', 'proveedores'=>'proveedores', 'caja'=>'caja', 'configuracion'=>'configuracion', 'usuarios'=>'usuarios', 'agentes'=>'agentes', 'transportistas'=>'transportistas', 'empresa' => 'empresa'];
-    
     $baseName = $nameMap[$baseTable] ?? $baseTable;
     $globalTables = ['usuarios', 'configuracion', 'caja', 'empresa', 'agentes', 'transportistas'];
     $isGlobal = in_array($baseTable, $globalTables);
-    $isJUser = ($adminId == '0ca6373096fdcc9b858b2edc942e0284' || $adminId == '1' || $adminId == '573652235');
-    $suffix = $isJUser ? '_j' : '_n';
-    
     $tableName = $isGlobal ? $baseName : ($baseName . $suffix);
     
     if (!empty($tableName)) {
@@ -141,10 +142,7 @@ try {
     $qCols = $pdo->query("DESCRIBE `$tableName` ");
     $validColumns = $qCols->fetchAll(PDO::FETCH_COLUMN);
     $hasAdminId = in_array('admin_id', $validColumns);
-    
-    $idField = 'admin_id'; 
-    if (in_array('presupuesto_id', $validColumns)) $idField = 'presupuesto_id';
-    else if (in_array('id', $validColumns)) $idField = 'id';
+    $idField = in_array('presupuesto_id', $validColumns) ? 'presupuesto_id' : (in_array('id', $validColumns) ? 'id' : 'admin_id');
 
     if ($action === 'fetch') {
         $sql = "SELECT * FROM `$tableName`";
