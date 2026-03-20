@@ -87,7 +87,8 @@ const GenericTable: React.FC<GenericTableProps> = ({
       'empresa': row.empresa || row.razon_social,
       'email': row.email,
       'rol': row.rol,
-      'porcentaje': row.porcentaje
+      'porcentaje': row.porcentaje,
+      'categoria': row.categoria
     };
 
     if (manualMap[normalizedCol] !== undefined && manualMap[normalizedCol] !== null) return manualMap[normalizedCol];
@@ -102,13 +103,14 @@ const GenericTable: React.FC<GenericTableProps> = ({
       const term = searchTerm.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
       result = result.filter(row => {
         const searchFields = [
-          row.descripcion, row.razon_social, row.nombre_comercial, row.nombre, row.cliente, 
-          row.direccion, row.proveedor_direccion, row.localidad, row.empresa
+          row.descripcion, row.categoria, row.razon_social, row.nombre_comercial, 
+          row.nombre, row.cliente, row.direccion, row.proveedor_direccion, 
+          row.localidad, row.empresa
         ];
         return searchFields.some(field => {
           if (!field) return false;
           const val = String(field).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-          return val.startsWith(term);
+          return val.includes(term);
         });
       });
     }
@@ -198,7 +200,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
               type="text" 
               value={searchTerm} 
               onChange={(e) => handleSearchChange(e.target.value)} 
-              placeholder="BUSCAR POR NOMBRE O DIRECCIÓN..." 
+              placeholder="BUSCAR POR DETALLE O CATEGORÍA..." 
               className="w-full pl-11 pr-4 py-2.5 bg-black/10 border border-white/5 rounded-xl font-black text-xs outline-none text-white placeholder:text-emerald-300/40 uppercase" 
             />
           </div>
