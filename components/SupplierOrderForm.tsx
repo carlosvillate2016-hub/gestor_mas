@@ -95,13 +95,31 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const handleDragEnd = () => setDraggedIndex(null);
 
   const sortItemsByCategory = () => {
+    // LISTA DE PRIORIDAD ESTRICTA SOLICITADA (CON TUS TÉRMINOS EXACTOS)
     const PRIORITY = [
-      'CAMISETAS', 'CAMISETAS CIUDAD', 'BOLSAS DE TELA', 'BOSAS DE TELA',
-      'BANDAS ELASTICAS', 'ARRANQUES CHICOS', 'ARRANQUES GRUESOS', 'ARRANQUES FINOS',
-      'PAPELES', 'LAMINAS', 'FILM', 'ETIQUETA BALANZA', 'TICKET', 'RESIDUOS',
-      'CONSORCIO', 'FREEZER Y HORNO', 'FREEZER Y HOENO', 'ROLLOS HOGAREÑOS', 'ROLLOS OGAREÑOS',
-      'EXPANDIDO', 'ETIQUETA DE MOTEX', 'CINTAS', 'DESCARTABLE', 'GUANTES',
-      'POLIPROPILENO', 'RESMAS'
+      'CAMISETAS',
+      'CAMISETAS CIUDAD',
+      'BOSAS DE TELA', // Respetando tu escritura
+      'BANDAS ELASTICAS',
+      'ARRANQUES CHICOS',
+      'ARRANQUES GRUESOS',
+      'ARRANQUES FINOS',
+      'PAPELES',
+      'LAMINAS',
+      'FILM',
+      'ETIQUETA BALANZA',
+      'TICKET',
+      'RESIDUOS',
+      'CONSORCIO',
+      'FREEZER Y HOENO', // Respetando tu escritura
+      'ROLLOS OGAREÑOS', // Respetando tu escritura
+      'EXPANDIDO',
+      'ETIQUETA DE MOTEX',
+      'CINTAS',
+      'DESCARTABLE',
+      'GUANTES',
+      'POLIPROPILENO',
+      'RESMAS'
     ];
 
     const normalize = (s: string) => String(s || '').toUpperCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -114,46 +132,55 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const qA = Number(a.cantidad) || 0;
       const qB = Number(b.cantidad) || 0;
 
-      // JERARQUÍA ESTRICTA DE RANGOS
-      const getStrictRank = (name: string, qty: number) => {
-        if (name.includes("SALDO") || name.includes("ANTERIOR")) return 0; // PRIMERO
-        if (name.includes("ENTREGA") || name.includes("TRANSFERENCIA")) return 2; // FINAL PARTE 1
-        if (name.includes("DEVOLUCION")) return 3; // FINAL PARTE 2
-        if (qty < 0) return 4; // FINAL ABSOLUTO (NEGATIVOS)
-        return 1; // CUERPO CENTRAL (CATEGORÍAS)
+      // 1. DETERMINAR EL RANGO JERÁRQUICO (0 es arriba, 4 es abajo)
+      const getRank = (name: string, qty: number) => {
+        // NIVEL 0: SALDO O ANTERIOR (SIEMPRE PRIMERO)
+        if (name.includes("SALDO") || name.includes("ANTERIOR")) return 0;
+        
+        // NIVEL 2: ENTREGA O TRANSFERENCIA (AL FINAL PARTE 1)
+        if (name.includes("ENTREGA") || name.includes("TRANSFERENCIA")) return 2;
+
+        // NIVEL 3: DEVOLUCION (DEBAJO DE ENTREGA)
+        if (name.includes("DEVOLUCION")) return 3;
+
+        // NIVEL 4: CUALQUIER OTRO NEGATIVO (AL FINAL ABSOLUTO)
+        if (qty < 0) return 4;
+        
+        // NIVEL 1: CUERPO CENTRAL (CATEGORÍAS)
+        return 1;
       };
 
-      const rankA = getStrictRank(nA, qA);
-      const rankB = getStrictRank(nB, qB);
+      const rankA = getRank(nA, qA);
+      const rankB = getRank(nB, qB);
 
+      // Si los rangos son distintos, manda el rango (0 < 1 < 2 < 3 < 4)
       if (rankA !== rankB) return rankA - rankB;
 
-      // ORDENAMIENTO DENTRO DEL CUERPO CENTRAL (NIVEL 1)
+      // 2. SI AMBOS SON DEL CUERPO CENTRAL (RANK 1), APLICAR LISTA DE PRIORIDAD
       if (rankA === 1) {
         const getPriorityIndex = (cat: string, desc: string) => {
-          const nCat = normalize(cat);
-          const nDesc = normalize(desc);
+          const normCat = normalize(cat);
+          const normDesc = normalize(desc);
+          
+          // Buscar coincidencia en la lista de prioridad (primero en categoría, luego en descripción)
           const idx = PRIORITY.findIndex(p => {
-            const nP = normalize(p);
-            return nCat === nP || nCat.includes(nP) || nP.includes(nCat);
+            const normP = normalize(p);
+            return normCat === normP || normDesc.includes(normP);
           });
-          if (idx !== -1) return idx;
-          return PRIORITY.findIndex(p => nDesc.includes(normalize(p)));
+          
+          return idx === -1 ? 999 : idx;
         };
 
         const idxA = getPriorityIndex(a.categoria, a.descripcion);
         const idxB = getPriorityIndex(b.categoria, b.descripcion);
+
+        if (idxA !== idxB) return idxA - idxB;
         
-        if (idxA !== -1 && idxB !== -1) {
-          if (idxA !== idxB) return idxA - idxB;
-          return nA.localeCompare(nB, 'es', { numeric: true });
-        }
-        if (idxA !== -1) return -1;
-        if (idxB !== -1) return 1;
-        return cA.localeCompare(cB) || nA.localeCompare(nB);
+        // Si tienen la misma prioridad o no están en la lista, ordenar A-Z por descripción
+        return nA.localeCompare(nB, 'es', { numeric: true });
       }
 
-      // PARA OTROS RANGOS (SALDOS, ENTREGAS, ETC) ORDENAR A-Z
+      // 3. PARA LOS DEMÁS RANGOS (SALDOS, ENTREGAS, ETC.), ORDENAR A-Z ENTRE ELLOS
       return nA.localeCompare(nB, 'es', { numeric: true });
     });
 
@@ -164,7 +191,16 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     if (!selectedArtId || isLocked) return;
     let newItem: any;
     if (selectedArtId === 'manual_blank') {
-      newItem = { articleId: null, descripcion: 'NUEVO ÍTEM MANUAL...', cantidad: '', bultos: '', costo_unitario: 0, total_costo: 0, categoria: 'MANUAL', isManual: true };
+      newItem = { 
+        articleId: null, 
+        descripcion: 'NUEVO ÍTEM MANUAL...', 
+        cantidad: '', 
+        bultos: '', 
+        costo_unitario: 0, 
+        total_costo: 0, 
+        categoria: 'MANUAL', 
+        isManual: true 
+      };
     } else {
       const art = artMap.get(selectedArtId);
       if (!art) return;
@@ -179,16 +215,20 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     if (isLocked) return;
     const newItems = [...items];
     const it = { ...newItems[index], isManual: true };
-    if (field === 'descripcion') { it.descripcion = value; } 
-    else {
+    
+    if (field === 'descripcion') { 
+      it.descripcion = value; 
+    } else {
       const rawVal = value === '' ? '' : Number(value);
       it[field] = rawVal;
+
       if (it.articleId) {
         const art = artMap.get(String(it.articleId));
         const ub = Number(art?.unidad_bulto || 0);
         if (field === 'bultos' && ub > 0 && rawVal !== '') it.cantidad = Number(rawVal) * ub;
         else if (field === 'cantidad' && ub > 0 && rawVal !== '') it.bultos = (Number(rawVal) % ub === 0) ? Number(rawVal) / ub : '';
       }
+      
       it.total_costo = Math.round((Number(it.cantidad) || 0) * (Number(it.costo_unitario) || 0) * 100) / 100;
     }
     newItems[index] = it;
@@ -236,7 +276,12 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
             <div className="space-y-1"><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Fecha</label><input type="date" value={formData.fecha} disabled className="w-full px-4 py-3 bg-slate-100 rounded-xl font-black text-xs text-slate-500" /></div>
             <div className="space-y-1">
               <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Estado</label>
-              <select value={formData.estado === 'Saldo Pasado' ? 'Saldo Acumulado' : formData.estado} onChange={e => handleStatusChange(e.target.value)} disabled={isLocked} className="w-full px-4 py-3 bg-white border-2 border-emerald-100 rounded-xl font-black text-xs outline-none">
+              <select 
+                value={formData.estado === 'Saldo Pasado' ? 'Saldo Acumulado' : formData.estado} 
+                onChange={e => handleStatusChange(e.target.value)} 
+                disabled={isLocked} 
+                className="w-full px-4 py-3 bg-white border-2 border-emerald-100 rounded-xl font-black text-xs outline-none"
+              >
                 <option value="A Pagar">A Pagar</option>
                 <option value="Parcial">Parcial</option>
                 <option value="Pagado">Pagado</option>
@@ -264,9 +309,18 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
           <div className="space-y-4 pb-32">
             {items.map((it, idx) => (
-              <div key={it.id || idx} draggable={!isLocked} onDragStart={() => handleDragStart(idx)} onDragOver={(e) => handleDragOver(e, idx)} onDragEnd={handleDragEnd} className={`bg-white p-5 rounded-[2.5rem] shadow-sm border border-black/5 transition-all flex flex-col lg:flex-row justify-between items-center gap-6 cursor-move active:cursor-grabbing ${draggedIndex === idx ? 'opacity-30 scale-95 border-emerald-500 ring-2 ring-emerald-200' : 'hover:border-emerald-200'}`}>
+              <div 
+                key={it.id || idx} 
+                draggable={!isLocked}
+                onDragStart={() => handleDragStart(idx)}
+                onDragOver={(e) => handleDragOver(e, idx)}
+                onDragEnd={handleDragEnd}
+                className={`bg-white p-5 rounded-[2.5rem] shadow-sm border border-black/5 transition-all flex flex-col lg:flex-row justify-between items-center gap-6 cursor-move active:cursor-grabbing ${draggedIndex === idx ? 'opacity-30 scale-95 border-emerald-500 ring-2 ring-emerald-200' : 'hover:border-emerald-200'}`}
+              >
                 <div className="flex-1 w-full lg:w-auto flex items-center gap-4">
-                  <div className="p-3 bg-slate-50 rounded-2xl text-slate-300 group-hover:text-emerald-500 transition-colors"><GripVertical size={24} /></div>
+                  <div className="p-3 bg-slate-50 rounded-2xl text-slate-300 group-hover:text-emerald-500 transition-colors">
+                     <GripVertical size={24} />
+                  </div>
                   <div className="flex-1">
                     <div className="flex items-center gap-3 mb-1.5">
                       <span className="text-[10px] font-black uppercase text-emerald-600 bg-emerald-50 px-3 py-1 rounded-lg border border-emerald-100">{it.categoria || 'S/C'}</span>
@@ -275,12 +329,26 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
                     <input value={it.descripcion} onChange={e => updateItem(idx, 'descripcion', e.target.value)} disabled={isLocked} className="w-full font-black text-sm uppercase outline-none bg-transparent text-slate-800" />
                   </div>
                 </div>
+                
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4 w-full lg:w-[500px]">
-                  <div className="bg-slate-50 p-3 rounded-2xl text-center border border-slate-100 flex flex-col items-center"><p className="text-[10px] font-black uppercase text-slate-400 mb-1">Bultos</p><input type="text" value={it.bultos} onChange={e => updateItem(idx, 'bultos', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" /></div>
-                  <div className="bg-slate-50 p-3 rounded-2xl text-center border border-slate-100 flex flex-col items-center"><p className="text-[10px] font-black uppercase text-slate-400 mb-1">Unidades</p><input type="text" value={it.cantidad} onChange={e => updateItem(idx, 'cantidad', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" /></div>
-                  <div className="bg-slate-50 p-3 rounded-2xl text-center border border-slate-100 flex flex-col items-center"><p className="text-[10px] font-black uppercase text-slate-400 mb-1">Costo U.</p><input type="number" value={it.costo_unitario} onChange={e => updateItem(idx, 'costo_unitario', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" /></div>
-                  <div className="bg-emerald-50 p-3 rounded-2xl text-center flex flex-col items-center justify-center border border-emerald-100 col-span-2 md:col-span-1"><p className="text-[10px] font-black uppercase text-emerald-600 mb-1">Subtotal</p><p className="font-black text-sm text-emerald-700 tracking-tighter">$ {Number(it.total_costo).toLocaleString('es-AR')}</p></div>
+                  <div className="bg-slate-50 p-3 rounded-2xl text-center border border-slate-100 flex flex-col items-center">
+                    <p className="text-[10px] font-black uppercase text-slate-400 mb-1">Bultos</p>
+                    <input type="text" value={it.bultos} onChange={e => updateItem(idx, 'bultos', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" />
+                  </div>
+                  <div className="bg-slate-50 p-3 rounded-2xl text-center border border-slate-100 flex flex-col items-center">
+                    <p className="text-[10px] font-black uppercase text-slate-400 mb-1">Unidades</p>
+                    <input type="text" value={it.cantidad} onChange={e => updateItem(idx, 'cantidad', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" />
+                  </div>
+                  <div className="bg-slate-50 p-3 rounded-2xl text-center border border-slate-100 flex flex-col items-center">
+                    <p className="text-[10px] font-black uppercase text-slate-400 mb-1">Costo U.</p>
+                    <input type="number" value={it.costo_unitario} onChange={e => updateItem(idx, 'costo_unitario', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" />
+                  </div>
+                  <div className="bg-emerald-50 p-3 rounded-2xl text-center flex flex-col items-center justify-center border border-emerald-100 col-span-2 md:col-span-1">
+                    <p className="text-[10px] font-black uppercase text-emerald-600 mb-1">Subtotal</p>
+                    <p className="font-black text-sm text-emerald-700 tracking-tighter">$ {Number(it.total_costo).toLocaleString('es-AR')}</p>
+                  </div>
                 </div>
+                
                 <button onClick={() => setItems(items.filter((_, i) => i !== idx))} disabled={isLocked} className="p-3 text-rose-300 hover:text-rose-500 hover:bg-rose-50 rounded-2xl transition-all self-end lg:self-center"><Trash2 size={20} /></button>
               </div>
             ))}
@@ -288,8 +356,20 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         </div>
 
         <footer className="shrink-0 px-6 py-6 bg-white border-t flex flex-col md:flex-row items-center justify-between gap-6 shadow-2xl">
-            <div className="bg-emerald-50 px-8 py-4 rounded-[2rem] border border-emerald-100 w-full md:w-auto text-center flex flex-col items-center"><span className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-1 block">Monto Total de Operación</span><h3 className="text-2xl font-black text-slate-900 tracking-tighter">$ {formData.total.toLocaleString()}</h3></div>
-            {!isLocked && (<button onClick={async () => { setIsSaving(true); try { await onSave({ ...formData, items, total: formData.total }); onCancel(); } finally { setIsSaving(false); } }} disabled={isSaving} className="w-full md:w-auto px-16 py-6 bg-slate-900 text-emerald-400 rounded-[2rem] font-black text-xs uppercase tracking-[0.2em] flex items-center justify-center gap-4 shadow-2xl active:scale-95 transition-all">{isSaving ? <Loader2 className="animate-spin" size={20} /> : <Save size={20} />} Guardar Pedido</button>)}
+            <div className="bg-emerald-50 px-8 py-4 rounded-[2rem] border border-emerald-100 w-full md:w-auto text-center flex flex-col items-center">
+                <span className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-1 block">Monto Total de Operación</span>
+                <h3 className="text-2xl font-black text-slate-900 tracking-tighter">$ {formData.total.toLocaleString()}</h3>
+            </div>
+            {!isLocked && (
+                <button 
+                  onClick={async () => { setIsSaving(true); try { await onSave({ ...formData, items, total: formData.total }); onCancel(); } finally { setIsSaving(false); } }} 
+                  disabled={isSaving} 
+                  className="w-full md:w-auto px-16 py-6 bg-slate-900 text-emerald-400 rounded-[2rem] font-black text-xs uppercase tracking-[0.2em] flex items-center justify-center gap-4 shadow-2xl active:scale-95 transition-all"
+                >
+                    {isSaving ? <Loader2 className="animate-spin" size={20} /> : <Save size={20} />} 
+                    Guardar Pedido
+                </button>
+            )}
         </footer>
       </div>
 
