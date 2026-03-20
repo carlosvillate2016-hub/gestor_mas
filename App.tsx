@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Sidebar from './components/Sidebar';
 import BottomNav from './components/BottomNav';
 import Dashboard from './components/Dashboard';
@@ -26,6 +26,7 @@ import { generateOrderPDF } from './lib/pdfGenerator';
 import { generateSalesPDF } from './lib/salesPdfGenerator';
 
 const API_URL = './api.php';
+const INACTIVITY_LIMIT = 5 * 60 * 1000; // 5 Minutos
 
 const getArgentinaDate = () => {
   return new Intl.DateTimeFormat('sv-SE', { 
@@ -34,12 +35,6 @@ const getArgentinaDate = () => {
 };
 
 const App: React.FC = () => {
-  useEffect(() => {
-    if (window.location.protocol === 'http:' && !window.location.hostname.includes('localhost')) {
-      window.location.href = window.location.href.replace('http:', 'https:');
-    }
-  }, []);
-
   const [session, setSession] = useState<any>(null);
   const [isAuthChecking, setIsAuthChecking] = useState(true);
   const [currentView, setCurrentView] = useState<ViewState>(ViewState.PANEL);
@@ -49,10 +44,54 @@ const App: React.FC = () => {
   const [isSyncing, setIsSyncing] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
   const [toasts, setToasts] = useState<any[]>([]);
-  
-  // Estado para persistencia de página
   const [currentPage, setCurrentPage] = useState(1);
   
+  const inactivityTimer = useRef<any>(null);
+
+  const handleLogout = useCallback(() => {
+    sessionStorage.removeItem('gestor_mas_session');
+    setSession(null);
+    if (inactivityTimer.current) clearTimeout(inactivityTimer.current);
+  }, []);
+
+  // Lógica de Inactividad y Cambio de App
+  const resetInactivityTimer = useCallback(() => {
+    if (!session) return;
+    if (inactivityTimer.current) clearTimeout(inactivityTimer.current);
+    inactivityTimer.current = setTimeout(() => {
+      handleLogout();
+      alert("Sesión cerrada por inactividad (5 minutos).");
+    }, INACTIVITY_LIMIT);
+  }, [session, handleLogout]);
+
+  useEffect(() => {
+    if (window.location.protocol === 'http:' && !window.location.hostname.includes('localhost')) {
+      window.location.href = window.location.href.replace('http:', 'https:');
+    }
+  }, []);
+
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden' && session) {
+        handleLogout();
+      }
+    };
+
+    const events = ['mousedown', 'mousemove', 'keypress', 'scroll', 'touchstart'];
+    
+    if (session) {
+      resetInactivityTimer();
+      events.forEach(e => window.addEventListener(e, resetInactivityTimer));
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
+
+    return () => {
+      events.forEach(e => window.removeEventListener(e, resetInactivityTimer));
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (inactivityTimer.current) clearTimeout(inactivityTimer.current);
+    };
+  }, [session, resetInactivityTimer, handleLogout]);
+
   const [deleteConfirm, setDeleteConfirm] = useState<{
     isOpen: boolean;
     table: string;
@@ -81,11 +120,6 @@ const App: React.FC = () => {
     setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), 4000);
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem('gestor_mas_session');
-    setSession(null);
-  };
-
   const syncData = useCallback(async () => {
     if (!session || !session.admin_id) return;
     setIsSyncing(true);
@@ -100,10 +134,7 @@ const App: React.FC = () => {
       
       clearTimeout(timeoutId);
       
-      if (!res.ok) {
-        const errorText = await res.text();
-        throw new Error(`Error del servidor: ${res.status}`);
-      }
+      if (!res.ok) throw new Error(`Error del servidor: ${res.status}`);
 
       const result = await res.json();
       if (result.error) throw new Error(result.error);
@@ -111,22 +142,27 @@ const App: React.FC = () => {
       setData(result);
     } catch (e: any) { 
       console.error("Sync error:", e);
-      const msg = e.name === 'AbortError' ? "Conexión lenta: Reintentando..." : "Error de sincronización";
-      addToast(msg, "error");
+      addToast("Error de sincronización", "error");
     } finally { 
       setIsSyncing(false); 
     }
   }, [session]);
 
   useEffect(() => {
-    const saved = localStorage.getItem('gestor_mas_session');
-    if (saved) { try { const u = JSON.parse(saved); if (u?.admin_id) setSession(u); } catch (e) { localStorage.removeItem('gestor_mas_session'); } }
+    const saved = sessionStorage.getItem('gestor_mas_session');
+    if (saved) { 
+      try { 
+        const u = JSON.parse(saved); 
+        if (u?.admin_id) setSession(u); 
+      } catch (e) { 
+        sessionStorage.removeItem('gestor_mas_session'); 
+      } 
+    }
     setIsAuthChecking(false);
   }, []);
 
   useEffect(() => { if (session?.admin_id) syncData(); }, [session, syncData]);
 
-  // Resetear página al cambiar de vista
   useEffect(() => {
     setCurrentPage(1);
   }, [currentView]);
@@ -136,40 +172,24 @@ const App: React.FC = () => {
     setIsSyncing(true);
     try {
       const { articleIds, target, method, value, type } = params;
-      
       for (const id of articleIds) {
         const art = data.articles.find((a: any) => String(a.id) === String(id));
         if (!art) continue;
-
         const updatedArt = { ...art };
         const factor = type === 'aumento' ? 1 : -1;
-        
         const applyChange = (currentVal: number) => {
-          if (method === 'porcentaje') {
-            return currentVal * (1 + (factor * value / 100));
-          } else {
-            return currentVal + (factor * value);
-          }
+          if (method === 'porcentaje') return currentVal * (1 + (factor * value / 100));
+          return currentVal + (factor * value);
         };
-
-        if (target === 'costo' || target === 'ambos') {
-          updatedArt.costo = Math.max(0, applyChange(Number(art.costo || 0)));
-        }
-        if (target === 'precio_venta' || target === 'ambos') {
-          updatedArt.precio_venta = Math.max(0, applyChange(Number(art.precio_venta || 0)));
-        }
-
-        if (Number(updatedArt.costo) > 0) {
-          updatedArt.porcentaje = (((Number(updatedArt.precio_venta) / Number(updatedArt.costo)) - 1) * 100).toFixed(2);
-        }
-
+        if (target === 'costo' || target === 'ambos') updatedArt.costo = Math.max(0, applyChange(Number(art.costo || 0)));
+        if (target === 'precio_venta' || target === 'ambos') updatedArt.precio_venta = Math.max(0, applyChange(Number(art.precio_venta || 0)));
+        if (Number(updatedArt.costo) > 0) updatedArt.porcentaje = (((Number(updatedArt.precio_venta) / Number(updatedArt.costo)) - 1) * 100).toFixed(2);
         await fetch(`${API_URL}?action=save&table=articulos&admin_id=${session.admin_id}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(updatedArt)
         });
       }
-      
       addToast("Precios actualizados correctamente");
       await syncData();
     } catch (e: any) {
@@ -185,16 +205,13 @@ const App: React.FC = () => {
     try {
       const finalPayload = { ...payload };
       if (table === 'presupuestos' && payload.presupuesto_id) finalPayload.id = payload.presupuesto_id;
-      
       const res = await fetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, { 
         method: 'POST', 
         headers: { 'Content-Type': 'application/json' }, 
         body: JSON.stringify(finalPayload) 
       });
-      
       const result = await res.json();
       if (result.error) throw new Error(result.error);
-      
       setIsCreating(false); 
       setEditingItem(null); 
       addToast("Operación exitosa");
@@ -222,7 +239,7 @@ const App: React.FC = () => {
   const openDeleteConfirm = (table: string, id: any, name?: string) => { setDeleteConfirm({ isOpen: true, table, id, title: 'Eliminar Registro', message: `¿Confirma la eliminación de "${name || 'este registro'}"?` }); };
 
   if (isAuthChecking) return (<div className="h-screen w-full flex flex-col items-center justify-center bg-[#F3CF7A]"><Loader2 className="animate-spin text-emerald-700 mb-4" size={60} /><p className="text-[10px] font-black uppercase tracking-widest text-emerald-800">Cargando...</p></div>);
-  if (!session) return <LoginForm onLoginSuccess={(u) => { localStorage.setItem('gestor_mas_session', JSON.stringify(u)); setSession(u); }} />;
+  if (!session) return <LoginForm onLoginSuccess={(u) => { sessionStorage.setItem('gestor_mas_session', JSON.stringify(u)); setSession(u); }} />;
 
   return (
     <div className="h-screen w-full flex bg-[#F3CF7A] overflow-hidden">
