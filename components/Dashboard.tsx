@@ -21,7 +21,6 @@ interface Stop {
   lng: number;
 }
 
-// Helper para obtener fecha actual en Argentina (YYYY-MM-DD)
 const getArgentinaDate = () => {
   return new Intl.DateTimeFormat('sv-SE', { 
     timeZone: 'America/Argentina/Buenos_Aires' 
@@ -228,6 +227,30 @@ const Dashboard: React.FC<any> = ({
     return { lat, lng };
   };
 
+  const optimizeRouteLogic = (stops: Stop[], startLat: number, startLng: number) => {
+    const unvisited = [...stops];
+    const optimized: Stop[] = [];
+    let currLat = startLat;
+    let currLng = startLng;
+
+    while (unvisited.length > 0) {
+      let closestIdx = 0;
+      let minDistance = Infinity;
+      for (let i = 0; i < unvisited.length; i++) {
+        const dist = calculateDistance(currLat, currLng, unvisited[i].lat, unvisited[i].lng);
+        if (dist < minDistance) {
+          minDistance = dist;
+          closestIdx = i;
+        }
+      }
+      const nextStop = unvisited.splice(closestIdx, 1)[0];
+      optimized.push(nextStop);
+      currLat = nextStop.lat;
+      currLng = nextStop.lng;
+    }
+    return optimized;
+  };
+
   const generateFullRoute = () => {
     setIsGenerating(true);
     const todayStr = selectedRouteDate;
@@ -260,31 +283,22 @@ const Dashboard: React.FC<any> = ({
         };
       });
 
-    setRouteSheet([...provs, ...clis]);
+    const allStops = [...provs, ...clis];
+    
+    // Optimización automática al cargar
+    if (currentPos && allStops.length > 0) {
+      const optimized = optimizeRouteLogic(allStops, currentPos.lat, currentPos.lng);
+      setRouteSheet(optimized);
+    } else {
+      setRouteSheet(allStops);
+    }
+
     setTimeout(() => setIsGenerating(false), 800);
   };
 
   const optimizeRoute = () => {
     if (!currentPos || routeSheet.length < 2) return;
-    const unvisited = [...routeSheet];
-    const optimized: Stop[] = [];
-    let currLat = currentPos.lat;
-    let currLng = currentPos.lng;
-    while (unvisited.length > 0) {
-      let closestIdx = 0;
-      let minDistance = Infinity;
-      for (let i = 0; i < unvisited.length; i++) {
-        const dist = calculateDistance(currLat, currLng, unvisited[i].lat, unvisited[i].lng);
-        if (dist < minDistance) {
-          minDistance = dist;
-          closestIdx = i;
-        }
-      }
-      const nextStop = unvisited.splice(closestIdx, 1)[0];
-      optimized.push(nextStop);
-      currLat = nextStop.lat;
-      currLng = nextStop.lng;
-    }
+    const optimized = optimizeRouteLogic(routeSheet, currentPos.lat, currentPos.lng);
     setRouteSheet(optimized);
   };
 
@@ -503,8 +517,9 @@ const Dashboard: React.FC<any> = ({
                            {stop.status === 'completed' && <span className="text-[7px] font-black bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded uppercase">Realizado</span>}
                            {stop.status === 'failed' && <span className="text-[7px] font-black bg-rose-100 text-rose-700 px-2 py-0.5 rounded uppercase">No realizado</span>}
                         </div>
-                        <h4 className="text-[12px] font-black text-slate-900 uppercase truncate tracking-tight">{stop.name}</h4>
-                        <p className="text-[9px] font-bold text-slate-400 uppercase tracking-tighter mt-1 line-clamp-1">{stop.address}</p>
+                        {/* MOSTRAR DIRECCIÓN COMO TÍTULO PRINCIPAL */}
+                        <h4 className="text-[12px] font-black text-slate-900 uppercase truncate tracking-tight">{stop.address}</h4>
+                        <p className="text-[9px] font-bold text-slate-400 uppercase tracking-tighter mt-1 line-clamp-1">{stop.name}</p>
                       </div>
                       <div className="flex flex-col gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-all">
                           <button onClick={() => deleteStop(stop.id)} className="p-2 text-slate-300 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all"><Trash2 size={16}/></button>
