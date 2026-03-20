@@ -107,6 +107,10 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
 
   const fN = (v: number) => v.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+  const selectedItemsPreview = useMemo(() => {
+    return articles.filter(a => selectedArticleIds.has(String(a.id)));
+  }, [articles, selectedArticleIds]);
+
   return (
     <div className="fixed inset-0 z-[110] bg-black/60 backdrop-blur-md flex items-center justify-center p-0 lg:p-6 animate-m3-sheet">
       <div className="w-full h-full lg:max-w-6xl lg:h-[90vh] bg-[#FAF3E1] lg:rounded-[3rem] shadow-2xl overflow-hidden flex flex-col border border-white/20">
@@ -217,12 +221,12 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
             </div>
           </section>
 
-          {/* 3. VISTA PREVIA DE PRODUCTOS */}
+          {/* 3. SELECCIÓN DE PRODUCTOS */}
           <section className="space-y-4">
             <div className="flex items-center justify-between px-2">
                <div className="flex items-center gap-2">
                   <Package size={14} className="text-slate-400" />
-                  <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">3. Vista Previa ({candidateArticles.length})</h3>
+                  <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">3. Seleccionar Productos ({candidateArticles.length})</h3>
                </div>
                <button onClick={toggleAllVisible} className="text-[9px] font-black text-emerald-600 uppercase bg-emerald-50 px-4 py-2 rounded-full hover:bg-emerald-100 transition-colors">
                  {selectedArticleIds.size === candidateArticles.length ? 'Deseleccionar todos' : 'Seleccionar todos'}
@@ -230,25 +234,20 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
             </div>
             
             <div className="bg-white rounded-[2.5rem] border border-black/5 overflow-hidden shadow-sm">
-              <div className="max-h-[400px] overflow-y-auto scrollbar-hide">
+              <div className="max-h-[300px] overflow-y-auto scrollbar-hide">
                 {candidateArticles.length > 0 ? (
                   <table className="w-full text-left border-collapse">
                     <thead className="sticky top-0 bg-slate-50 z-10">
                       <tr>
                         <th className="p-5 w-12"></th>
                         <th className="p-5 text-[9px] font-black text-slate-400 uppercase tracking-widest">Producto</th>
-                        <th className="p-5 text-[9px] font-black text-slate-400 uppercase tracking-widest text-right">Costo Actual</th>
-                        <th className="p-5 text-[9px] font-black text-slate-400 uppercase tracking-widest text-right">Nuevo Costo</th>
-                        <th className="p-5 text-[9px] font-black text-slate-400 uppercase tracking-widest text-right">Venta Actual</th>
-                        <th className="p-5 text-[9px] font-black text-slate-400 uppercase tracking-widest text-right">Nueva Venta</th>
+                        <th className="p-5 text-[9px] font-black text-slate-400 uppercase tracking-widest text-right">Costo</th>
+                        <th className="p-5 text-[9px] font-black text-slate-400 uppercase tracking-widest text-right">Venta</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-50">
                       {candidateArticles.map(art => {
                         const isSelected = selectedArticleIds.has(String(art.id));
-                        const newCosto = (operation.target === 'costo' || operation.target === 'ambos') ? calculatePreview(Number(art.costo)) : Number(art.costo);
-                        const newVenta = (operation.target === 'precio_venta' || operation.target === 'ambos') ? calculatePreview(Number(art.precio_venta)) : Number(art.precio_venta);
-                        
                         return (
                           <tr key={art.id} onClick={() => toggleArticleSelection(String(art.id))} className={`cursor-pointer transition-colors ${isSelected ? 'bg-emerald-50/30' : 'hover:bg-slate-50'}`}>
                             <td className="p-5 text-center">
@@ -259,9 +258,7 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
                                <span className="text-[8px] font-bold text-slate-400 uppercase tracking-widest">{art.categoria || 'S/C'}</span>
                             </td>
                             <td className="p-5 text-right text-[11px] font-bold text-slate-400">$ {fN(Number(art.costo))}</td>
-                            <td className={`p-5 text-right text-[11px] font-black ${newCosto !== Number(art.costo) ? 'text-emerald-600' : 'text-slate-400'}`}>$ {fN(newCosto)}</td>
                             <td className="p-5 text-right text-[11px] font-bold text-slate-400">$ {fN(Number(art.precio_venta))}</td>
-                            <td className={`p-5 text-right text-[11px] font-black ${newVenta !== Number(art.precio_venta) ? 'text-emerald-600' : 'text-slate-400'}`}>$ {fN(newVenta)}</td>
                           </tr>
                         );
                       })}
@@ -270,7 +267,7 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
                 ) : (
                   <div className="p-20 text-center flex flex-col items-center gap-4 opacity-20">
                     <SearchIcon size={48} />
-                    <p className="text-xs font-black uppercase tracking-widest">No se encontraron artículos con estos filtros</p>
+                    <p className="text-xs font-black uppercase tracking-widest">No se encontraron artículos</p>
                   </div>
                 )}
               </div>
@@ -278,21 +275,41 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
           </section>
         </div>
 
-        <footer className="p-6 lg:p-10 bg-white border-t flex flex-col md:flex-row justify-between items-center gap-6 shrink-0 shadow-2xl">
-          <div className="flex items-center gap-4 bg-blue-50 px-6 py-4 rounded-[2rem] border border-blue-100 w-full md:w-auto">
-            <div className="p-2 bg-blue-500 text-white rounded-xl shadow-lg"><CheckCircle2 size={18} /></div>
-            <div>
-              <p className="text-[8px] font-black text-blue-400 uppercase tracking-widest">Selección Lista</p>
-              <p className="text-xs font-black text-blue-900 uppercase">{selectedArticleIds.size} Productos para actualizar</p>
+        <footer className="p-6 lg:p-10 bg-white border-t flex flex-col lg:flex-row justify-between items-stretch gap-6 shrink-0 shadow-2xl">
+          {/* VISTA PREVIA DE DATOS MODIFICADOS */}
+          <div className="flex-1 bg-slate-50 rounded-[2rem] border border-slate-200 overflow-hidden flex flex-col">
+            <div className="px-6 py-3 bg-slate-100 border-b border-slate-200 flex justify-between items-center">
+               <span className="text-[9px] font-black text-slate-500 uppercase tracking-widest">Vista Previa de Cambios ({selectedArticleIds.size})</span>
+               <div className="flex gap-3 text-[8px] font-black uppercase">
+                  <span className="text-emerald-600">V: Venta</span>
+                  <span className="text-blue-600">C: Costo</span>
+               </div>
+            </div>
+            <div className="p-4 max-h-[120px] overflow-y-auto scrollbar-hide grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3">
+               {selectedItemsPreview.length > 0 ? selectedItemsPreview.map(art => {
+                 const newCosto = (operation.target === 'costo' || operation.target === 'ambos') ? calculatePreview(Number(art.costo)) : Number(art.costo);
+                 const newVenta = (operation.target === 'precio_venta' || operation.target === 'ambos') ? calculatePreview(Number(art.precio_venta)) : Number(art.precio_venta);
+                 return (
+                   <div key={art.id} className="border-l-2 border-emerald-500 pl-3 py-1">
+                      <p className="text-[10px] font-black text-slate-700 uppercase truncate">{art.descripcion}</p>
+                      <div className="flex gap-4 mt-0.5">
+                         <span className="text-[10px] font-bold text-emerald-600">V: $ {fN(newVenta)}</span>
+                         <span className="text-[10px] font-bold text-blue-600">C: $ {fN(newCosto)}</span>
+                      </div>
+                   </div>
+                 );
+               }) : (
+                 <p className="col-span-full text-center py-4 text-[10px] font-black text-slate-300 uppercase italic">Seleccione productos para previsualizar</p>
+               )}
             </div>
           </div>
           
-          <div className="flex gap-3 w-full md:w-auto">
-            <button onClick={onCancel} disabled={isProcessing} className="flex-1 md:px-10 py-5 bg-slate-100 text-slate-500 rounded-[2rem] font-black text-xs uppercase tracking-widest active:scale-95 transition-all">Cancelar</button>
+          <div className="flex flex-col sm:flex-row gap-3 shrink-0 justify-center">
+            <button onClick={onCancel} disabled={isProcessing} className="px-10 py-5 bg-slate-100 text-slate-500 rounded-[2rem] font-black text-xs uppercase tracking-widest active:scale-95 transition-all">Cancelar</button>
             <button 
               onClick={handleApply}
               disabled={isProcessing || selectedArticleIds.size === 0}
-              className="flex-[2] md:px-14 py-5 bg-emerald-600 text-white rounded-[2rem] font-black text-xs uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center justify-center gap-3 disabled:opacity-50"
+              className="px-14 py-5 bg-emerald-600 text-white rounded-[2rem] font-black text-xs uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center justify-center gap-3 disabled:opacity-50"
             >
               {isProcessing ? <Loader2 className="animate-spin" size={20}/> : <Save size={20}/>}
               <span>{isProcessing ? 'Procesando...' : 'Confirmar Cambios'}</span>
