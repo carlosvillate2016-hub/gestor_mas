@@ -36,19 +36,35 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [] }) => {
 
   const loadMovements = async () => {
     setIsLoading(true);
+    setMovements([]); // Limpiar datos anteriores para evitar confusión visual
     try {
       const session = JSON.parse(localStorage.getItem('gestor_mas_session') || '{}');
       if (!session.admin_id) return;
+      
+      // Forzamos el filtro de fecha en la URL
       const res = await fetch(`./api.php?action=fetch&table=caja&admin_id=${session.admin_id}&fecha=${selectedDate}`);
       const data = await res.json();
-      if (Array.isArray(data)) setMovements(data);
-    } catch (e) { console.error(e); } finally { setIsLoading(false); }
+      
+      // Filtro de seguridad extra en el frontend
+      if (Array.isArray(data)) {
+        const filtered = data.filter(m => m.fecha === selectedDate);
+        setMovements(filtered);
+      } else {
+        setMovements([]);
+      }
+    } catch (e) { 
+      console.error(e); 
+      setMovements([]);
+    } finally { 
+      setIsLoading(false); 
+    }
   };
 
   useEffect(() => { loadMovements(); }, [selectedDate]);
 
   const totalFacturadoDia = useMemo(() => {
     return budgets.reduce((acc, b) => {
+      // Solo sumar ventas que coincidan exactamente con la fecha seleccionada
       if (b.fecha === selectedDate && b.estado !== 'Anulado') return acc + (Number(b.total) || 0);
       return acc;
     }, 0);
@@ -91,7 +107,7 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [] }) => {
   return (
     <div className="space-y-6 animate-m3-sheet pb-40 lg:pb-12 px-2 sm:px-0">
       <header className="bg-emerald-700 p-6 sm:p-8 rounded-[2rem] sm:rounded-[3rem] text-white shadow-xl flex flex-col md:flex-row justify-between items-center gap-6 relative overflow-hidden">
-        <div className="flex items-center gap-4 relative z-10 w-full md:w-auto"><div className="p-3 sm:p-4 bg-white/20 rounded-2xl sm:rounded-3xl backdrop-blur-md shadow-lg border border-white/10 shrink-0"><Wallet size={28}/></div><div><h2 className="text-xl sm:text-2xl font-black tracking-tighter uppercase leading-tight">Control de Caja MySQL</h2></div></div>
+        <div className="flex items-center gap-4 relative z-10 w-full md:w-auto"><div className="p-3 sm:p-4 bg-white/20 rounded-2xl sm:rounded-3xl backdrop-blur-md shadow-lg border border-white/10 shrink-0"><Wallet size={28}/></div><div><h2 className="text-xl sm:text-2xl font-black tracking-tighter uppercase leading-tight">Control de Caja MySQL</h2><p className="text-[10px] font-bold opacity-70 uppercase tracking-widest">Balance del día seleccionado</p></div></div>
         <div className="flex items-center gap-2 relative z-10 w-full md:w-auto"><input type="date" value={selectedDate} onChange={e => setSelectedDate(e.target.value)} className="pl-4 pr-4 py-3 bg-white/10 border border-white/20 rounded-2xl font-black text-[11px] outline-none text-white uppercase" /></div>
       </header>
 
@@ -116,12 +132,34 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [] }) => {
            </form>
         </div>
         <div className="lg:col-span-8 space-y-4">
-           {movements.map(m => (
-             <div key={m.id} className="bg-white p-6 rounded-[2rem] shadow-sm border border-black/5 flex items-center justify-between group">
-                <div><p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">{m.categoria}</p><h4 className="text-sm font-black text-slate-800 uppercase tracking-tight">{m.descripcion || 'Sin detalle'}</h4></div>
-                <div className="flex items-center gap-4"><span className={`text-lg font-black tracking-tighter ${m.tipo === 'Ingreso' ? 'text-emerald-700' : 'text-rose-600'}`}>{m.tipo === 'Ingreso' ? '+' : '-'} $ {fN(Number(m.monto))}</span><button onClick={() => handleDelete(m.id)} className="p-2.5 text-slate-200 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all opacity-0 group-hover:opacity-100"><Trash2 size={16} /></button></div>
+           {isLoading ? (
+             <div className="flex flex-col items-center justify-center py-20 opacity-20">
+                <Loader2 className="animate-spin mb-4" size={40} />
+                <p className="text-[10px] font-black uppercase tracking-widest">Sincronizando caja...</p>
              </div>
-           ))}
+           ) : movements.length === 0 && totalFacturadoDia === 0 ? (
+             <div className="bg-white/50 border-2 border-dashed border-black/5 rounded-[3rem] py-20 text-center">
+                <p className="text-[10px] font-black text-slate-300 uppercase tracking-widest">No hay movimientos registrados para hoy</p>
+             </div>
+           ) : (
+             <>
+               {totalFacturadoDia > 0 && (
+                 <div className="bg-emerald-50 p-6 rounded-[2rem] border border-emerald-100 flex items-center justify-between shadow-sm">
+                    <div className="flex items-center gap-4">
+                       <div className="p-3 bg-white rounded-2xl text-emerald-600 shadow-sm"><ShoppingCart size={20} /></div>
+                       <div><p className="text-[9px] font-black text-emerald-600 uppercase tracking-widest">SISTEMA</p><h4 className="text-sm font-black text-slate-800 uppercase tracking-tight">Ventas Consolidadas del Día</h4></div>
+                    </div>
+                    <span className="text-lg font-black text-emerald-700 tracking-tighter">+ $ {fN(totalFacturadoDia)}</span>
+                 </div>
+               )}
+               {movements.map(m => (
+                 <div key={m.id} className="bg-white p-6 rounded-[2rem] shadow-sm border border-black/5 flex items-center justify-between group hover:border-emerald-200 transition-all">
+                    <div><p className={`text-[9px] font-black uppercase tracking-widest ${m.tipo === 'Ingreso' ? 'text-emerald-500' : 'text-rose-400'}`}>{m.categoria}</p><h4 className="text-sm font-black text-slate-800 uppercase tracking-tight">{m.descripcion || 'Sin detalle'}</h4></div>
+                    <div className="flex items-center gap-4"><span className={`text-lg font-black tracking-tighter ${m.tipo === 'Ingreso' ? 'text-emerald-700' : 'text-rose-600'}`}>{m.tipo === 'Ingreso' ? '+' : '-'} $ {fN(Number(m.monto))}</span><button onClick={() => handleDelete(m.id)} className="p-2.5 text-slate-200 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all opacity-0 group-hover:opacity-100"><Trash2 size={16} /></button></div>
+                 </div>
+               ))}
+             </>
+           )}
         </div>
       </div>
     </div>
