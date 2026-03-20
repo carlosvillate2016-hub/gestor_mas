@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { 
   X, Trash2, Package, Search, MapPin, 
-  Loader2, DollarSign, GripVertical
+  Loader2, DollarSign, GripVertical, CheckCircle2
 } from 'lucide-react';
 
 const getLocalDateISO = () => {
@@ -399,7 +399,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                 </div>
             </div>
             {!isLocked && (
-               <button onClick={() => onSave({...formData, items, total: totalFinal})} disabled={items.length === 0 || isSaving} className="w-full md:w-auto px-16 py-6 bg-[#417646] text-white rounded-[2rem] font-black text-xs uppercase tracking-[0.2em] shadow-2xl active:scale-95 transition-all flex items-center justify-center gap-3">
+               <button onClick={() => setShowPaymentModal(true)} disabled={items.length === 0 || isSaving} className="w-full md:w-auto px-16 py-6 bg-[#417646] text-white rounded-[2rem] font-black text-xs uppercase tracking-[0.2em] shadow-2xl active:scale-95 transition-all flex items-center justify-center gap-3">
                    {isSaving ? <Loader2 className="animate-spin" size={20} /> : 'Confirmar Venta'}
                </button>
             )}
@@ -408,12 +408,17 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
 
       {showPaymentModal && (
         <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
-           <div className="bg-white rounded-[3rem] shadow-2xl w-full max-w-sm overflow-hidden animate-m3-sheet border-4 border-rose-600">
+           <div className="bg-white rounded-[3rem] shadow-2xl w-full max-w-sm overflow-hidden animate-m3-sheet border-4 border-emerald-600">
               <div className="p-10 flex flex-col items-center text-center">
-                 <div className="w-20 h-20 bg-rose-50 text-rose-600 rounded-[2rem] flex items-center justify-center mb-6 shadow-xl"><DollarSign size={40} /></div>
-                 <h4 className="text-xl font-black text-rose-600 uppercase mb-4">Confirmar Cobro</h4>
-                 <p className="text-xs font-bold text-slate-700 uppercase mb-10 leading-relaxed">¿Desea cobrar el presupuesto nº <span className="text-rose-600">#{formData.numero || 'AUTO'}</span> por <span className="text-rose-600">$ {formatCurrency(totalFinal)}</span>? al aceptar quedará cancelada definitivamente.</p>
-                 <div className="flex gap-4 w-full"><button onClick={confirmCobro} disabled={isSaving} className="flex-1 py-5 bg-rose-600 text-white font-black rounded-2xl text-[10px] uppercase shadow-xl active:scale-95">Cobrar</button><button onClick={() => setShowPaymentModal(false)} className="flex-1 py-5 bg-slate-100 text-slate-500 font-black rounded-2xl text-[10px] uppercase">Cancelar</button></div>
+                 <div className="w-20 h-20 bg-emerald-50 text-emerald-600 rounded-[2rem] flex items-center justify-center mb-6 shadow-xl border-2 border-emerald-100"><DollarSign size={40} /></div>
+                 <h4 className="text-xl font-black text-emerald-700 uppercase mb-4">Confirmar Cobro</h4>
+                 <p className="text-xs font-black text-rose-600 uppercase mb-10 leading-relaxed">¿Desea cobrar el presupuesto nº <span className="text-emerald-600">#{formData.numero || 'AUTO'}</span> por <span className="text-emerald-600">$ {formatCurrency(totalFinal)}</span>? al aceptar quedará cancelada definitivamente.</p>
+                 <div className="flex gap-4 w-full">
+                    <button onClick={confirmCobro} disabled={isSaving} className="flex-1 py-5 bg-emerald-600 text-white font-black rounded-2xl text-[10px] uppercase shadow-xl active:scale-95 flex items-center justify-center gap-2">
+                       <CheckCircle2 size={16} /> COBRAR
+                    </button>
+                    <button onClick={() => setShowPaymentModal(false)} className="flex-1 py-5 bg-slate-100 text-slate-500 font-black rounded-2xl text-[10px] uppercase">CANCELAR</button>
+                 </div>
               </div>
            </div>
         </div>

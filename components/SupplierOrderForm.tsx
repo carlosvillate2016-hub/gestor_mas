@@ -87,7 +87,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     if (isLocked || draggedIndex === null || draggedIndex === idx) return;
     const newItems = [...items];
     const item = newItems.splice(draggedIndex, 1)[0];
-    newList.splice(idx, 0, item);
+    newItems.splice(idx, 0, item);
     setDraggedIndex(idx);
     setItems(newItems);
   };
@@ -95,7 +95,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const handleDragEnd = () => setDraggedIndex(null);
 
   const sortItemsByCategory = () => {
-    // GRUPOS DE PRIORIDAD (Términos exactos y variaciones comunes)
     const PRIORITY_GROUPS = [
       ['CAMISETAS', 'CAMISETA'],
       ['CAMISETAS CIUDAD', 'CAMISETA CIUDAD'],
@@ -141,35 +140,28 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const qA = Number(a.cantidad) || 0;
       const qB = Number(b.cantidad) || 0;
 
-      // NIVEL 1: SALDOS (ARRIBA)
       const isSaldoA = nA.includes("SALDO") || nA.includes("ANTERIOR");
       const isSaldoB = nB.includes("SALDO") || nB.includes("ANTERIOR");
       if (isSaldoA && !isSaldoB) return -1;
       if (!isSaldoA && isSaldoB) return 1;
 
-      // NIVEL 2: ENTREGAS / TRANSFERENCIAS (ABAJO DEL CUERPO)
       const isEndA = nA.includes("ENTREGA") || nA.includes("TRANSFERENCIA");
       const isEndB = nB.includes("ENTREGA") || nB.includes("TRANSFERENCIA");
       if (isEndA && !isEndB) return 1;
       if (!isEndA && isEndB) return -1;
 
-      // NIVEL 3: DEVOLUCIONES (DEBAJO DE ENTREGAS)
       const isDevA = nA.includes("DEVOLUCION");
       const isDevB = nB.includes("DEVOLUCION");
       if (isDevA && !isDevB) return 1;
       if (!isDevA && isDevB) return -1;
 
-      // NIVEL 4: NEGATIVOS (AL FINAL ABSOLUTO)
       if (qA < 0 && qB >= 0) return 1;
       if (qA >= 0 && qB < 0) return -1;
 
-      // NIVEL 5: CUERPO CENTRAL (ORDEN POR CATEGORÍA)
       const idxA = getPriorityIndex(a.categoria, a.descripcion);
       const idxB = getPriorityIndex(b.categoria, b.descripcion);
 
       if (idxA !== idxB) return idxA - idxB;
-      
-      // Si son de la misma categoría, ordenar A-Z
       return nA.localeCompare(nB, 'es', { numeric: true });
     });
 
@@ -311,12 +303,17 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
       {showSaldoModal && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
-           <div className="bg-white rounded-[3rem] shadow-2xl w-full max-w-sm overflow-hidden animate-m3-sheet border-4 border-rose-600">
+           <div className="bg-white rounded-[3rem] shadow-2xl w-full max-w-sm overflow-hidden animate-m3-sheet border-4 border-emerald-600">
               <div className="p-10 flex flex-col items-center text-center">
-                 <div className="w-20 h-20 bg-rose-50 text-rose-600 rounded-[2rem] flex items-center justify-center mb-6 shadow-xl"><Wallet size={40} className="text-rose-600" /></div>
-                 <h4 className="text-xl font-black text-rose-600 uppercase mb-4 tracking-tighter leading-tight">Saldo Acumulado</h4>
-                 <p className="text-xs font-bold text-rose-600 uppercase mb-10 leading-relaxed">"Este saldo pasará a la boleta del siguiente día sumándose a las compras"</p>
-                 <div className="flex gap-4 w-full"><button onClick={confirmSaldoPasado} disabled={isSaving} className="flex-1 py-5 bg-rose-600 text-white font-black rounded-2xl text-[10px] uppercase shadow-xl active:scale-95 flex items-center justify-center gap-2">{isSaving ? <Loader2 className="animate-spin" size={16} /> : <ArrowRight size={16} />}{isSaving ? 'Guardando...' : 'Siguiente'}</button><button onClick={() => setShowSaldoModal(false)} className="flex-1 py-5 bg-slate-100 text-slate-500 font-black rounded-2xl text-[10px] uppercase active:scale-95">Cancelar</button></div>
+                 <div className="w-20 h-20 bg-emerald-50 text-emerald-600 rounded-[2rem] flex items-center justify-center mb-6 shadow-xl border-2 border-emerald-100"><Wallet size={40} /></div>
+                 <h4 className="text-xl font-black text-emerald-700 uppercase mb-4 tracking-tighter leading-tight">Saldo Acumulado</h4>
+                 <p className="text-xs font-black text-rose-600 uppercase mb-10 leading-relaxed">"Este saldo pasará a la boleta del siguiente día sumándose a las compras"</p>
+                 <div className="flex gap-4 w-full">
+                    <button onClick={confirmSaldoPasado} disabled={isSaving} className="flex-1 py-5 bg-emerald-600 text-white font-black rounded-2xl text-[10px] uppercase shadow-xl active:scale-95 flex items-center justify-center gap-2">
+                       {isSaving ? <Loader2 className="animate-spin" size={16} /> : <ArrowRight size={16} />} SIGUIENTE
+                    </button>
+                    <button onClick={() => setShowSaldoModal(false)} className="flex-1 py-5 bg-slate-100 text-slate-500 font-black rounded-2xl text-[10px] uppercase active:scale-95">CANCELAR</button>
+                 </div>
               </div>
            </div>
         </div>
@@ -326,10 +323,15 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
            <div className="bg-white rounded-[3rem] shadow-2xl w-full max-w-sm overflow-hidden animate-m3-sheet border-4 border-emerald-600">
               <div className="p-10 flex flex-col items-center text-center">
-                 <div className="w-20 h-20 bg-emerald-50 text-emerald-600 rounded-[2rem] flex items-center justify-center mb-6 shadow-xl"><CheckCircle2 size={40} /></div>
-                 <h4 className="text-xl font-black text-emerald-600 uppercase mb-4 tracking-tighter leading-tight">Confirmar Pago</h4>
-                 <p className="text-xs font-bold text-slate-700 uppercase mb-10 leading-relaxed">¿Desea marcar este pedido como <span className="text-emerald-600">PAGADO</span> por un total de <span className="text-emerald-600">$ {formData.total.toLocaleString()}</span>? Una vez guardado no podrá editarse.</p>
-                 <div className="flex gap-4 w-full"><button onClick={confirmPagado} disabled={isSaving} className="flex-1 py-5 bg-emerald-600 text-white font-black rounded-2xl text-[10px] uppercase shadow-xl active:scale-95 flex items-center justify-center gap-2">{isSaving ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />}{isSaving ? 'Procesando...' : 'Confirmar'}</button><button onClick={() => { setShowPagadoModal(false); setFormData({...formData, estado: initialData?.estado || 'A Pagar'}); }} className="flex-1 py-5 bg-slate-100 text-slate-500 font-black rounded-2xl text-[10px] uppercase active:scale-95">Cancelar</button></div>
+                 <div className="w-20 h-20 bg-emerald-50 text-emerald-600 rounded-[2rem] flex items-center justify-center mb-6 shadow-xl border-2 border-emerald-100"><CheckCircle2 size={40} /></div>
+                 <h4 className="text-xl font-black text-emerald-700 uppercase mb-4 tracking-tighter leading-tight">Confirmar Pago</h4>
+                 <p className="text-xs font-black text-rose-600 uppercase mb-10 leading-relaxed">¿Desea marcar este pedido como <span className="text-emerald-600">PAGADO</span> por un total de <span className="text-emerald-600">$ {formData.total.toLocaleString()}</span>? Una vez guardado no podrá editarse.</p>
+                 <div className="flex gap-4 w-full">
+                    <button onClick={confirmPagado} disabled={isSaving} className="flex-1 py-5 bg-emerald-600 text-white font-black rounded-2xl text-[10px] uppercase shadow-xl active:scale-95 flex items-center justify-center gap-2">
+                       {isSaving ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />} PAGAR
+                    </button>
+                    <button onClick={() => { setShowPagadoModal(false); setFormData({...formData, estado: initialData?.estado || 'A Pagar'}); }} className="flex-1 py-5 bg-slate-100 text-slate-500 font-black rounded-2xl text-[10px] uppercase active:scale-95">CANCELAR</button>
+                 </div>
               </div>
            </div>
         </div>
