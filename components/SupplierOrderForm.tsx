@@ -30,9 +30,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const [showSaldoModal, setShowSaldoModal] = useState(false);
   const [showPagadoModal, setShowPagadoModal] = useState(false);
   
-  // Bloqueo solo si el estado INICIAL ya era finalizado
   const isLocked = useMemo(() => ['Pagado', 'Saldo Pasado'].includes(initialData?.estado || ''), [initialData]);
-  
   const artMap = useMemo(() => new Map<string, any>(articles.map((a: any) => [String(a.id), a])), [articles]);
 
   const availableArticles = useMemo(() => {
@@ -99,21 +97,47 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const sortItemsByCategory = () => {
     const PRIORITY = ['CAMISETAS', 'CAMISETAS CIUDAD', 'BOSAS DE TELA', 'BOLSAS DE TELA', 'BANDAS ELASTICAS', 'ARRANQUES CHICOS', 'ARRANQUES GRUESOS', 'ARRANQUES FINOS', 'PAPELES', 'LAMINAS', 'FILM', 'ETIQUETA BALANZA', 'TICKET', 'RESIDUOS', 'CONSORCIO', 'FREEZER Y HOENO', 'FREEZER Y HORNO', 'ROLLOS OGAREÑOS', 'ROLLOS HOGAREÑOS', 'EXPANDIDO', 'ETIQUETA DE MOTEX', 'CINTAS', 'DESCARTABLE', 'GUANTES', 'POLIPROPILENO', 'RESMAS'];
     const normalize = (s: string) => String(s || '').toUpperCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
     const sorted = [...items].sort((a, b) => {
-      const nameA = normalize(a.descripcion); const nameB = normalize(b.descripcion);
-      const catA = normalize(a.categoria); const catB = normalize(b.categoria);
-      if (nameA.includes("SALDO ANTERIOR") && !nameB.includes("SALDO ANTERIOR")) return -1;
-      if (!nameA.includes("SALDO ANTERIOR") && nameB.includes("SALDO ANTERIOR")) return 1;
-      const isEndA = nameA.includes("DEVOLUCION") || nameA.includes("ENTREGA");
-      const isEndB = nameB.includes("DEVOLUCION") || nameB.includes("ENTREGA");
-      if (isEndA && !isEndB) return 1;
-      if (!isEndA && isEndB) return -1;
-      const idxA = PRIORITY.findIndex(p => normalize(p) === catA);
-      const idxB = PRIORITY.findIndex(p => normalize(p) === catB);
-      if (idxA !== -1 && idxB !== -1) { if (idxA !== idxB) return idxA - idxB; return nameA.localeCompare(nameB, 'es', { numeric: true }); }
-      if (idxA !== -1) return -1; if (idxB !== -1) return 1;
-      return catA.localeCompare(cB) || nA.localeCompare(nB);
+      const nA = normalize(a.descripcion);
+      const nB = normalize(b.descripcion);
+      const cA = normalize(a.categoria);
+      const cB = normalize(b.categoria);
+      const qA = Number(a.cantidad) || 0;
+      const qB = Number(b.cantidad) || 0;
+
+      // Función para determinar el rango de posición
+      const getRank = (name: string, qty: number) => {
+        if (name.includes("SALDO") || name.includes("ANTERIOR")) return 0; // TOP
+        if (name.includes("ENTREGA") || name.includes("TRANSFERENCIA")) return 2; // BOTTOM 1
+        if (name.includes("DEVOLUCION")) return 3; // BOTTOM 2
+        if (qty < 0) return 4; // BOTTOM 3 (Negativos)
+        return 1; // MIDDLE (Normales)
+      };
+
+      const rankA = getRank(nA, qA);
+      const rankB = getRank(nB, qB);
+
+      if (rankA !== rankB) return rankA - rankB;
+
+      // Si están en el mismo rango (especialmente el MIDDLE), ordenar por categoría y luego nombre
+      if (rankA === 1) {
+        const idxA = PRIORITY.findIndex(p => normalize(p) === cA);
+        const idxB = PRIORITY.findIndex(p => normalize(p) === cB);
+        
+        if (idxA !== -1 && idxB !== -1) {
+          if (idxA !== idxB) return idxA - idxB;
+          return nA.localeCompare(nB, 'es', { numeric: true });
+        }
+        if (idxA !== -1) return -1;
+        if (idxB !== -1) return 1;
+        return cA.localeCompare(cB) || nA.localeCompare(nB);
+      }
+
+      // Para otros rangos, orden alfabético simple
+      return nA.localeCompare(nB);
     });
+
     setItems(sorted);
   };
 
@@ -121,7 +145,17 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     if (!selectedArtId || isLocked) return;
     let newItem: any;
     if (selectedArtId === 'manual_blank') {
-      newItem = { articleId: null, descripcion: 'NUEVO ÍTEM MANUAL...', cantidad: 1, bultos: '', costo_unitario: 0, total_costo: 0, categoria: 'MANUAL', isManual: true };
+      // CARGA MANUAL: Bultos y Unidades vacíos
+      newItem = { 
+        articleId: null, 
+        descripcion: 'NUEVO ÍTEM MANUAL...', 
+        cantidad: '', 
+        bultos: '', 
+        costo_unitario: 0, 
+        total_costo: 0, 
+        categoria: 'MANUAL', 
+        isManual: true 
+      };
     } else {
       const art = artMap.get(selectedArtId);
       if (!art) return;
@@ -136,19 +170,20 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     if (isLocked) return;
     const newItems = [...items];
     const it = { ...newItems[index], isManual: true };
-    if (field === 'descripcion') { it.descripcion = value; } 
-    else {
+    
+    if (field === 'descripcion') { 
+      it.descripcion = value; 
+    } else {
+      const rawVal = value === '' ? '' : Number(value);
+      it[field] = rawVal;
+
       if (it.articleId) {
-        const numVal = value === '' ? 0 : Number(value);
-        it[field] = numVal;
         const art = artMap.get(String(it.articleId));
         const ub = Number(art?.unidad_bulto || 0);
-        if (field === 'bultos' && ub > 0) it.cantidad = numVal * ub;
-        else if (field === 'cantidad' && ub > 0) it.bultos = (numVal % ub === 0) ? numVal / ub : '';
-      } else {
-        if (field === 'bultos' || field === 'cantidad' || field === 'costo_unitario') it[field] = value === '' ? '' : Number(value);
-        else it[field] = value;
+        if (field === 'bultos' && ub > 0 && rawVal !== '') it.cantidad = Number(rawVal) * ub;
+        else if (field === 'cantidad' && ub > 0 && rawVal !== '') it.bultos = (Number(rawVal) % ub === 0) ? Number(rawVal) / ub : '';
       }
+      
       it.total_costo = Math.round((Number(it.cantidad) || 0) * (Number(it.costo_unitario) || 0) * 100) / 100;
     }
     newItems[index] = it;
@@ -253,11 +288,11 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4 w-full lg:w-[500px]">
                   <div className="bg-slate-50 p-3 rounded-2xl text-center border border-slate-100 flex flex-col items-center">
                     <p className="text-[10px] font-black uppercase text-slate-400 mb-1">Bultos</p>
-                    <input type="number" value={it.bultos} onChange={e => updateItem(idx, 'bultos', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" />
+                    <input type="text" value={it.bultos} onChange={e => updateItem(idx, 'bultos', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" />
                   </div>
                   <div className="bg-slate-50 p-3 rounded-2xl text-center border border-slate-100 flex flex-col items-center">
                     <p className="text-[10px] font-black uppercase text-slate-400 mb-1">Unidades</p>
-                    <input type="number" value={it.cantidad} onChange={e => updateItem(idx, 'cantidad', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" />
+                    <input type="text" value={it.cantidad} onChange={e => updateItem(idx, 'cantidad', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" />
                   </div>
                   <div className="bg-slate-50 p-3 rounded-2xl text-center border border-slate-100 flex flex-col items-center">
                     <p className="text-[10px] font-black uppercase text-slate-400 mb-1">Costo U.</p>
@@ -295,12 +330,31 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
       {showSaldoModal && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
-           <div className="bg-white rounded-[3rem] shadow-2xl w-full max-sm overflow-hidden animate-m3-sheet border-4 border-rose-600">
+           <div className="bg-white rounded-[3rem] shadow-2xl w-full max-w-sm overflow-hidden animate-m3-sheet border-4 border-rose-600">
               <div className="p-10 flex flex-col items-center text-center">
-                 <div className="w-20 h-20 bg-rose-50 text-rose-600 rounded-[2rem] flex items-center justify-center mb-6 shadow-xl"><Wallet size={40} className="text-rose-600" /></div>
+                 <div className="w-20 h-20 bg-rose-50 text-rose-600 rounded-[2rem] flex items-center justify-center mb-6 shadow-xl">
+                    <Wallet size={40} className="text-rose-600" />
+                 </div>
                  <h4 className="text-xl font-black text-rose-600 uppercase mb-4 tracking-tighter leading-tight">Saldo Acumulado</h4>
-                 <p className="text-xs font-bold text-rose-600 uppercase mb-10 leading-relaxed">"Este saldo pasará a la boleta del siguiente día sumándose a las compras"</p>
-                 <div className="flex gap-4 w-full"><button onClick={confirmSaldoPasado} disabled={isSaving} className="flex-1 py-5 bg-rose-600 text-white font-black rounded-2xl text-[10px] uppercase shadow-xl active:scale-95 flex items-center justify-center gap-2">{isSaving ? <Loader2 className="animate-spin" size={16} /> : <ArrowRight size={16} />}{isSaving ? 'Guardando...' : 'Siguiente'}</button><button onClick={() => setShowSaldoModal(false)} className="flex-1 py-5 bg-slate-100 text-slate-500 font-black rounded-2xl text-[10px] uppercase active:scale-95">Cancelar</button></div>
+                 <p className="text-xs font-bold text-rose-600 uppercase mb-10 leading-relaxed">
+                   "Este saldo pasará a la boleta del siguiente día sumándose a las compras"
+                 </p>
+                 <div className="flex gap-4 w-full">
+                    <button 
+                      onClick={confirmSaldoPasado}
+                      disabled={isSaving}
+                      className="flex-1 py-5 bg-rose-600 text-white font-black rounded-2xl text-[10px] uppercase shadow-xl active:scale-95 flex items-center justify-center gap-2"
+                    >
+                      {isSaving ? <Loader2 className="animate-spin" size={16} /> : <ArrowRight size={16} />}
+                      {isSaving ? 'Guardando...' : 'Siguiente'}
+                    </button>
+                    <button 
+                      onClick={() => setShowSaldoModal(false)}
+                      className="flex-1 py-5 bg-slate-100 text-slate-500 font-black rounded-2xl text-[10px] uppercase active:scale-95"
+                    >
+                      Cancelar
+                    </button>
+                 </div>
               </div>
            </div>
         </div>
