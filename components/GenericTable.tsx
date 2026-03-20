@@ -169,14 +169,31 @@ const GenericTable: React.FC<GenericTableProps> = ({
   return (
     <div className="space-y-6 animate-m3-sheet max-w-[1200px] mx-auto w-full px-2 pb-20">
       <div className="bg-[#417646] p-4 lg:p-8 rounded-[2.5rem] shadow-2xl flex flex-col gap-4 border border-white/10 text-white">
-        <div className="flex flex-col md:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-3 w-full md:w-auto">
+        <div className="flex flex-col md:flex-row items-center justify-between gap-6">
+          {/* Título */}
+          <div className="flex items-center gap-3 w-full md:w-auto shrink-0">
             <div className="w-10 h-10 bg-white/10 rounded-xl flex items-center justify-center border border-white/10 shrink-0">
               <List size={20} />
             </div>
             <h2 className="text-sm lg:text-base font-black uppercase tracking-tight truncate">{title}</h2>
           </div>
-          <div className="flex flex-wrap items-center justify-center md:justify-end gap-2 w-full md:w-auto">
+
+          {/* Buscador (Entre título y botones) */}
+          {showSearch && (
+            <div className="relative w-full md:flex-1 md:max-w-md">
+              <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-300" size={18} />
+              <input 
+                type="text" 
+                value={searchTerm} 
+                onChange={(e) => handleSearchChange(e.target.value)} 
+                placeholder="BUSCAR POR NOMBRE O DETALLE..." 
+                className="w-full pl-11 pr-4 py-3 bg-black/10 border border-white/5 rounded-2xl font-black text-xs outline-none text-white placeholder:text-emerald-300/40 uppercase shadow-inner" 
+              />
+            </div>
+          )}
+
+          {/* Botones y Filtros */}
+          <div className="flex flex-wrap items-center justify-center md:justify-end gap-2 w-full md:w-auto shrink-0">
             {beforeDateContent}
             {enableDateFilter && onDateChange && (
               <div className="relative flex-1 min-w-[130px] md:flex-none md:w-40">
@@ -194,19 +211,6 @@ const GenericTable: React.FC<GenericTableProps> = ({
             {afterAddContent}
           </div>
         </div>
-        
-        {showSearch && (
-          <div className="relative w-full md:flex-1 border-t border-white/10 pt-4">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 mt-2 text-emerald-300" size={18} />
-            <input 
-              type="text" 
-              value={searchTerm} 
-              onChange={(e) => handleSearchChange(e.target.value)} 
-              placeholder="BUSCAR POR DETALLE O CATEGORÍA..." 
-              className="w-full pl-11 pr-4 py-2.5 bg-black/10 border border-white/5 rounded-xl font-black text-xs outline-none text-white placeholder:text-emerald-300/40 uppercase" 
-            />
-          </div>
-        )}
       </div>
 
       {isMobile ? (

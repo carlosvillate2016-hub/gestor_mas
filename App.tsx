@@ -282,7 +282,7 @@ const App: React.FC = () => {
                     enableSelection={true} 
                     selectedIds={selectedBudgetIds} 
                     onSelectionChange={setSelectedBudgetIds} 
-                    showSearch={false}
+                    showSearch={true}
                     searchTerm={ventaSearchTerm}
                     onSearchChange={setVentaSearchTerm}
                   />
@@ -297,7 +297,7 @@ const App: React.FC = () => {
                     enableDateFilter={true} 
                     selectedDate={selectedOrderDate} 
                     onDateChange={setSelectedOrderDate} 
-                    showSearch={false} 
+                    showSearch={true} 
                     enableSelection={true} 
                     selectedIds={selectedOrderIds} 
                     onSelectionChange={setSelectedOrderIds} 
