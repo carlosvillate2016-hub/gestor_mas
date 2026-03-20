@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v86) - OPTIMIZED SYNC SYSTEM
+ * GESTOR_MAS - API Bridge (v87) - ULTRA-RESILIENT SYNC
  */
 ob_start();
 error_reporting(E_ALL);
@@ -12,8 +12,6 @@ header("Access-Control-Allow-Methods: POST, GET, OPTIONS, DELETE");
 header("Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With");
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { exit; }
-
-$ADMIN_SECRET_CODE = "GESTOR2025"; 
 
 function sendJson($data, $code = 200) {
     if (ob_get_length()) ob_clean();
@@ -34,58 +32,42 @@ try {
     if (!isset($pdo)) throw new Exception("Base de datos no disponible.");
 
     if ($action === 'test') {
-        sendJson([
-            "status" => "online",
-            "database" => "connected",
-            "php_version" => PHP_VERSION
-        ]);
+        sendJson(["status" => "online", "database" => "connected", "php_version" => PHP_VERSION]);
     }
 
     if ($action === 'login') {
         $email = trim($input['email'] ?? '');
         $password = $input['password'] ?? '';
-
-        if (empty($email) || empty($password)) {
-            sendJson(["error" => "Email y contraseña requeridos"], 400);
-        }
+        if (empty($email) || empty($password)) sendJson(["error" => "Email y contraseña requeridos"], 400);
 
         $stmt = $pdo->prepare("SELECT * FROM usuarios WHERE LOWER(email) = LOWER(?) OR LOWER(username) = LOWER(?) LIMIT 1");
         $stmt->execute([$email, $email]);
         $user = $stmt->fetch();
 
-        if (!$user) {
-            sendJson(["error" => "El usuario no existe"], 401);
-        }
+        if (!$user) sendJson(["error" => "El usuario no existe"], 401);
 
         $dbPass = $user['password'];
         $isValid = false;
-
         if ($password === $dbPass || trim($password) === trim($dbPass)) { $isValid = true; } 
         else if (password_verify($password, $dbPass)) { $isValid = true; }
         else if (md5($password) === $dbPass) { $isValid = true; }
 
-        if ($isValid) {
-            unset($user['password']);
-            sendJson($user);
-        } else {
-            sendJson(["error" => "Contraseña incorrecta"], 401);
-        }
+        if ($isValid) { unset($user['password']); sendJson($user); } 
+        else { sendJson(["error" => "Contraseña incorrecta"], 401); }
     }
 
-    function resolveLatestAdminId($id, $pdo) {
-        if (empty($id) || $id === 'undefined' || $id === 'null') {
-            $stmt = $pdo->query("SELECT admin_id FROM usuarios WHERE rol = 'Administrador' ORDER BY id DESC LIMIT 1");
-            $res = $stmt->fetch();
-            return $res ? (string)$res['admin_id'] : '0ca6373096fdcc9b858b2edc942e0284';
-        }
-        return (string)$id;
+    // Resolución de Admin ID
+    if (empty($providedAdminId) || $providedAdminId === 'undefined' || $providedAdminId === 'null') {
+        $stmt = $pdo->query("SELECT admin_id FROM usuarios WHERE rol = 'Administrador' ORDER BY id DESC LIMIT 1");
+        $res = $stmt->fetch();
+        $adminId = $res ? (string)$res['admin_id'] : '0ca6373096fdcc9b858b2edc942e0284';
+    } else {
+        $adminId = (string)$providedAdminId;
     }
 
-    $adminId = resolveLatestAdminId($providedAdminId, $pdo);
     $isJUser = ($adminId == '0ca6373096fdcc9b858b2edc942e0284' || $adminId == '1' || $adminId == '573652235');
     $suffix = $isJUser ? '_j' : '_n';
 
-    // --- NUEVA ACCIÓN DE SINCRONIZACIÓN TOTAL ---
     if ($action === 'sync_all') {
         $tablesToSync = [
             'agents' => 'agentes',
@@ -100,44 +82,45 @@ try {
 
         $response = [];
         foreach ($tablesToSync as $key => $tableName) {
-            // Verificar si la tabla existe antes de consultar
-            $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
-            if ($check->rowCount() == 0) {
-                // Si no existe con sufijo, intentar sin sufijo
-                $baseName = str_replace(['_j', '_n'], '', $tableName);
-                $tableName = $baseName;
+            try {
+                // Verificar existencia real
+                $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
+                if ($check->rowCount() == 0) {
+                    $baseName = str_replace(['_j', '_n'], '', $tableName);
+                    $tableName = $baseName;
+                    $checkBase = $pdo->query("SHOW TABLES LIKE '$tableName'");
+                    if ($checkBase->rowCount() == 0) { $response[$key] = []; continue; }
+                }
+
+                $qCols = $pdo->query("DESCRIBE `$tableName` ");
+                $cols = $qCols->fetchAll(PDO::FETCH_COLUMN);
+                $hasAdminId = in_array('admin_id', $cols);
+                $idField = in_array('presupuesto_id', $cols) ? 'presupuesto_id' : (in_array('id', $cols) ? 'id' : null);
+
+                $sql = "SELECT * FROM `$tableName`";
+                $params = [];
+                if ($hasAdminId) { $sql .= " WHERE admin_id = ?"; $params[] = $adminId; }
+                if ($idField) { $sql .= " ORDER BY `$idField` DESC"; }
+                
+                $stmt = $pdo->prepare($sql);
+                $stmt->execute($params);
+                $response[$key] = $stmt->fetchAll() ?: [];
+            } catch (Exception $eTable) {
+                $response[$key] = []; // Si falla una tabla, devolvemos vacío pero no rompemos el JSON
             }
-
-            $qCols = $pdo->query("DESCRIBE `$tableName` ");
-            $cols = $qCols->fetchAll(PDO::FETCH_COLUMN);
-            $hasAdminId = in_array('admin_id', $cols);
-            $idField = in_array('presupuesto_id', $cols) ? 'presupuesto_id' : 'id';
-
-            $sql = "SELECT * FROM `$tableName`";
-            $params = [];
-            if ($hasAdminId) { $sql .= " WHERE admin_id = ?"; $params[] = $adminId; }
-            $sql .= " ORDER BY `$idField` DESC";
-            
-            $stmt = $pdo->prepare($sql);
-            $stmt->execute($params);
-            $response[$key] = $stmt->fetchAll() ?: [];
         }
         sendJson($response);
     }
 
-    // Lógica estándar para save/delete/fetch individual
+    // Lógica estándar para acciones individuales
     $nameMap = ['articulos'=>'articulo', 'presupuestos'=>'presupuesto', 'pedidos'=>'pedidos', 'clientes'=>'clientes', 'proveedores'=>'proveedores', 'caja'=>'caja', 'configuracion'=>'configuracion', 'usuarios'=>'usuarios', 'agentes'=>'agentes', 'transportistas'=>'transportistas', 'empresa' => 'empresa'];
     $baseName = $nameMap[$baseTable] ?? $baseTable;
     $globalTables = ['usuarios', 'configuracion', 'caja', 'empresa', 'agentes', 'transportistas'];
     $isGlobal = in_array($baseTable, $globalTables);
     $tableName = $isGlobal ? $baseName : ($baseName . $suffix);
     
-    if (!empty($tableName)) {
-        $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
-        if ($check->rowCount() == 0) { $tableName = $baseName; }
-    }
-
-    if (empty($tableName)) throw new Exception("Tabla no válida.");
+    $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
+    if ($check->rowCount() == 0) { $tableName = $baseName; }
 
     $qCols = $pdo->query("DESCRIBE `$tableName` ");
     $validColumns = $qCols->fetchAll(PDO::FETCH_COLUMN);

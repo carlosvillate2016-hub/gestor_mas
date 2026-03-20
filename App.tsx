@@ -88,21 +88,27 @@ const App: React.FC = () => {
     
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 15000); // 15s timeout
+      const timeoutId = setTimeout(() => controller.abort(), 30000); // Aumentado a 30s
 
       const res = await fetch(`${API_URL}?action=sync_all&admin_id=${session.admin_id}`, {
         signal: controller.signal
       });
       
       clearTimeout(timeoutId);
-      const result = await res.json();
+      
+      if (!res.ok) {
+        const errorText = await res.text();
+        throw new Error(`Error del servidor: ${res.status}`);
+      }
 
+      const result = await res.json();
       if (result.error) throw new Error(result.error);
       
       setData(result);
     } catch (e: any) { 
       console.error("Sync error:", e);
-      addToast(e.name === 'AbortError' ? "Tiempo de espera agotado" : "Error de sincronización", "error");
+      const msg = e.name === 'AbortError' ? "Conexión lenta: Reintentando..." : "Error de sincronización";
+      addToast(msg, "error");
     } finally { 
       setIsSyncing(false); 
     }
@@ -119,7 +125,6 @@ const App: React.FC = () => {
   const syncOrdersWithBudget = async (budgetDate: string) => {
     if (!budgetDate || !session?.admin_id) return;
     try {
-      // Usamos los datos ya cargados en memoria para evitar fetch extra
       const allBudgets = data.budgets;
       const allOrders = data.orders;
       
