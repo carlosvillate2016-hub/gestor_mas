@@ -259,11 +259,12 @@ const Dashboard: React.FC<any> = ({
     const provs = orders
       .filter((o:any) => o.fecha === todayStr && o.estado === 'A Pagar')
       .map((o:any) => {
-        const coords = getCoordsFromText(o.proveedor);
+        const fullAddress = (o.proveedor_direccion || '') + (o.proveedor_localidad ? `, ${o.proveedor_localidad}` : '');
+        const coords = getCoordsFromText(o.proveedor + fullAddress);
         return {
           id: `p-${o.id}`, 
           name: o.proveedor || 'Proveedor', 
-          address: o.proveedor_direccion || 'Dirección', 
+          address: fullAddress || 'Dirección', 
           type: 'provider' as const, 
           status: 'pending' as StopStatus,
           ...coords
@@ -274,11 +275,12 @@ const Dashboard: React.FC<any> = ({
     const clis = budgets
       .filter((b:any) => b.fecha === todayStr && b.estado === 'Pendiente')
       .map((b:any) => {
-        const coords = getCoordsFromText(b.cliente);
+        const fullAddress = (b.direccion || '') + (b.cliente_localidad ? `, ${b.cliente_localidad}` : '');
+        const coords = getCoordsFromText(b.cliente + fullAddress);
         return {
           id: `c-${b.presupuesto_id || b.id}`, 
           name: b.cliente || 'Cliente', 
-          address: b.direccion || 'Dirección', 
+          address: fullAddress || 'Dirección', 
           type: 'client' as const, 
           status: 'pending' as StopStatus,
           ...coords
