@@ -245,7 +245,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
 
   const handleStatusChange = (newStatus: string) => {
     if (newStatus === 'Cobrado') {
-      if (items.length === 0) return; // No hacer nada si no hay datos
+      if (items.length === 0) return;
       setShowCobradoModal(true);
     } else {
       setFormData({ ...formData, estado: newStatus });
@@ -446,7 +446,13 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                     <CheckCircle2 size={40} />
                  </div>
                  <h4 className="text-xl font-black text-emerald-700 uppercase mb-4 tracking-tighter leading-tight">Confirmar Cobro</h4>
-                 <p className="text-xs font-black text-rose-600 uppercase mb-10 leading-relaxed">
+                 <div className="bg-slate-50 p-4 rounded-2xl w-full mb-6 border border-slate-100">
+                    <p className="text-[10px] font-black text-slate-400 uppercase mb-1">Cliente</p>
+                    <p className="text-sm font-black text-slate-800 uppercase mb-3">{formData.nombre_comercial || formData.cliente || 'CONSUMIDOR FINAL'}</p>
+                    <p className="text-[10px] font-black text-slate-400 uppercase mb-1">Importe Total</p>
+                    <p className="text-2xl font-black text-emerald-600 tracking-tighter">$ {formatCurrency(totalFinal)}</p>
+                 </div>
+                 <p className="text-[10px] font-black text-rose-600 uppercase mb-10 leading-relaxed">
                     ¿Desea marcar esta venta como <span className="text-emerald-600">COBRADA</span>? 
                     <br/>Una vez guardada, la edición quedará bloqueada.
                  </p>

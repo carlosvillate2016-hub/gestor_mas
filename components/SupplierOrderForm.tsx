@@ -306,6 +306,12 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
               <div className="p-10 flex flex-col items-center text-center">
                  <div className="w-20 h-20 bg-emerald-50 text-emerald-600 rounded-[2rem] flex items-center justify-center mb-6 shadow-xl border-2 border-emerald-100"><Wallet size={40} /></div>
                  <h4 className="text-xl font-black text-emerald-700 uppercase mb-4 tracking-tighter leading-tight">Saldo Acumulado</h4>
+                 <div className="bg-slate-50 p-4 rounded-2xl w-full mb-6 border border-slate-100">
+                    <p className="text-[10px] font-black text-slate-400 uppercase mb-1">Proveedor</p>
+                    <p className="text-sm font-black text-slate-800 uppercase mb-3">{formData.proveedor}</p>
+                    <p className="text-[10px] font-black text-slate-400 uppercase mb-1">Importe a Traspasar</p>
+                    <p className="text-2xl font-black text-rose-600 tracking-tighter">$ {formData.total.toLocaleString()}</p>
+                 </div>
                  <p className="text-xs font-black text-rose-600 uppercase mb-10 leading-relaxed">"Este saldo pasará a la boleta del siguiente día sumándose a las compras"</p>
                  <div className="flex gap-4 w-full">
                     <button onClick={confirmSaldoPasado} disabled={isSaving} className="flex-1 py-5 bg-emerald-600 text-white font-black rounded-2xl text-[10px] uppercase shadow-xl active:scale-95 flex items-center justify-center gap-2">
@@ -324,7 +330,13 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
               <div className="p-10 flex flex-col items-center text-center">
                  <div className="w-20 h-20 bg-emerald-50 text-emerald-600 rounded-[2rem] flex items-center justify-center mb-6 shadow-xl border-2 border-emerald-100"><CheckCircle2 size={40} /></div>
                  <h4 className="text-xl font-black text-emerald-700 uppercase mb-4 tracking-tighter leading-tight">Confirmar Pago</h4>
-                 <p className="text-xs font-black text-rose-600 uppercase mb-10 leading-relaxed">¿Desea marcar este pedido como <span className="text-emerald-600">PAGADO</span> por un total de <span className="text-emerald-600">$ {formData.total.toLocaleString()}</span>? Una vez guardado no podrá editarse.</p>
+                 <div className="bg-slate-50 p-4 rounded-2xl w-full mb-6 border border-slate-100">
+                    <p className="text-[10px] font-black text-slate-400 uppercase mb-1">Proveedor</p>
+                    <p className="text-sm font-black text-slate-800 uppercase mb-3">{formData.proveedor}</p>
+                    <p className="text-[10px] font-black text-slate-400 uppercase mb-1">Importe Total</p>
+                    <p className="text-2xl font-black text-emerald-600 tracking-tighter">$ {formData.total.toLocaleString()}</p>
+                 </div>
+                 <p className="text-xs font-black text-rose-600 uppercase mb-10 leading-relaxed">¿Desea marcar este pedido como <span className="text-emerald-600">PAGADO</span>? Una vez guardado no podrá editarse.</p>
                  <div className="flex gap-4 w-full">
                     <button onClick={confirmPagado} disabled={isSaving} className="flex-1 py-5 bg-emerald-600 text-white font-black rounded-2xl text-[10px] uppercase shadow-xl active:scale-95 flex items-center justify-center gap-2">
                        {isSaving ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />} PAGAR
