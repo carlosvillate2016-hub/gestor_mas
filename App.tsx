@@ -164,6 +164,7 @@ const App: React.FC = () => {
 
   useEffect(() => {
     setCurrentPage(1);
+    setSelectedBudgetIds([]); // Limpiar selección al cambiar de vista
   }, [currentView]);
 
   const handleApplyPriceUpdate = async (params: any) => {
@@ -319,7 +320,10 @@ const App: React.FC = () => {
                             const selectedSales = data.budgets.filter((b: any) => 
                               selectedBudgetIds.includes(b.presupuesto_id || b.id)
                             );
-                            generateSalesPDF(selectedSales, { companyData: data.empresa?.[0] });
+                            generateSalesPDF(selectedSales, { 
+                              companyData: data.empresa?.[0],
+                              printOnly: true 
+                            });
                           }}
                           className="h-11 px-4 bg-blue-600 text-white rounded-xl flex items-center justify-center gap-2 shadow-xl active:scale-90 transition-all font-black text-[10px] uppercase tracking-widest shrink-0"
                         >
