@@ -24,7 +24,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   const [productSearch, setProductSearch] = useState('');
   const [showProductResults, setShowProductResults] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   
   const clientSearchRef = useRef<HTMLDivElement>(null);
@@ -243,12 +242,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     setItems(newItems);
   };
 
-  const handleStatusChange = (e: any) => {
-    const val = e.target.value;
-    if (val === 'Cobrado') setShowPaymentModal(true);
-    else setFormData({...formData, estado: val});
-  };
-
   const handleSimpleSave = async () => {
     setIsSaving(true);
     try {
@@ -256,12 +249,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     } finally {
       setIsSaving(false);
     }
-  };
-
-  const confirmCobro = async () => {
-    setIsSaving(true);
-    try { await onSave({ ...formData, items, total: totalFinal, estado: 'Cobrado' }); }
-    catch (e) { console.error(e); } finally { setIsSaving(false); }
   };
 
   return (
@@ -285,7 +272,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
              <div className="space-y-1"><label className="text-[10px] font-black text-slate-400 uppercase">Número</label><div className="w-full px-3 py-2 bg-blue-50 text-blue-600 rounded-lg font-black text-[10px]">{formData.numero || 'AUTO'}</div></div>
              <div className="space-y-1"><label className="text-[10px] font-black text-slate-400 uppercase">Fecha</label><input type="date" value={formData.fecha} onChange={e => setFormData({...formData, fecha: e.target.value})} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-black text-[10px]" /></div>
              <div className="space-y-1"><label className="text-[10px] font-black text-slate-400 uppercase">Pago</label><select value={formData.condicion} onChange={e => setFormData({...formData, condicion: e.target.value})} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-black text-[10px]"><option value="Contado">Contado</option><option value="Transferencia">Transferencia</option><option value="Cta. Cte.">Cta. Cte.</option></select></div>
-             <div className="space-y-1"><label className="text-[10px] font-black text-slate-400 uppercase">Estado</label><select value={formData.estado} onChange={handleStatusChange} disabled={isLocked} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-black text-[10px]"><option value="Pendiente">Pendiente</option><option value="Firmado">Firmado</option><option value="Cobrado">Cobrado</option><option value="Anulado">Anulado</option></select></div>
+             <div className="space-y-1"><label className="text-[10px] font-black text-slate-400 uppercase">Estado</label><select value={formData.estado} onChange={e => setFormData({...formData, estado: e.target.value})} disabled={isLocked} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-black text-[10px]"><option value="Pendiente">Pendiente</option><option value="Firmado">Firmado</option><option value="Cobrado">Cobrado</option><option value="Anulado">Anulado</option></select></div>
           </div>
 
           <div className="bg-white p-4 rounded-xl shadow-sm">
@@ -412,40 +399,15 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                   <button 
                     onClick={handleSimpleSave} 
                     disabled={items.length === 0 || isSaving} 
-                    className="flex-1 md:px-10 py-6 bg-slate-800 text-white rounded-[2rem] font-black text-xs uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center justify-center gap-3"
+                    className="w-full md:px-16 py-6 bg-[#417646] text-white rounded-[2rem] font-black text-xs uppercase tracking-[0.2em] shadow-2xl active:scale-95 transition-all flex items-center justify-center gap-3"
                   >
                     {isSaving ? <Loader2 className="animate-spin" size={20} /> : <Save size={20} />}
-                    Guardar
-                  </button>
-                  <button 
-                    onClick={() => setShowPaymentModal(true)} 
-                    disabled={items.length === 0 || isSaving} 
-                    className="flex-[2] md:px-16 py-6 bg-[#417646] text-white rounded-[2rem] font-black text-xs uppercase tracking-[0.2em] shadow-2xl active:scale-95 transition-all flex items-center justify-center gap-3"
-                  >
-                    {isSaving ? <Loader2 className="animate-spin" size={20} /> : 'Confirmar Cobro'}
+                    Confirmar Venta
                   </button>
                </div>
             )}
         </footer>
       </div>
-
-      {showPaymentModal && (
-        <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
-           <div className="bg-white rounded-[3rem] shadow-2xl w-full max-w-sm overflow-hidden animate-m3-sheet border-4 border-emerald-600">
-              <div className="p-10 flex flex-col items-center text-center">
-                 <div className="w-20 h-20 bg-emerald-50 text-emerald-600 rounded-[2rem] flex items-center justify-center mb-6 shadow-xl border-2 border-emerald-100"><DollarSign size={40} /></div>
-                 <h4 className="text-xl font-black text-emerald-700 uppercase mb-4">Confirmar Cobro</h4>
-                 <p className="text-xs font-black text-rose-600 uppercase mb-10 leading-relaxed">¿Desea cobrar el presupuesto nº <span className="text-emerald-600">#{formData.numero || 'AUTO'}</span> por <span className="text-emerald-600">$ {formatCurrency(totalFinal)}</span>? al aceptar quedará cancelada definitivamente.</p>
-                 <div className="flex gap-4 w-full">
-                    <button onClick={confirmCobro} disabled={isSaving} className="flex-1 py-5 bg-emerald-600 text-white font-black rounded-2xl text-[10px] uppercase shadow-xl active:scale-95 flex items-center justify-center gap-2">
-                       <CheckCircle2 size={16} /> COBRAR
-                    </button>
-                    <button onClick={() => setShowPaymentModal(false)} className="flex-1 py-5 bg-slate-100 text-slate-500 font-black rounded-2xl text-[10px] uppercase">CANCELAR</button>
-                 </div>
-              </div>
-           </div>
-        </div>
-      )}
     </div>
   );
 };
