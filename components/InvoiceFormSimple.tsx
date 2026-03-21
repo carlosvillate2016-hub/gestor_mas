@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { 
   X, Trash2, Package, Search, MapPin, 
-  Loader2, DollarSign, GripVertical, CheckCircle2
+  Loader2, DollarSign, GripVertical, CheckCircle2, Save
 } from 'lucide-react';
 
 const getLocalDateISO = () => {
@@ -249,6 +249,15 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     else setFormData({...formData, estado: val});
   };
 
+  const handleSimpleSave = async () => {
+    setIsSaving(true);
+    try {
+      await onSave({ ...formData, items, total: totalFinal });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const confirmCobro = async () => {
     setIsSaving(true);
     try { await onSave({ ...formData, items, total: totalFinal, estado: 'Cobrado' }); }
@@ -399,9 +408,23 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                 </div>
             </div>
             {!isLocked && (
-               <button onClick={() => setShowPaymentModal(true)} disabled={items.length === 0 || isSaving} className="w-full md:w-auto px-16 py-6 bg-[#417646] text-white rounded-[2rem] font-black text-xs uppercase tracking-[0.2em] shadow-2xl active:scale-95 transition-all flex items-center justify-center gap-3">
-                   {isSaving ? <Loader2 className="animate-spin" size={20} /> : 'Confirmar Venta'}
-               </button>
+               <div className="flex gap-3 w-full md:w-auto">
+                  <button 
+                    onClick={handleSimpleSave} 
+                    disabled={items.length === 0 || isSaving} 
+                    className="flex-1 md:px-10 py-6 bg-slate-800 text-white rounded-[2rem] font-black text-xs uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center justify-center gap-3"
+                  >
+                    {isSaving ? <Loader2 className="animate-spin" size={20} /> : <Save size={20} />}
+                    Guardar
+                  </button>
+                  <button 
+                    onClick={() => setShowPaymentModal(true)} 
+                    disabled={items.length === 0 || isSaving} 
+                    className="flex-[2] md:px-16 py-6 bg-[#417646] text-white rounded-[2rem] font-black text-xs uppercase tracking-[0.2em] shadow-2xl active:scale-95 transition-all flex items-center justify-center gap-3"
+                  >
+                    {isSaving ? <Loader2 className="animate-spin" size={20} /> : 'Confirmar Cobro'}
+                  </button>
+               </div>
             )}
         </footer>
       </div>

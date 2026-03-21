@@ -54,7 +54,6 @@ const App: React.FC = () => {
     if (inactivityTimer.current) clearTimeout(inactivityTimer.current);
   }, []);
 
-  // Lógica de Inactividad y Cambio de App
   const resetInactivityTimer = useCallback(() => {
     if (!session) return;
     if (inactivityTimer.current) clearTimeout(inactivityTimer.current);
@@ -111,7 +110,7 @@ const App: React.FC = () => {
 
   const [data, setData] = useState<any>({ 
     agents: [], transporters: [], clients: [], providers: [], 
-    articles: [], budgets: [], orders: [], users: [] 
+    articles: [], budgets: [], orders: [], users: [], empresa: []
   });
 
   const addToast = (message: string, type: 'success' | 'error' = 'success') => {
@@ -313,6 +312,22 @@ const App: React.FC = () => {
                     onSearchChange={setVentaSearchTerm}
                     currentPage={currentPage}
                     onPageChange={setCurrentPage}
+                    afterAddContent={
+                      selectedBudgetIds.length > 0 && (
+                        <button 
+                          onClick={() => {
+                            const selectedSales = data.budgets.filter((b: any) => 
+                              selectedBudgetIds.includes(b.presupuesto_id || b.id)
+                            );
+                            generateSalesPDF(selectedSales, { companyData: data.empresa?.[0] });
+                          }}
+                          className="h-11 px-4 bg-blue-600 text-white rounded-xl flex items-center justify-center gap-2 shadow-xl active:scale-90 transition-all font-black text-[10px] uppercase tracking-widest shrink-0"
+                        >
+                          <Printer size={18} />
+                          <span>Imprimir ({selectedBudgetIds.length})</span>
+                        </button>
+                      )
+                    }
                   />
                 )}
                 {currentView === ViewState.PEDIDOS && (
