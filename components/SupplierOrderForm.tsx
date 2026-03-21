@@ -330,11 +330,15 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
               <div className="p-10 flex flex-col items-center text-center">
                  <div className="w-20 h-20 bg-emerald-50 text-emerald-600 rounded-[2rem] flex items-center justify-center mb-6 shadow-xl border-2 border-emerald-100"><CheckCircle2 size={40} /></div>
                  <h4 className="text-xl font-black text-emerald-700 uppercase mb-4 tracking-tighter leading-tight">Confirmar Pago</h4>
-                 <p className="text-xs font-black text-slate-600 uppercase mb-6 leading-relaxed">
-                    ¿Desea pagar este comprobante a <span className="text-emerald-600 font-black">{formData.proveedor}</span> el importe de <span className="text-emerald-600 font-black">$ {formData.total.toLocaleString()}</span>?
-                 </p>
-                 <p className="text-[10px] font-black text-rose-600 uppercase mb-10 leading-relaxed">
-                    Si presiona pagado se archivará como finalizada y la edición quedará bloqueada.
+                 <div className="bg-slate-50 p-4 rounded-2xl w-full mb-6 border border-slate-100">
+                    <p className="text-[10px] font-black text-slate-400 uppercase mb-1">Proveedor</p>
+                    <p className="text-sm font-black text-slate-800 uppercase mb-3">{formData.proveedor}</p>
+                    <p className="text-[10px] font-black text-slate-400 uppercase mb-1">Importe Total</p>
+                    <p className="text-2xl font-black text-emerald-600 tracking-tighter">$ {formData.total.toLocaleString()}</p>
+                 </div>
+                 <p className="text-[10px] font-black text-slate-600 uppercase mb-10 leading-relaxed">
+                    ¿Desea pagar este comprobante a <span className="text-emerald-600 font-black">{formData.proveedor}</span> el importe de <span className="text-emerald-600 font-black">$ {formData.total.toLocaleString()}</span>? 
+                    <br/>Si presiona pagado se archivará como finalizada.
                  </p>
                  <div className="flex gap-4 w-full">
                     <button onClick={confirmPagado} disabled={isSaving} className="flex-1 py-5 bg-emerald-600 text-white font-black rounded-2xl text-[10px] uppercase shadow-xl active:scale-95 flex items-center justify-center gap-2">
