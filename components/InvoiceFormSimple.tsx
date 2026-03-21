@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { 
   X, Trash2, Package, Search, MapPin, 
-  Loader2, DollarSign, GripVertical, CheckCircle2, Save
+  Loader2, DollarSign, GripVertical, CheckCircle2, Save, AlertTriangle
 } from 'lucide-react';
 
 const getLocalDateISO = () => {
@@ -25,6 +25,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   const [showProductResults, setShowProductResults] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
+  const [showCobradoModal, setShowCobradoModal] = useState(false);
   
   const clientSearchRef = useRef<HTMLDivElement>(null);
   const productSearchRef = useRef<HTMLDivElement>(null);
@@ -242,6 +243,20 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     setItems(newItems);
   };
 
+  const handleStatusChange = (newStatus: string) => {
+    if (newStatus === 'Cobrado') {
+      if (items.length === 0) return; // No hacer nada si no hay datos
+      setShowCobradoModal(true);
+    } else {
+      setFormData({ ...formData, estado: newStatus });
+    }
+  };
+
+  const confirmCobrado = () => {
+    setFormData({ ...formData, estado: 'Cobrado' });
+    setShowCobradoModal(false);
+  };
+
   const handleSimpleSave = async () => {
     setIsSaving(true);
     try {
@@ -272,7 +287,20 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
              <div className="space-y-1"><label className="text-[10px] font-black text-slate-400 uppercase">Número</label><div className="w-full px-3 py-2 bg-blue-50 text-blue-600 rounded-lg font-black text-[10px]">{formData.numero || 'AUTO'}</div></div>
              <div className="space-y-1"><label className="text-[10px] font-black text-slate-400 uppercase">Fecha</label><input type="date" value={formData.fecha} onChange={e => setFormData({...formData, fecha: e.target.value})} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-black text-[10px]" /></div>
              <div className="space-y-1"><label className="text-[10px] font-black text-slate-400 uppercase">Pago</label><select value={formData.condicion} onChange={e => setFormData({...formData, condicion: e.target.value})} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-black text-[10px]"><option value="Contado">Contado</option><option value="Transferencia">Transferencia</option><option value="Cta. Cte.">Cta. Cte.</option></select></div>
-             <div className="space-y-1"><label className="text-[10px] font-black text-slate-400 uppercase">Estado</label><select value={formData.estado} onChange={e => setFormData({...formData, estado: e.target.value})} disabled={isLocked} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-black text-[10px]"><option value="Pendiente">Pendiente</option><option value="Firmado">Firmado</option><option value="Cobrado">Cobrado</option><option value="Anulado">Anulado</option></select></div>
+             <div className="space-y-1">
+               <label className="text-[10px] font-black text-slate-400 uppercase">Estado</label>
+               <select 
+                 value={formData.estado} 
+                 onChange={e => handleStatusChange(e.target.value)} 
+                 disabled={isLocked} 
+                 className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-black text-[10px] outline-none"
+               >
+                 <option value="Pendiente">Pendiente</option>
+                 <option value="Firmado">Firmado</option>
+                 <option value="Cobrado">Cobrado</option>
+                 <option value="Anulado">Anulado</option>
+               </select>
+             </div>
           </div>
 
           <div className="bg-white p-4 rounded-xl shadow-sm">
@@ -408,6 +436,38 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
             )}
         </footer>
       </div>
+
+      {/* MODAL DE CONFIRMACIÓN COBRADO */}
+      {showCobradoModal && (
+        <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
+           <div className="bg-white rounded-[3rem] shadow-2xl w-full max-w-sm overflow-hidden animate-m3-sheet border-4 border-emerald-600">
+              <div className="p-10 flex flex-col items-center text-center">
+                 <div className="w-20 h-20 bg-emerald-50 text-emerald-600 rounded-[2rem] flex items-center justify-center mb-6 shadow-xl border-2 border-emerald-100">
+                    <CheckCircle2 size={40} />
+                 </div>
+                 <h4 className="text-xl font-black text-emerald-700 uppercase mb-4 tracking-tighter leading-tight">Confirmar Cobro</h4>
+                 <p className="text-xs font-black text-rose-600 uppercase mb-10 leading-relaxed">
+                    ¿Desea marcar esta venta como <span className="text-emerald-600">COBRADA</span>? 
+                    <br/>Una vez guardada, la edición quedará bloqueada.
+                 </p>
+                 <div className="flex gap-4 w-full">
+                    <button 
+                      onClick={confirmCobrado}
+                      className="flex-1 py-5 bg-emerald-600 text-white font-black rounded-2xl text-[10px] uppercase shadow-xl active:scale-95 flex items-center justify-center gap-2"
+                    >
+                       ACEPTAR
+                    </button>
+                    <button 
+                      onClick={() => setShowCobradoModal(false)}
+                      className="flex-1 py-5 bg-slate-100 text-slate-500 font-black rounded-2xl text-[10px] uppercase active:scale-95"
+                    >
+                       CANCELAR
+                    </button>
+                 </div>
+              </div>
+           </div>
+        </div>
+      )}
     </div>
   );
 };
