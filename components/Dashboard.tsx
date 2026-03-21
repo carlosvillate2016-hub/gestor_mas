@@ -410,33 +410,28 @@ const Dashboard: React.FC<any> = ({
         <div className="w-full lg:flex-1 h-[350px] lg:h-full relative order-1 lg:order-2 bg-slate-100">
            <div id="map-container" className="w-full h-full z-0 grayscale-[0.1]" />
            
-           {/* ETIQUETA GPS ACTIVO - SE OCULTA SI HAY FORMULARIOS ABIERTOS */}
-           {!showManualAdd && !editingStopId && (
-             <div className="absolute top-6 left-6 right-6 z-[1000] pointer-events-none animate-m3-fade-in">
-                <div className="bg-slate-900/90 backdrop-blur-xl px-6 py-4 rounded-3xl shadow-2xl border border-white/10 flex items-center justify-between pointer-events-auto">
-                   <div className="flex items-center gap-4">
-                      <div className="relative">
-                         <div className="w-3 h-3 bg-emerald-400 rounded-full animate-ping absolute" />
-                         <div className="w-3 h-3 bg-emerald-500 rounded-full relative" />
-                      </div>
-                      <div>
-                         <span className="text-[10px] font-black text-white uppercase tracking-widest leading-none block">GPS ACTIVO</span>
-                         <span className="text-[8px] font-bold text-slate-400 uppercase mt-1">Hoja de ruta dinámica</span>
-                      </div>
-                   </div>
-                   <div className="flex items-center gap-6">
-                      <div className="text-right">
-                         <p className="text-sm font-black text-white leading-none">{routeStats.km} KM</p>
-                         <p className="text-[8px] font-bold text-slate-500 uppercase mt-1">TOTAL</p>
-                      </div>
-                      <div className="text-right">
-                         <p className="text-sm font-black text-emerald-400 leading-none">~{routeStats.time} min</p>
-                         <p className="text-[8px] font-bold text-slate-500 uppercase mt-1">ESTIMADO</p>
-                      </div>
-                   </div>
-                </div>
-             </div>
-           )}
+           {/* ETIQUETA GPS ACTIVO - FIJA SOBRE EL MAPA */}
+           <div className="absolute top-4 left-4 z-[1000] pointer-events-none animate-m3-fade-in">
+              <div className="bg-slate-900/90 backdrop-blur-xl px-4 py-3 rounded-2xl shadow-2xl border border-white/10 flex flex-col gap-2 pointer-events-auto min-w-[180px]">
+                 <div className="flex items-center gap-3">
+                    <div className="relative">
+                       <div className="w-2.5 h-2.5 bg-emerald-400 rounded-full animate-ping absolute" />
+                       <div className="w-2.5 h-2.5 bg-emerald-500 rounded-full relative" />
+                    </div>
+                    <span className="text-[9px] font-black text-white uppercase tracking-widest leading-none">GPS ACTIVO</span>
+                 </div>
+                 <div className="grid grid-cols-2 gap-4 pt-2 border-t border-white/10">
+                    <div>
+                       <p className="text-[10px] font-black text-white leading-none">{routeStats.km} KM</p>
+                       <p className="text-[7px] font-bold text-slate-500 uppercase mt-1">TOTAL</p>
+                    </div>
+                    <div>
+                       <p className="text-[10px] font-black text-emerald-400 leading-none">~{routeStats.time} min</p>
+                       <p className="text-[7px] font-bold text-slate-500 uppercase mt-1">ESTIMADO</p>
+                    </div>
+                 </div>
+              </div>
+           </div>
 
            <div className="absolute bottom-6 left-6 z-[1000] bg-white/80 backdrop-blur-md p-3 rounded-2xl border border-black/5 shadow-xl flex flex-col gap-2 pointer-events-auto">
               <div className="flex items-center gap-2">
