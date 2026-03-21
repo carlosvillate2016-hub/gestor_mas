@@ -255,7 +255,6 @@ const Dashboard: React.FC<any> = ({
     setIsGenerating(true);
     const todayStr = selectedRouteDate;
     
-    // FILTRO: Solo pedidos en estado 'A Pagar'
     const provs = orders
       .filter((o:any) => o.fecha === todayStr && o.estado === 'A Pagar')
       .map((o:any) => {
@@ -271,7 +270,6 @@ const Dashboard: React.FC<any> = ({
         };
       });
 
-    // FILTRO: Solo presupuestos en estado 'Pendiente'
     const clis = budgets
       .filter((b:any) => b.fecha === todayStr && b.estado === 'Pendiente')
       .map((b:any) => {
@@ -330,7 +328,7 @@ const Dashboard: React.FC<any> = ({
   const formattedDate = new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: '2-digit', month: 'long' }).format(new Date());
 
   return (
-    <div className="flex flex-col gap-4 lg:gap-8 animate-m3-fade-in pb-32 max-w-[1600px] mx-auto w-full px-2 lg:px-4">
+    <div className="flex flex-col gap-4 lg:gap-6 animate-m3-fade-in pb-32 max-w-[1600px] mx-auto w-full px-2 lg:px-4">
       
       {/* ALERTA DE CLIENTES URGENTES */}
       {overdueCount > 0 && (
@@ -406,51 +404,55 @@ const Dashboard: React.FC<any> = ({
         </div>
       </div>
 
+      {/* BARRA GPS ACTIVO - FUERA DEL MAPA */}
+      <div className="bg-slate-900 p-4 lg:p-6 rounded-[2rem] lg:rounded-[2.5rem] shadow-2xl border-b-4 border-slate-950 flex flex-col md:flex-row items-center justify-between gap-4 animate-m3-fade-in">
+         <div className="flex items-center gap-4">
+            <div className="relative">
+               <div className="w-3 h-3 bg-emerald-400 rounded-full animate-ping absolute" />
+               <div className="w-3 h-3 bg-emerald-500 rounded-full relative" />
+            </div>
+            <div>
+               <span className="text-[10px] font-black text-white uppercase tracking-widest leading-none block">GPS ACTIVO</span>
+               <span className="text-[8px] font-bold text-slate-400 uppercase mt-1">Sincronización en tiempo real</span>
+            </div>
+         </div>
+         <div className="flex items-center gap-8">
+            <div className="text-center md:text-right">
+               <p className="text-lg font-black text-white leading-none tracking-tighter">{routeStats.km} KM</p>
+               <p className="text-[8px] font-bold text-slate-500 uppercase mt-1">RECORRIDO TOTAL</p>
+            </div>
+            <div className="w-px h-8 bg-white/10 hidden md:block" />
+            <div className="text-center md:text-right">
+               <p className="text-lg font-black text-emerald-400 leading-none tracking-tighter">~{routeStats.time} min</p>
+               <p className="text-[8px] font-bold text-slate-500 uppercase mt-1">TIEMPO ESTIMADO</p>
+            </div>
+         </div>
+      </div>
+
       <div className="bg-white rounded-[3rem] lg:rounded-[3.5rem] shadow-2xl overflow-hidden flex flex-col lg:flex-row border border-black/5 lg:h-[860px]">
         <div className="w-full lg:flex-1 h-[350px] lg:h-full relative order-1 lg:order-2 bg-slate-100">
            <div id="map-container" className="w-full h-full z-0 grayscale-[0.1]" />
-           
-           {/* ETIQUETA GPS ACTIVO - FIJA SOBRE EL MAPA */}
-           <div className="absolute top-4 left-4 z-[1000] pointer-events-none animate-m3-fade-in">
-              <div className="bg-slate-900/90 backdrop-blur-xl px-4 py-3 rounded-2xl shadow-2xl border border-white/10 flex flex-col gap-2 pointer-events-auto min-w-[180px]">
-                 <div className="flex items-center gap-3">
-                    <div className="relative">
-                       <div className="w-2.5 h-2.5 bg-emerald-400 rounded-full animate-ping absolute" />
-                       <div className="w-2.5 h-2.5 bg-emerald-500 rounded-full relative" />
-                    </div>
-                    <span className="text-[9px] font-black text-white uppercase tracking-widest leading-none">GPS ACTIVO</span>
-                 </div>
-                 <div className="grid grid-cols-2 gap-4 pt-2 border-t border-white/10">
-                    <div>
-                       <p className="text-[10px] font-black text-white leading-none">{routeStats.km} KM</p>
-                       <p className="text-[7px] font-bold text-slate-500 uppercase mt-1">TOTAL</p>
-                    </div>
-                    <div>
-                       <p className="text-[10px] font-black text-emerald-400 leading-none">~{routeStats.time} min</p>
-                       <p className="text-[7px] font-bold text-slate-500 uppercase mt-1">ESTIMADO</p>
-                    </div>
-                 </div>
-              </div>
-           </div>
-
-           <div className="absolute bottom-6 left-6 z-[1000] bg-white/80 backdrop-blur-md p-3 rounded-2xl border border-black/5 shadow-xl flex flex-col gap-2 pointer-events-auto">
-              <div className="flex items-center gap-2">
-                 <div className="w-3 h-3 bg-blue-500 rounded-full" />
-                 <span className="text-[8px] font-black uppercase text-slate-600">Por realizar</span>
-              </div>
-              <div className="flex items-center gap-2">
-                 <div className="w-3 h-3 bg-emerald-500 rounded-full" />
-                 <span className="text-[8px] font-black uppercase text-slate-600">Realizado</span>
-              </div>
-              <div className="flex items-center gap-2">
-                 <div className="w-3 h-3 bg-rose-500 rounded-full" />
-                 <span className="text-[8px] font-black uppercase text-slate-600">No realizado</span>
-              </div>
-           </div>
         </div>
 
         <div className="w-full lg:w-[500px] flex flex-col bg-slate-50 order-2 lg:order-1 h-[700px] lg:h-full border-r border-black/5">
           <div className="p-6 lg:p-8 bg-white border-b border-black/5 shrink-0 space-y-6 shadow-sm relative z-20">
+            
+            {/* LEYENDA DE ESTADOS - FUERA DEL MAPA, ARRIBA DEL PLANIFICADOR */}
+            <div className="flex flex-wrap items-center gap-4 pb-2 border-b border-slate-50">
+               <div className="flex items-center gap-2">
+                  <div className="w-3 h-3 bg-blue-500 rounded-full shadow-sm" />
+                  <span className="text-[9px] font-black uppercase text-slate-500 tracking-tight">Por realizar</span>
+               </div>
+               <div className="flex items-center gap-2">
+                  <div className="w-3 h-3 bg-emerald-500 rounded-full shadow-sm" />
+                  <span className="text-[9px] font-black uppercase text-slate-500 tracking-tight">Realizado</span>
+               </div>
+               <div className="flex items-center gap-2">
+                  <div className="w-3 h-3 bg-rose-500 rounded-full shadow-sm" />
+                  <span className="text-[9px] font-black uppercase text-slate-500 tracking-tight">No realizado</span>
+               </div>
+            </div>
+
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-black text-slate-800 uppercase tracking-widest flex items-center gap-2">
