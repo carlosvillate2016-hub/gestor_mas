@@ -446,22 +446,18 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                     <CheckCircle2 size={40} />
                  </div>
                  <h4 className="text-xl font-black text-emerald-700 uppercase mb-4 tracking-tighter leading-tight">Confirmar Cobro</h4>
-                 <div className="bg-slate-50 p-4 rounded-2xl w-full mb-6 border border-slate-100">
-                    <p className="text-[10px] font-black text-slate-400 uppercase mb-1">Cliente</p>
-                    <p className="text-sm font-black text-slate-800 uppercase mb-3">{formData.nombre_comercial || formData.cliente || 'CONSUMIDOR FINAL'}</p>
-                    <p className="text-[10px] font-black text-slate-400 uppercase mb-1">Importe Total</p>
-                    <p className="text-2xl font-black text-emerald-600 tracking-tighter">$ {formatCurrency(totalFinal)}</p>
-                 </div>
+                 <p className="text-xs font-black text-slate-600 uppercase mb-6 leading-relaxed">
+                    ¿Desea cobrarle a <span className="text-emerald-600 font-black">{formData.nombre_comercial || formData.cliente || 'CONSUMIDOR FINAL'}</span> el importe de <span className="text-emerald-600 font-black">$ {formatCurrency(totalFinal)}</span>?
+                 </p>
                  <p className="text-[10px] font-black text-rose-600 uppercase mb-10 leading-relaxed">
-                    ¿Desea marcar esta venta como <span className="text-emerald-600">COBRADA</span>? 
-                    <br/>Una vez guardada, la edición quedará bloqueada.
+                    Si presiona cobrar se archivará como finalizada y la edición quedará bloqueada.
                  </p>
                  <div className="flex gap-4 w-full">
                     <button 
                       onClick={confirmCobrado}
                       className="flex-1 py-5 bg-emerald-600 text-white font-black rounded-2xl text-[10px] uppercase shadow-xl active:scale-95 flex items-center justify-center gap-2"
                     >
-                       ACEPTAR
+                       COBRAR
                     </button>
                     <button 
                       onClick={() => setShowCobradoModal(false)}
