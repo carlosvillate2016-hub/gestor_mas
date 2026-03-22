@@ -147,7 +147,7 @@ const App: React.FC = () => {
       const res = await fetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, { 
         method: 'POST', 
         headers: { 'Content-Type': 'application/json' }, 
-        body: JSON.stringify(payload) 
+        body: JSON.stringify({ ...payload, admin_id: session.admin_id }) 
       });
       const result = await res.json();
       if (result.error) throw new Error(result.error);
@@ -162,20 +162,25 @@ const App: React.FC = () => {
         items.forEach((it: any) => {
           const prov = it.proveedor || 'S/D';
           if (!byProvider[prov]) byProvider[prov] = [];
+          
+          // Buscar el costo real del artículo en el inventario
+          const artInfo = data.articles.find((a: any) => String(a.id) === String(it.articleId));
+          const costoReal = artInfo ? Number(artInfo.costo) : Number(it.precioUnitario);
+
           byProvider[prov].push({
             articleId: it.articleId,
             descripcion: it.descripcion,
             cantidad: it.cantidad,
             bultos: it.bultos,
-            costo_unitario: it.precioUnitario, // Por defecto usamos el precio de la venta como referencia
-            total_costo: it.totalLinea,
+            costo_unitario: costoReal,
+            total_costo: Math.round(Number(it.cantidad) * costoReal * 100) / 100,
             categoria: it.categoria
           });
         });
 
         // Crear un pedido para cada proveedor
         for (const [provName, provItems] of Object.entries(byProvider)) {
-          if (provName === 'MANUAL' || provName === 'S/D') continue;
+          if (provName === 'MANUAL' || provName === 'S/D' || !provName) continue;
           
           const provObj = data.providers.find((p: any) => p.razon_social === provName);
           const pedidoPayload = {
@@ -184,10 +189,11 @@ const App: React.FC = () => {
             proveedor_telefono: provObj?.telefono || '',
             proveedor_direccion: provObj?.direccion || '',
             fecha: payload.fecha || getArgentinaDate(),
-            total: provItems.reduce((acc, i) => acc + i.total_costo, 0),
+            total: Math.round(provItems.reduce((acc, i) => acc + i.total_costo, 0) * 100) / 100,
             estado: 'A Pagar',
             items: provItems,
-            presupuesto_id: saleId
+            presupuesto_id: saleId,
+            admin_id: session.admin_id
           };
 
           await fetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, { 
@@ -206,6 +212,26 @@ const App: React.FC = () => {
       addToast(e.message, "error"); 
     } finally { 
       setIsSyncing(false); 
+    }
+  };
+
+  const handleApplyPriceUpdate = async (params: any) => {
+    if (!session?.admin_id) return;
+    setIsSyncing(true);
+    try {
+      const res = await fetch(`${API_URL}?action=update_prices&admin_id=${session.admin_id}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(params)
+      });
+      const result = await res.json();
+      if (result.error) throw new Error(result.error);
+      addToast("Precios actualizados");
+      await syncData();
+    } catch (e: any) {
+      addToast(e.message, "error");
+    } finally {
+      setIsSyncing(false);
     }
   };
 

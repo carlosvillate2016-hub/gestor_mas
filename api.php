@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v98) - REPARACIÓN SYNC PEDIDOS
+ * GESTOR_MAS - API Bridge (v99) - FIX PEDIDOS_J MAPPING
  */
 ob_start();
 error_reporting(E_ALL);
@@ -27,14 +27,14 @@ $inputNormalized = array_change_key_case($input, CASE_LOWER);
 
 $action = $_GET['action'] ?? $input['action'] ?? '';
 $baseTable = $_GET['table'] ?? $input['table'] ?? '';
-$providedAdminId = $_GET['admin_id'] ?? $input['admin_id'] ?? '';
+$providedAdminId = $_GET['admin_id'] ?? $input['admin_id'] ?? $inputNormalized['admin_id'] ?? '';
 
 try {
     if (!file_exists('db_connect.php')) throw new Exception("Error en conexión.");
     require_once 'db_connect.php';
     if (!isset($pdo)) throw new Exception("Conexión no disponible.");
 
-    if ($action === 'test') sendJson(["status" => "online"]);
+    if ($action === 'test') sendJson(["status" => "online", "v" => 99]);
 
     if ($action === 'login') {
         $email = trim($inputNormalized['email'] ?? '');
@@ -66,10 +66,11 @@ try {
             try {
                 $check = $pdo->query("SHOW TABLES LIKE '$tName'");
                 if ($check->rowCount() == 0) $tName = str_replace(['_j', '_n'], '', $tName);
-                $qCols = $pdo->query("DESCRIBE `$tName` ");
-                $cols = $qCols->fetchAll(PDO::FETCH_COLUMN);
                 $sql = "SELECT * FROM `$tName`";
                 $p = [];
+                // Verificar si la tabla tiene admin_id
+                $qCols = $pdo->query("DESCRIBE `$tName` ");
+                $cols = $qCols->fetchAll(PDO::FETCH_COLUMN);
                 if (in_array('admin_id', $cols)) { $sql .= " WHERE admin_id = ?"; $p[] = $adminId; }
                 $idF = in_array('presupuesto_id', $cols) ? 'presupuesto_id' : (in_array('id', $cols) ? 'id' : null);
                 if ($idF) $sql .= " ORDER BY `$idF` DESC";
@@ -80,13 +81,20 @@ try {
         sendJson($res);
     }
 
-    $nameMap = ['articulos'=>'articulo', 'presupuestos'=>'presupuesto', 'pedidos'=>'pedidos', 'clientes'=>'clientes', 'proveedores'=>'proveedores', 'usuarios'=>'usuarios', 'agentes'=>'agentes', 'transportistas'=>'transportistas', 'empresa' => 'empresa'];
+    $nameMap = [
+        'articulos'=>'articulo', 'presupuestos'=>'presupuesto', 'pedidos'=>'pedidos', 
+        'clientes'=>'clientes', 'proveedores'=>'proveedores', 'usuarios'=>'usuarios', 
+        'agentes'=>'agentes', 'transportistas'=>'transportistas', 'empresa' => 'empresa'
+    ];
     $baseName = $nameMap[$baseTable] ?? $baseTable;
     $isGlobal = in_array($baseTable, ['usuarios', 'empresa', 'agentes', 'transportistas']);
     $tableName = $isGlobal ? $baseName : ($baseName . $suffix);
     
+    // Verificación final de tabla
     $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
-    if ($check->rowCount() == 0) $tableName = $baseName;
+    if ($check->rowCount() == 0) {
+        $tableName = $baseName; // Fallback solo si no existe la version con sufijo
+    }
 
     $qCols = $pdo->query("DESCRIBE `$tableName` ");
     $validCols = $qCols->fetchAll(PDO::FETCH_COLUMN);
@@ -113,6 +121,7 @@ try {
                 $data[$col] = (is_array($v) || is_object($v)) ? json_encode($v) : $v;
             }
         }
+        
         if ($idVal && $idVal !== 'null') {
             $sets = []; $p = [];
             foreach ($data as $c => $v) { $sets[] = "`$c` = ?"; $p[] = $v; }
@@ -122,6 +131,9 @@ try {
             $pdo->prepare($sql)->execute($p);
             $finalId = $idVal;
         } else {
+            // Asegurar que admin_id esté presente en el INSERT si la tabla lo requiere
+            if (in_array('admin_id', $validCols)) $data['admin_id'] = $adminId;
+            
             $cols = array_keys($data);
             $sql = "INSERT INTO `$tableName` (`" . implode("`, `", $cols) . "`) VALUES (" . implode(",", array_fill(0, count($cols), "?")) . ")";
             $pdo->prepare($sql)->execute(array_values($data));
