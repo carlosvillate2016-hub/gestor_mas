@@ -96,9 +96,10 @@ const App: React.FC = () => {
     if (!session || !session.admin_id) return;
     setIsSyncing(true);
     try {
+      // SIEMPRE enviar admin_id en la URL
       const res = await fetch(`${API_URL}?action=sync_all&admin_id=${session.admin_id}`);
       const result = await res.json();
-      console.log("DEBUG - Datos Sincronizados:", result); // Log solicitado para depuración
+      console.log("DEBUG SYNC:", result);
       setData(result);
     } catch (e: any) { 
       console.error("Sync error:", e);
@@ -126,8 +127,9 @@ const App: React.FC = () => {
     if (!session?.admin_id) return;
     setIsSyncing(true);
     try {
-      // Usar nombre de tabla base para que api.php gestione el sufijo (_j / _n)
-      const res = await fetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, { 
+      // SIEMPRE enviar admin_id en la URL para que el PHP detecte el sufijo correcto
+      const saveUrl = `${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`;
+      const res = await fetch(saveUrl, { 
         method: 'POST', 
         headers: { 'Content-Type': 'application/json' }, 
         body: JSON.stringify({ ...payload, admin_id: session.admin_id }) 
@@ -135,7 +137,7 @@ const App: React.FC = () => {
       const result = await res.json();
       if (result.error) throw new Error(result.error);
       
-      // LÓGICA DE PEDIDOS AUTOMÁTICOS AL GUARDAR VENTA
+      // LÓGICA DE PEDIDOS AUTOMÁTICOS
       if (table === 'presupuestos' && !payload.presupuesto_id) {
         const saleId = result.last_id;
         const items = payload.items || [];
@@ -165,8 +167,8 @@ const App: React.FC = () => {
 
         for (const [provName, provItems] of Object.entries(byProvider)) {
           const provObj = data.providers.find((p: any) => p.razon_social === provName);
-          // Llamada crucial a 'pedidos' (el backend mapeará a pedidos_j o pedidos_n)
-          await fetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, { 
+          const orderSaveUrl = `${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`;
+          await fetch(orderSaveUrl, { 
             method: 'POST', 
             headers: { 'Content-Type': 'application/json' }, 
             body: JSON.stringify({
@@ -239,8 +241,7 @@ const App: React.FC = () => {
   const filteredOrders = useMemo(() => {
     return data.orders.filter((o: any) => {
       const oDate = String(o.fecha || '').split(' ')[0];
-      // Si no hay fecha, no filtramos para permitir ver registros huérfanos durante depuración
-      return !o.fecha || oDate === selectedOrderDate;
+      return oDate === selectedOrderDate;
     });
   }, [data.orders, selectedOrderDate]);
 

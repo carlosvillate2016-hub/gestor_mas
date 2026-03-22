@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v103) - STABLE ORDER SYNC
+ * GESTOR_MAS - API Bridge (v104) - FINAL SYNC FIX
  */
 ob_start();
 error_reporting(E_ALL);
@@ -21,27 +21,30 @@ function sendJson($data, $code = 200) {
 }
 
 $rawData = file_get_contents('php://input');
-$input = json_decode($rawData, true);
-if (!$input) { $input = $_POST ?: []; }
+$input = json_decode($rawData, true) ?: [];
 $inputNormalized = array_change_key_case($input, CASE_LOWER);
 
 $action = $_GET['action'] ?? $input['action'] ?? '';
 $baseTable = $_GET['table'] ?? $input['table'] ?? '';
-$providedAdminId = $_GET['admin_id'] ?? $input['admin_id'] ?? $inputNormalized['admin_id'] ?? '';
+
+// Prioridad absoluta al admin_id en la URL para determinar el sufijo
+$providedAdminId = $_GET['admin_id'] ?? $inputNormalized['admin_id'] ?? '';
 
 try {
     if (!file_exists('db_connect.php')) throw new Exception("Error en conexión.");
     require_once 'db_connect.php';
     if (!isset($pdo)) throw new Exception("Conexión no disponible.");
 
-    if ($action === 'test') sendJson(["status" => "online", "v" => 103]);
+    if ($action === 'test') sendJson(["status" => "online", "v" => 104]);
 
-    // Determinar admin_id y sufijo
-    if (empty($providedAdminId) || $providedAdminId === 'undefined') {
-        $stmt = $pdo->query("SELECT admin_id FROM usuarios WHERE rol = 'Administrador' LIMIT 1");
-        $adminId = $stmt->fetch()['admin_id'] ?? '0ca6373096fdcc9b858b2edc942e0284';
-    } else { $adminId = (string)$providedAdminId; }
+    // DETERMINACIÓN DE ADMIN_ID Y SUFIJO
+    $adminId = (string)$providedAdminId;
+    if (empty($adminId) || $adminId === 'undefined') {
+        // Fallback preventivo si no llega el ID
+        $adminId = '0ca6373096fdcc9b858b2edc942e0284'; 
+    }
 
+    // Lógica de sufijo (basada en tu análisis)
     $suffix = ($adminId == '0ca6373096fdcc9b858b2edc942e0284' || $adminId == '1' || $adminId == '573652235') ? '_j' : '_n';
 
     if ($action === 'login') {
@@ -55,6 +58,7 @@ try {
         } else { sendJson(["error" => "Credenciales inválidas"], 401); }
     }
 
+    // ACCIÓN DE SINCRONIZACIÓN TOTAL
     if ($action === 'sync_all') {
         $map = [
             'agents' => 'agentes', 
@@ -63,34 +67,45 @@ try {
             'providers' => 'proveedores' . $suffix, 
             'articles' => 'articulo' . $suffix, 
             'budgets' => 'presupuesto' . $suffix, 
-            'orders' => 'pedidos' . $suffix, // Crucial: siempre mapear a 'orders' en el frontend
+            'orders' => 'pedidos' . $suffix, 
             'users' => 'usuarios', 
             'empresa' => 'empresa'
         ];
+        
         $res = [];
         foreach ($map as $key => $tName) {
             try {
+                // Verificamos si la tabla con sufijo existe, si no, usamos la base
                 $check = $pdo->query("SHOW TABLES LIKE '$tName'");
-                if ($check->rowCount() == 0) $tName = str_replace(['_j', '_n'], '', $tName);
+                if ($check->rowCount() == 0) {
+                    $baseT = str_replace(['_j', '_n'], '', $tName);
+                    $tName = $baseT;
+                }
                 
                 $qCols = $pdo->query("DESCRIBE `$tName` ");
                 $cols = $qCols->fetchAll(PDO::FETCH_COLUMN);
                 
                 $sql = "SELECT * FROM `$tName` WHERE 1=1";
-                $p = [];
-                if (in_array('admin_id', $cols)) { $sql .= " AND admin_id = ?"; $p[] = $adminId; }
+                $params = [];
                 
+                if (in_array('admin_id', $cols)) { 
+                    $sql .= " AND admin_id = ?"; 
+                    $params[] = $adminId; 
+                }
+                
+                // Ordenamiento inteligente
                 $idF = in_array('presupuesto_id', $cols) ? 'presupuesto_id' : (in_array('id', $cols) ? 'id' : null);
                 if ($idF) $sql .= " ORDER BY `$idF` DESC";
                 
                 $stmt = $pdo->prepare($sql); 
-                $stmt->execute($p);
+                $stmt->execute($params);
                 $res[$key] = $stmt->fetchAll() ?: [];
             } catch (Exception $e) { $res[$key] = []; }
         }
         sendJson($res);
     }
 
+    // CRUD GENÉRICO
     if (!empty($baseTable)) {
         $nameMap = [
             'articulos'=>'articulo', 'presupuestos'=>'presupuesto', 'pedidos'=>'pedidos', 
