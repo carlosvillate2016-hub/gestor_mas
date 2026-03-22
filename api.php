@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v105) - CORRECCIÓN DE SUFIJOS Y MAPEO
+ * GESTOR_MAS - API Bridge (v106) - FIX PRIMARY KEY PRIORITY
  */
 ob_start();
 error_reporting(E_ALL);
@@ -29,19 +29,17 @@ $baseTable = $_GET['table'] ?? $input['table'] ?? '';
 $providedAdminId = $_GET['admin_id'] ?? $inputNormalized['admin_id'] ?? '';
 
 try {
-    if (!file_exists('db_connect.php')) throw new Exception("Error: Archivo de conexión no encontrado.");
+    if (!file_exists('db_connect.php')) throw new Exception("Error en conexión.");
     require_once 'db_connect.php';
-    if (!isset($pdo)) throw new Exception("Error: Conexión PDO no establecida.");
+    if (!isset($pdo)) throw new Exception("Conexión no disponible.");
 
-    if ($action === 'test') sendJson(["status" => "online", "v" => 105]);
+    if ($action === 'test') sendJson(["status" => "online", "v" => 106]);
 
-    // DETERMINACIÓN DE ADMIN_ID
     $adminId = (string)$providedAdminId;
     if (empty($adminId) || $adminId === 'undefined') {
         $adminId = '0ca6373096fdcc9b858b2edc942e0284'; 
     }
 
-    // Lógica de sufijo ampliada para cubrir todos tus IDs de administrador detectados
     $j_users = ['0ca6373096fdcc9b858b2edc942e0284', '1', '573652235', 'c2e0ab9bcd978e1560f67ec35772851dd880'];
     $suffix = in_array($adminId, $j_users) ? '_j' : '_n';
 
@@ -58,35 +56,24 @@ try {
 
     if ($action === 'sync_all') {
         $map = [
-            'agents' => 'agentes', 
-            'transporters' => 'transportistas', 
-            'clients' => 'clientes' . $suffix, 
-            'providers' => 'proveedores' . $suffix, 
-            'articles' => 'articulo' . $suffix, 
-            'budgets' => 'presupuesto' . $suffix, 
-            'orders' => 'pedidos' . $suffix, 
-            'users' => 'usuarios', 
-            'empresa' => 'empresa'
+            'agents' => 'agentes', 'transporters' => 'transportistas', 
+            'clients' => 'clientes' . $suffix, 'providers' => 'proveedores' . $suffix, 
+            'articles' => 'articulo' . $suffix, 'budgets' => 'presupuesto' . $suffix, 
+            'orders' => 'pedidos' . $suffix, 'users' => 'usuarios', 'empresa' => 'empresa'
         ];
-        
         $res = [];
         foreach ($map as $key => $tName) {
             try {
                 $check = $pdo->query("SHOW TABLES LIKE '$tName'");
                 if ($check->rowCount() == 0) $tName = str_replace(['_j', '_n'], '', $tName);
-                
                 $qCols = $pdo->query("DESCRIBE `$tName` ");
                 $cols = $qCols->fetchAll(PDO::FETCH_COLUMN);
-                
                 $sql = "SELECT * FROM `$tName` WHERE 1=1";
                 $params = [];
                 if (in_array('admin_id', $cols)) { $sql .= " AND admin_id = ?"; $params[] = $adminId; }
-                
-                $idF = in_array('presupuesto_id', $cols) ? 'presupuesto_id' : (in_array('id', $cols) ? 'id' : null);
+                $idF = in_array('id', $cols) ? 'id' : (in_array('presupuesto_id', $cols) ? 'presupuesto_id' : null);
                 if ($idF) $sql .= " ORDER BY `$idF` DESC";
-                
-                $stmt = $pdo->prepare($sql); 
-                $stmt->execute($params);
+                $stmt = $pdo->prepare($sql); $stmt->execute($params);
                 $res[$key] = $stmt->fetchAll() ?: [];
             } catch (Exception $e) { $res[$key] = []; }
         }
@@ -103,14 +90,14 @@ try {
         $isGlobal = in_array($baseTable, ['usuarios', 'empresa', 'agentes', 'transportistas']);
         $tableName = $isGlobal ? $baseName : ($baseName . $suffix);
         
-        // Verificación de existencia de tabla física
         $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
         if ($check->rowCount() == 0) $tableName = $baseName;
 
         $qCols = $pdo->query("DESCRIBE `$tableName` ");
         $validCols = $qCols->fetchAll(PDO::FETCH_COLUMN);
         
-        $idField = in_array('presupuesto_id', $validCols) ? 'presupuesto_id' : (in_array('id', $validCols) ? 'id' : 'admin_id');
+        // CORRECCIÓN: Priorizar 'id' siempre. 'presupuesto_id' es solo llave para la tabla presupuestos.
+        $idField = in_array('id', $validCols) ? 'id' : (in_array('presupuesto_id', $validCols) ? 'presupuesto_id' : 'admin_id');
 
         if ($action === 'save') {
             $idVal = $inputNormalized[$idField] ?? $inputNormalized['id'] ?? null;
@@ -120,10 +107,8 @@ try {
                 if ($cl === strtolower($idField) && (!$idVal || $idVal === 'null')) continue;
                 if ($cl === 'created_at' || $cl === 'updated_at') continue;
                 if ($cl === 'admin_id') { $data[$col] = $adminId; continue; }
-                
                 if (array_key_exists($cl, $inputNormalized)) {
                     $v = $inputNormalized[$cl];
-                    // Si es un array o objeto, lo guardamos como JSON string
                     $data[$col] = (is_array($v) || is_object($v)) ? json_encode($v) : $v;
                 }
             }

@@ -125,13 +125,13 @@ const App: React.FC = () => {
     if (!session?.admin_id) return;
     setIsSyncing(true);
     try {
-      // PREPARACIÓN DE PAYLOAD: Stringify de items si existen
       const preparedPayload = { ...payload, admin_id: session.admin_id };
+      const rawItems = preparedPayload.items; // Guardar copia del array antes de stringificar
+
       if (preparedPayload.items && Array.isArray(preparedPayload.items)) {
         preparedPayload.items = JSON.stringify(preparedPayload.items);
       }
 
-      // 1. Guardado de la entidad principal
       const mainSaveUrl = `${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`;
       const res = await fetch(mainSaveUrl, { 
         method: 'POST', 
@@ -141,10 +141,10 @@ const App: React.FC = () => {
       const result = await res.json();
       if (result.error) throw new Error(`Error principal: ${result.error}`);
       
-      // 2. LÓGICA DE PEDIDOS AUTOMÁTICOS (Solo en nuevas ventas)
-      if (table === 'presupuestos' && !payload.presupuesto_id) {
-        const saleId = result.last_id;
-        const itemsList = payload.items || []; // Usamos payload.items original porque ya es array
+      // LÓGICA DE PEDIDOS AUTOMÁTICOS (Nuevos y Ediciones)
+      if (table === 'presupuestos') {
+        const saleId = payload.presupuesto_id || result.last_id;
+        const itemsList = Array.isArray(rawItems) ? rawItems : [];
         const byProvider: Record<string, any[]> = {};
         
         itemsList.forEach((it: any) => {
@@ -169,14 +169,21 @@ const App: React.FC = () => {
           }
         });
 
+        // Actualizar o crear pedidos por proveedor
         for (const [provName, provItems] of Object.entries(byProvider)) {
           const provObj = data.providers.find((p: any) => p.razon_social === provName);
-          const orderSaveUrl = `${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`;
           
+          // Buscar si ya existía un pedido de este proveedor para esta venta
+          const existingOrder = data.orders.find((o: any) => 
+            Number(o.presupuesto_id) === Number(saleId) && o.proveedor === provName
+          );
+
+          const orderSaveUrl = `${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`;
           await fetch(orderSaveUrl, { 
             method: 'POST', 
             headers: { 'Content-Type': 'application/json' }, 
             body: JSON.stringify({
+              id: existingOrder?.id || null, // Si existe, actualiza. Si no, crea.
               proveedor: provName,
               proveedor_id: provObj?.id || null,
               proveedor_telefono: provObj?.telefono || '',
@@ -184,19 +191,28 @@ const App: React.FC = () => {
               proveedor_localidad: provObj?.localidad || '',
               fecha: payload.fecha || getArgentinaDate(),
               total: Math.round(provItems.reduce((acc, i) => acc + i.total_costo, 0) * 100) / 100,
-              estado: 'A Pagar',
-              // CRUCIAL: Serializamos los items del pedido automático
+              estado: existingOrder?.estado || 'A Pagar',
               items: JSON.stringify(provItems), 
               presupuesto_id: saleId,
               admin_id: session.admin_id
             }) 
           });
         }
+
+        // Eliminar pedidos de proveedores que ya no están en la lista de ítems corregida
+        const currentProviders = Object.keys(byProvider);
+        const ordersToDelete = data.orders.filter((o: any) => 
+          Number(o.presupuesto_id) === Number(saleId) && !currentProviders.includes(o.proveedor)
+        );
+
+        for (const oDel of ordersToDelete) {
+          await fetch(`${API_URL}?action=delete&table=pedidos&id=${oDel.id}&admin_id=${session.admin_id}`);
+        }
       }
 
       setIsCreating(false); 
       setEditingItem(null); 
-      addToast("Transacción completada");
+      addToast("Operación realizada con éxito");
       await syncData();
     } catch (e: any) { 
       addToast(e.message, "error"); 
@@ -227,7 +243,16 @@ const App: React.FC = () => {
     setIsSyncing(true); setDeleteConfirm(prev => ({ ...prev, isOpen: false }));
     try {
       await fetch(`${API_URL}?action=delete&table=${table}&id=${id}&admin_id=${session.admin_id}`);
-      addToast("Eliminado");
+      
+      // Si borramos un presupuesto, borrar sus pedidos asociados
+      if (table === 'presupuestos') {
+        const linkedOrders = data.orders.filter((o: any) => Number(o.presupuesto_id) === Number(id));
+        for (const lo of linkedOrders) {
+           await fetch(`${API_URL}?action=delete&table=pedidos&id=${lo.id}&admin_id=${session.admin_id}`);
+        }
+      }
+
+      addToast("Eliminado correctamente");
       await syncData();
     } catch (e: any) { addToast(e.message, "error"); } finally { setIsSyncing(false); }
   };
