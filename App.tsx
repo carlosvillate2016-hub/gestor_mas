@@ -25,7 +25,7 @@ import { Menu, RefreshCw, Loader2, LogOut, Printer, TrendingUp } from 'lucide-re
 import { generateSalesPDF } from './lib/salesPdfGenerator';
 
 const API_URL = './api.php';
-const INACTIVITY_LIMIT = 30 * 60 * 1000; // Aumentado a 30 minutos
+const INACTIVITY_LIMIT = 30 * 60 * 1000;
 
 const getArgentinaDate = () => {
   return new Intl.DateTimeFormat('sv-SE', { 
@@ -132,6 +132,7 @@ const App: React.FC = () => {
         preparedPayload.items = JSON.stringify(preparedPayload.items);
       }
 
+      // 1. Guardar el presupuesto (o cualquier otra tabla)
       const mainSaveUrl = `${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`;
       const res = await fetch(mainSaveUrl, { 
         method: 'POST', 
@@ -141,8 +142,18 @@ const App: React.FC = () => {
       const result = await res.json();
       if (result.error) throw new Error(`Error principal: ${result.error}`);
       
+      // 2. Lógica Especial para Presupuestos -> Pedidos de Compra
       if (table === 'presupuestos') {
         const saleId = payload.presupuesto_id || result.last_id;
+        
+        // --- PASO A: BORRAR TODOS LOS PEDIDOS ACTUALMENTEasociados a esta venta ---
+        // Esto soluciona el problema de la fecha: borramos el "viejo" y creamos el "nuevo"
+        const existingOrders = data.orders.filter((o: any) => Number(o.presupuesto_id) === Number(saleId));
+        for (const oldOrder of existingOrders) {
+          await fetch(`${API_URL}?action=delete&table=pedidos&id=${oldOrder.id}&admin_id=${session.admin_id}`);
+        }
+
+        // --- PASO B: REGENERAR PEDIDOS basados en la lista de ítems actual ---
         const itemsList = Array.isArray(rawItems) ? rawItems : [];
         const byProvider: Record<string, any[]> = {};
         
@@ -168,18 +179,16 @@ const App: React.FC = () => {
           }
         });
 
+        // Crear los nuevos pedidos
         for (const [provName, provItems] of Object.entries(byProvider)) {
           const provObj = data.providers.find((p: any) => p.razon_social === provName);
-          const existingOrder = data.orders.find((o: any) => 
-            Number(o.presupuesto_id) === Number(saleId) && o.proveedor === provName
-          );
-
           const orderSaveUrl = `${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`;
+          
           await fetch(orderSaveUrl, { 
             method: 'POST', 
             headers: { 'Content-Type': 'application/json' }, 
             body: JSON.stringify({
-              id: existingOrder?.id || null,
+              id: null, // Siempre null porque estamos recreando
               proveedor: provName,
               proveedor_id: provObj?.id || null,
               proveedor_telefono: provObj?.telefono || '',
@@ -187,21 +196,12 @@ const App: React.FC = () => {
               proveedor_localidad: provObj?.localidad || '',
               fecha: payload.fecha || getArgentinaDate(),
               total: Math.round(provItems.reduce((acc, i) => acc + i.total_costo, 0) * 100) / 100,
-              estado: existingOrder?.estado || 'A Pagar',
+              estado: 'A Pagar',
               items: JSON.stringify(provItems), 
               presupuesto_id: saleId,
               admin_id: session.admin_id
             }) 
           });
-        }
-
-        const currentProviders = Object.keys(byProvider);
-        const ordersToDelete = data.orders.filter((o: any) => 
-          Number(o.presupuesto_id) === Number(saleId) && !currentProviders.includes(o.proveedor)
-        );
-
-        for (const oDel of ordersToDelete) {
-          await fetch(`${API_URL}?action=delete&table=pedidos&id=${oDel.id}&admin_id=${session.admin_id}`);
         }
       }
 
