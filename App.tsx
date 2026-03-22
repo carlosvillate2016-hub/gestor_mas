@@ -125,12 +125,18 @@ const App: React.FC = () => {
     if (!session?.admin_id) return;
     setIsSyncing(true);
     try {
+      // PREPARACIÓN DE PAYLOAD: Stringify de items si existen
+      const preparedPayload = { ...payload, admin_id: session.admin_id };
+      if (preparedPayload.items && Array.isArray(preparedPayload.items)) {
+        preparedPayload.items = JSON.stringify(preparedPayload.items);
+      }
+
       // 1. Guardado de la entidad principal
       const mainSaveUrl = `${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`;
       const res = await fetch(mainSaveUrl, { 
         method: 'POST', 
         headers: { 'Content-Type': 'application/json' }, 
-        body: JSON.stringify({ ...payload, admin_id: session.admin_id }) 
+        body: JSON.stringify(preparedPayload) 
       });
       const result = await res.json();
       if (result.error) throw new Error(`Error principal: ${result.error}`);
@@ -138,10 +144,10 @@ const App: React.FC = () => {
       // 2. LÓGICA DE PEDIDOS AUTOMÁTICOS (Solo en nuevas ventas)
       if (table === 'presupuestos' && !payload.presupuesto_id) {
         const saleId = result.last_id;
-        const items = payload.items || [];
+        const itemsList = payload.items || []; // Usamos payload.items original porque ya es array
         const byProvider: Record<string, any[]> = {};
         
-        items.forEach((it: any) => {
+        itemsList.forEach((it: any) => {
           let provName = it.proveedor;
           const artInfo = data.articles.find((a: any) => String(a.id) === String(it.articleId));
           if (!provName || provName === 'S/D' || provName === 'MANUAL') {
@@ -163,12 +169,11 @@ const App: React.FC = () => {
           }
         });
 
-        // Guardado secuencial de cada pedido por proveedor detectado
         for (const [provName, provItems] of Object.entries(byProvider)) {
           const provObj = data.providers.find((p: any) => p.razon_social === provName);
           const orderSaveUrl = `${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`;
           
-          const orderRes = await fetch(orderSaveUrl, { 
+          await fetch(orderSaveUrl, { 
             method: 'POST', 
             headers: { 'Content-Type': 'application/json' }, 
             body: JSON.stringify({
@@ -180,15 +185,12 @@ const App: React.FC = () => {
               fecha: payload.fecha || getArgentinaDate(),
               total: Math.round(provItems.reduce((acc, i) => acc + i.total_costo, 0) * 100) / 100,
               estado: 'A Pagar',
-              items: provItems, // PHP se encargará del json_encode
+              // CRUCIAL: Serializamos los items del pedido automático
+              items: JSON.stringify(provItems), 
               presupuesto_id: saleId,
               admin_id: session.admin_id
             }) 
           });
-          const orderResult = await orderRes.json();
-          if (orderResult.error) {
-            addToast(`Venta OK, pero falló pedido a ${provName}: ${orderResult.error}`, "error");
-          }
         }
       }
 
