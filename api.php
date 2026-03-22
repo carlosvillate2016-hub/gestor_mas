@@ -1,9 +1,9 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v93) - DEFINITIVE REPAIR
+ * GESTOR_MAS - API Bridge (v94) - ULTRA ROBUST
  */
 ob_start();
-error_reporting(0); // Desactivar reporte de errores directo a pantalla para evitar romper el JSON
+error_reporting(0);
 ini_set('display_errors', 0);
 
 header("Access-Control-Allow-Origin: *");
@@ -123,6 +123,12 @@ try {
 
     $qCols = $pdo->query("DESCRIBE `$tableName` ");
     $validColumns = $qCols->fetchAll(PDO::FETCH_COLUMN);
+    
+    if (empty($validColumns)) {
+        if ($action === 'fetch') sendJson([]);
+        throw new Exception("La tabla '$tableName' no existe o no es accesible.");
+    }
+
     $hasAdminId = in_array('admin_id', $validColumns);
     $idField = in_array('presupuesto_id', $validColumns) ? 'presupuesto_id' : (in_array('id', $validColumns) ? 'id' : 'admin_id');
 
@@ -208,6 +214,9 @@ try {
         else { $stmt = $pdo->prepare($sql); $stmt->execute([$idToDelete]); }
         sendJson(["status" => "success"]);
     }
+
+    // Si no coincide ninguna acción
+    sendJson(["error" => "Acción no válida"], 400);
 
 } catch (Exception $e) {
     sendJson(["error" => $e->getMessage()], 500);
