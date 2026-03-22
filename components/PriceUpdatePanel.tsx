@@ -31,7 +31,7 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
 
   const isFixedMode = operation.method === 'fijo';
 
-  // Si entra en modo fijo, forzamos el target a costo
+  // Si entra en modo fijo, forzamos el target a costo automáticamente
   useEffect(() => {
     if (isFixedMode) {
       setOperation(prev => ({ ...prev, target: 'costo' }));
@@ -134,7 +134,6 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
         ...operation,
         value: Number(operation.value)
       });
-      // NO CERRAMOS AUTOMÁTICAMENTE
     } catch (e) {
       console.error(e);
     } finally {
