@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v94) - ULTRA ROBUST
+ * GESTOR_MAS - API Bridge (v95) - DEFINITIVE REPAIR
  */
 ob_start();
 error_reporting(0);
@@ -126,7 +126,7 @@ try {
     
     if (empty($validColumns)) {
         if ($action === 'fetch') sendJson([]);
-        throw new Exception("La tabla '$tableName' no existe o no es accesible.");
+        throw new Exception("La tabla '$tableName' no existe.");
     }
 
     $hasAdminId = in_array('admin_id', $validColumns);
@@ -170,7 +170,7 @@ try {
             $finalId = $pdo->lastInsertId();
         }
 
-        // LÓGICA DE SINCRONIZACIÓN (SILENCIOSA)
+        // LÓGICA DE SINCRONIZACIÓN (SILENCIOSA Y SEGURA)
         if ($baseName === 'presupuesto') {
             try {
                 $presupuestoId = $finalId;
@@ -200,7 +200,9 @@ try {
                         }
                     }
                 }
-            } catch (Exception $eSync) {}
+            } catch (Exception $eSync) {
+                // Error de sincronización ignorado para no romper el guardado principal
+            }
         }
 
         sendJson(["status" => "success", "last_id" => $finalId]);
@@ -215,7 +217,6 @@ try {
         sendJson(["status" => "success"]);
     }
 
-    // Si no coincide ninguna acción
     sendJson(["error" => "Acción no válida"], 400);
 
 } catch (Exception $e) {
