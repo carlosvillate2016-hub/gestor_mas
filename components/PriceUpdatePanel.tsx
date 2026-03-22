@@ -279,17 +279,22 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
             </div>
             <div className="bg-emerald-700 p-6 lg:p-8 rounded-[3rem] text-white shadow-xl space-y-6">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {!isFixedMode && (
-                  <div className="space-y-3">
-                    <label className="text-[9px] font-black uppercase tracking-widest text-emerald-200 ml-1">Valor a modificar</label>
-                    <div className="grid grid-cols-3 gap-2">
-                      {[{id:'costo',l:'Costo'},{id:'precio_venta',l:'Venta'},{id:'ambos',l:'Ambos'}].map(t => (
-                        <button key={t.id} onClick={() => setOperation({...operation, target: t.id})} className={`py-3 rounded-xl text-[10px] font-black uppercase transition-all border-2 ${operation.target === t.id ? 'bg-white text-emerald-700 border-white shadow-lg scale-105' : 'bg-emerald-800/50 text-emerald-100 border-emerald-600/30'}`}>{t.l}</button>
-                      ))}
-                    </div>
+                <div className="space-y-3">
+                  <label className="text-[9px] font-black uppercase tracking-widest text-emerald-200 ml-1">Valor a modificar</label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {/* BOTÓN COSTO: Siempre visible */}
+                    <button onClick={() => setOperation({...operation, target: 'costo'})} className={`py-3 rounded-xl text-[10px] font-black uppercase transition-all border-2 ${operation.target === 'costo' ? 'bg-white text-emerald-700 border-white shadow-lg scale-105' : 'bg-emerald-800/50 text-emerald-100 border-emerald-600/30'}`}>Costo</button>
+                    
+                    {/* BOTONES VENTA Y AMBOS: Solo visibles en modo Porcentaje */}
+                    {!isFixedMode && (
+                      <>
+                        <button onClick={() => setOperation({...operation, target: 'precio_venta'})} className={`py-3 rounded-xl text-[10px] font-black uppercase transition-all border-2 ${operation.target === 'precio_venta' ? 'bg-white text-emerald-700 border-white shadow-lg scale-105' : 'bg-emerald-800/50 text-emerald-100 border-emerald-600/30'}`}>Venta</button>
+                        <button onClick={() => setOperation({...operation, target: 'ambos'})} className={`py-3 rounded-xl text-[10px] font-black uppercase transition-all border-2 ${operation.target === 'ambos' ? 'bg-white text-emerald-700 border-white shadow-lg scale-105' : 'bg-emerald-800/50 text-emerald-100 border-emerald-600/30'}`}>Ambos</button>
+                      </>
+                    )}
                   </div>
-                )}
-                <div className={`space-y-3 ${isFixedMode ? 'md:col-span-2' : ''}`}>
+                </div>
+                <div className="space-y-3">
                   <label className="text-[9px] font-black uppercase tracking-widest text-emerald-200 ml-1">Modalidad</label>
                   <div className="grid grid-cols-2 gap-2">
                     <button onClick={() => setOperation({...operation, method: 'porcentaje'})} className={`py-3 rounded-xl text-[10px] font-black uppercase flex items-center justify-center gap-2 transition-all border-2 ${operation.method === 'porcentaje' ? 'bg-white text-emerald-700 border-white shadow-lg scale-105' : 'bg-emerald-800/50 text-emerald-100 border-emerald-600/30'}`}><Percent size={14} /> Porcentaje</button>
