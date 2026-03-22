@@ -25,7 +25,7 @@ import { Menu, RefreshCw, Loader2, LogOut, Printer, TrendingUp } from 'lucide-re
 import { generateSalesPDF } from './lib/salesPdfGenerator';
 
 const API_URL = './api.php';
-const INACTIVITY_LIMIT = 30 * 60 * 1000;
+const INACTIVITY_LIMIT = 5 * 60 * 1000; // 5 MINUTOS DE INACTIVIDAD
 
 const getArgentinaDate = () => {
   return new Intl.DateTimeFormat('sv-SE', { 
@@ -48,7 +48,7 @@ const App: React.FC = () => {
   const inactivityTimer = useRef<any>(null);
 
   const handleLogout = useCallback(() => {
-    localStorage.removeItem('gestor_mas_session');
+    sessionStorage.removeItem('gestor_mas_session');
     setSession(null);
     if (inactivityTimer.current) clearTimeout(inactivityTimer.current);
   }, []);
@@ -61,15 +61,33 @@ const App: React.FC = () => {
 
   useEffect(() => {
     const events = ['mousedown', 'mousemove', 'keypress', 'scroll', 'touchstart'];
+    
+    // Función para manejar el cambio de visibilidad (cambio de ventana/pestaña)
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        handleLogout();
+      }
+    };
+
+    // Función para manejar el refresco de página
+    const handleBeforeUnload = () => {
+      handleLogout();
+    };
+
     if (session) {
       resetInactivityTimer();
       events.forEach(e => window.addEventListener(e, resetInactivityTimer));
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+      window.addEventListener('beforeunload', handleBeforeUnload);
     }
+
     return () => {
       events.forEach(e => window.removeEventListener(e, resetInactivityTimer));
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
       if (inactivityTimer.current) clearTimeout(inactivityTimer.current);
     };
-  }, [session, resetInactivityTimer]);
+  }, [session, resetInactivityTimer, handleLogout]);
 
   const [deleteConfirm, setDeleteConfirm] = useState<{
     isOpen: boolean; table: string; id: any; title: string; message: string;
@@ -107,15 +125,9 @@ const App: React.FC = () => {
   }, [session]);
 
   useEffect(() => {
-    const saved = localStorage.getItem('gestor_mas_session');
-    if (saved) { 
-      try { 
-        const u = JSON.parse(saved); 
-        if (u?.admin_id) setSession(u); 
-      } catch (e) { 
-        localStorage.removeItem('gestor_mas_session'); 
-      } 
-    }
+    // Al cargar la app, limpiamos cualquier rastro de sesión anterior para forzar login
+    // ya que el usuario pidió cerrar sesión al actualizar.
+    sessionStorage.removeItem('gestor_mas_session');
     setIsAuthChecking(false);
   }, []);
 
@@ -132,7 +144,6 @@ const App: React.FC = () => {
         preparedPayload.items = JSON.stringify(preparedPayload.items);
       }
 
-      // 1. Guardar el presupuesto (o cualquier otra tabla)
       const mainSaveUrl = `${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`;
       const res = await fetch(mainSaveUrl, { 
         method: 'POST', 
@@ -142,18 +153,13 @@ const App: React.FC = () => {
       const result = await res.json();
       if (result.error) throw new Error(`Error principal: ${result.error}`);
       
-      // 2. Lógica Especial para Presupuestos -> Pedidos de Compra
       if (table === 'presupuestos') {
         const saleId = payload.presupuesto_id || result.last_id;
-        
-        // --- PASO A: BORRAR TODOS LOS PEDIDOS ACTUALMENTEasociados a esta venta ---
-        // Esto soluciona el problema de la fecha: borramos el "viejo" y creamos el "nuevo"
         const existingOrders = data.orders.filter((o: any) => Number(o.presupuesto_id) === Number(saleId));
         for (const oldOrder of existingOrders) {
           await fetch(`${API_URL}?action=delete&table=pedidos&id=${oldOrder.id}&admin_id=${session.admin_id}`);
         }
 
-        // --- PASO B: REGENERAR PEDIDOS basados en la lista de ítems actual ---
         const itemsList = Array.isArray(rawItems) ? rawItems : [];
         const byProvider: Record<string, any[]> = {};
         
@@ -179,7 +185,6 @@ const App: React.FC = () => {
           }
         });
 
-        // Crear los nuevos pedidos
         for (const [provName, provItems] of Object.entries(byProvider)) {
           const provObj = data.providers.find((p: any) => p.razon_social === provName);
           const orderSaveUrl = `${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`;
@@ -188,7 +193,7 @@ const App: React.FC = () => {
             method: 'POST', 
             headers: { 'Content-Type': 'application/json' }, 
             body: JSON.stringify({
-              id: null, // Siempre null porque estamos recreando
+              id: null,
               proveedor: provName,
               proveedor_id: provObj?.id || null,
               proveedor_telefono: provObj?.telefono || '',
@@ -256,7 +261,7 @@ const App: React.FC = () => {
   };
 
   if (isAuthChecking) return <div className="h-screen w-full flex items-center justify-center bg-[#F3CF7A]"><Loader2 className="animate-spin text-emerald-700" size={64} /></div>;
-  if (!session) return <LoginForm onLoginSuccess={(u) => { localStorage.setItem('gestor_mas_session', JSON.stringify(u)); setSession(u); }} />;
+  if (!session) return <LoginForm onLoginSuccess={(u) => { sessionStorage.setItem('gestor_mas_session', JSON.stringify(u)); setSession(u); }} />;
 
   return (
     <div className="h-screen w-full flex bg-[#F3CF7A] overflow-hidden">
@@ -284,7 +289,12 @@ const App: React.FC = () => {
                  {currentView === ViewState.PROVEEDORES && <ProviderForm onCancel={() => {setIsCreating(false); setEditingItem(null);}} initialData={editingItem} onSave={(p:any) => handleSave('proveedores', p)} />}
                  {currentView === ViewState.AGENTE_MANTENIMIENTO && <AgentForm onCancel={() => {setIsCreating(false); setEditingItem(null);}} initialData={editingItem} onSave={(p:any) => handleSave('agentes', p)} />}
                  {currentView === ViewState.TRANSPORTISTA && <TransporterForm onCancel={() => {setIsCreating(false); setEditingItem(null);}} initialData={editingItem} onSave={(p:any) => handleSave('transportistas', p)} />}
-                 {currentView === ViewState.USUARIOS && <UserForm onCancel={() => {setIsCreating(false); setEditingItem(null);}} initialData={editingItem} onSave={(p:any) => handleSave('usuarios', p)} />}
+                 {currentView === ViewState.USUARIOS && <GenericTable title="Usuarios" columns={['Nombre', 'Email', 'Rol']} data={data.users} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('usuarios', it.id, it.username)} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}
+                 {currentView === ViewState.CAJA && <CajaView budgets={data.budgets} />}
+                 {currentView === ViewState.ESTADISTICAS && <StatisticsView budgets={data.budgets} articles={data.articles} orders={data.orders} clients={data.clients} providers={data.providers} />}
+                 {currentView === ViewState.AGENTE && <AiAssistant businessData={data} />}
+                 {currentView === ViewState.EMPRESA && <CompanyForm session={session} />}
+                 {currentView === ViewState.LIQUIDACION && <SettlementView agents={data.agents} clients={data.clients} sales={data.budgets} />}
               </>
             ) : (
               <>
