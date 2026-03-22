@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v90) - AUTO-ORDER & DATE SYNC LOGIC
+ * GESTOR_MAS - API Bridge (v91) - SAFE SAVE & SYNC
  */
 ob_start();
 error_reporting(E_ALL);
@@ -169,45 +169,49 @@ try {
             $finalId = $pdo->lastInsertId();
         }
 
-        // LÓGICA ESPECIAL: Sincronización Presupuesto -> Pedidos
+        // LÓGICA ESPECIAL: Sincronización Presupuesto -> Pedidos (Protegida)
         if ($baseName === 'presupuesto') {
             $presupuestoId = $finalId;
             $fecha = $data['fecha'] ?? null;
             $orderTable = 'pedidos' . $suffix;
 
-            // 1. Actualizar fecha de pedidos existentes vinculados
-            if ($presupuestoId && $fecha) {
-                $stmtUpdDate = $pdo->prepare("UPDATE `$orderTable` SET fecha = ? WHERE presupuesto_id = ? AND admin_id = ?");
-                $stmtUpdDate->execute([$fecha, $presupuestoId, $adminId]);
-            }
+            // Verificar si la tabla de pedidos existe
+            $checkOrderTable = $pdo->query("SHOW TABLES LIKE '$orderTable'");
+            if ($checkOrderTable->rowCount() > 0) {
+                // 1. Actualizar fecha de pedidos existentes vinculados
+                if ($presupuestoId && $fecha) {
+                    $stmtUpdDate = $pdo->prepare("UPDATE `$orderTable` SET fecha = ? WHERE presupuesto_id = ? AND admin_id = ?");
+                    $stmtUpdDate->execute([$fecha, $presupuestoId, $adminId]);
+                }
 
-            // 2. Generar/Actualizar pedidos por proveedor si es una Venta confirmada
-            if (isset($data['items']) && ($data['tipo'] === 'Venta' || $data['estado'] === 'Firmado' || $data['estado'] === 'Cobrado')) {
-                $items = json_decode($data['items'], true);
-                if (is_array($items)) {
-                    $byProvider = [];
-                    foreach ($items as $it) {
-                        $prov = $it['proveedor'] ?? 'S/D';
-                        if (!isset($byProvider[$prov])) $byProvider[$prov] = [];
-                        $byProvider[$prov][] = $it;
-                    }
-
-                    foreach ($byProvider as $provName => $provItems) {
-                        $stmtCheck = $pdo->prepare("SELECT id FROM `$orderTable` WHERE presupuesto_id = ? AND proveedor = ? AND admin_id = ? LIMIT 1");
-                        $stmtCheck->execute([$presupuestoId, $provName, $adminId]);
-                        $existingOrder = $stmtCheck->fetch();
-
-                        $orderTotal = 0;
-                        foreach ($provItems as $pi) {
-                            $orderTotal += (float)($pi['totalLinea'] ?? 0);
+                // 2. Generar/Actualizar pedidos por proveedor si es una Venta confirmada
+                if (isset($data['items']) && ($input['tipo'] === 'Venta' || $input['estado'] === 'Firmado' || $input['estado'] === 'Cobrado')) {
+                    $items = json_decode($data['items'], true);
+                    if (is_array($items)) {
+                        $byProvider = [];
+                        foreach ($items as $it) {
+                            $prov = $it['proveedor'] ?? 'S/D';
+                            if (!isset($byProvider[$prov])) $byProvider[$prov] = [];
+                            $byProvider[$prov][] = $it;
                         }
 
-                        if ($existingOrder) {
-                            $sqlUpdOrder = "UPDATE `$orderTable` SET items = ?, total = ?, fecha = ? WHERE id = ?";
-                            $pdo->prepare($sqlUpdOrder)->execute([json_encode($provItems), $orderTotal, $fecha, $existingOrder['id']]);
-                        } else {
-                            $sqlInsOrder = "INSERT INTO `$orderTable` (admin_id, proveedor, fecha, items, total, presupuesto_id, estado) VALUES (?, ?, ?, ?, ?, ?, ?)";
-                            $pdo->prepare($sqlInsOrder)->execute([$adminId, $provName, $fecha, json_encode($provItems), $orderTotal, $presupuestoId, 'A Pagar']);
+                        foreach ($byProvider as $provName => $provItems) {
+                            $stmtCheck = $pdo->prepare("SELECT id FROM `$orderTable` WHERE presupuesto_id = ? AND proveedor = ? AND admin_id = ? LIMIT 1");
+                            $stmtCheck->execute([$presupuestoId, $provName, $adminId]);
+                            $existingOrder = $stmtCheck->fetch();
+
+                            $orderTotal = 0;
+                            foreach ($provItems as $pi) {
+                                $orderTotal += (float)($pi['totalLinea'] ?? 0);
+                            }
+
+                            if ($existingOrder) {
+                                $sqlUpdOrder = "UPDATE `$orderTable` SET items = ?, total = ?, fecha = ? WHERE id = ?";
+                                $pdo->prepare($sqlUpdOrder)->execute([json_encode($provItems), $orderTotal, $fecha, $existingOrder['id']]);
+                            } else {
+                                $sqlInsOrder = "INSERT INTO `$orderTable` (admin_id, proveedor, fecha, items, total, presupuesto_id, estado) VALUES (?, ?, ?, ?, ?, ?, ?)";
+                                $pdo->prepare($sqlInsOrder)->execute([$adminId, $provName, $fecha, json_encode($provItems), $orderTotal, $presupuestoId, 'A Pagar']);
+                            }
                         }
                     }
                 }
