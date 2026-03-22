@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v99) - FIX PEDIDOS_J MAPPING
+ * GESTOR_MAS - API Bridge (v100) - FIX SYNC 500 ERROR
  */
 ob_start();
 error_reporting(E_ALL);
@@ -34,7 +34,7 @@ try {
     require_once 'db_connect.php';
     if (!isset($pdo)) throw new Exception("Conexión no disponible.");
 
-    if ($action === 'test') sendJson(["status" => "online", "v" => 99]);
+    if ($action === 'test') sendJson(["status" => "online", "v" => 100]);
 
     if ($action === 'login') {
         $email = trim($inputNormalized['email'] ?? '');
@@ -47,6 +47,7 @@ try {
         } else { sendJson(["error" => "Credenciales inválidas"], 401); }
     }
 
+    // Determinar admin_id y sufijo
     if (empty($providedAdminId) || $providedAdminId === 'undefined') {
         $stmt = $pdo->query("SELECT admin_id FROM usuarios WHERE rol = 'Administrador' LIMIT 1");
         $adminId = $stmt->fetch()['admin_id'] ?? '0ca6373096fdcc9b858b2edc942e0284';
@@ -54,6 +55,7 @@ try {
 
     $suffix = ($adminId == '0ca6373096fdcc9b858b2edc942e0284' || $adminId == '1' || $adminId == '573652235') ? '_j' : '_n';
 
+    // ACCIÓN: SYNC ALL
     if ($action === 'sync_all') {
         $map = [
             'agents' => 'agentes', 'transporters' => 'transportistas', 
@@ -66,14 +68,18 @@ try {
             try {
                 $check = $pdo->query("SHOW TABLES LIKE '$tName'");
                 if ($check->rowCount() == 0) $tName = str_replace(['_j', '_n'], '', $tName);
-                $sql = "SELECT * FROM `$tName`";
-                $p = [];
-                // Verificar si la tabla tiene admin_id
+                
+                // Obtener columnas para saber si filtrar por admin_id
                 $qCols = $pdo->query("DESCRIBE `$tName` ");
                 $cols = $qCols->fetchAll(PDO::FETCH_COLUMN);
-                if (in_array('admin_id', $cols)) { $sql .= " WHERE admin_id = ?"; $p[] = $adminId; }
+                
+                $sql = "SELECT * FROM `$tName` WHERE 1=1";
+                $p = [];
+                if (in_array('admin_id', $cols)) { $sql .= " AND admin_id = ?"; $p[] = $adminId; }
+                
                 $idF = in_array('presupuesto_id', $cols) ? 'presupuesto_id' : (in_array('id', $cols) ? 'id' : null);
                 if ($idF) $sql .= " ORDER BY `$idF` DESC";
+                
                 $stmt = $pdo->prepare($sql); $stmt->execute($p);
                 $res[$key] = $stmt->fetchAll() ?: [];
             } catch (Exception $e) { $res[$key] = []; }
@@ -81,73 +87,73 @@ try {
         sendJson($res);
     }
 
-    $nameMap = [
-        'articulos'=>'articulo', 'presupuestos'=>'presupuesto', 'pedidos'=>'pedidos', 
-        'clientes'=>'clientes', 'proveedores'=>'proveedores', 'usuarios'=>'usuarios', 
-        'agentes'=>'agentes', 'transportistas'=>'transportistas', 'empresa' => 'empresa'
-    ];
-    $baseName = $nameMap[$baseTable] ?? $baseTable;
-    $isGlobal = in_array($baseTable, ['usuarios', 'empresa', 'agentes', 'transportistas']);
-    $tableName = $isGlobal ? $baseName : ($baseName . $suffix);
-    
-    // Verificación final de tabla
-    $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
-    if ($check->rowCount() == 0) {
-        $tableName = $baseName; // Fallback solo si no existe la version con sufijo
-    }
-
-    $qCols = $pdo->query("DESCRIBE `$tableName` ");
-    $validCols = $qCols->fetchAll(PDO::FETCH_COLUMN);
-    $idField = in_array('presupuesto_id', $validCols) ? 'presupuesto_id' : (in_array('id', $validCols) ? 'id' : 'admin_id');
-
-    if ($action === 'fetch') {
-        $sql = "SELECT * FROM `$tableName` WHERE 1=1";
-        $p = [];
-        if (in_array('admin_id', $validCols)) { $sql .= " AND admin_id = ?"; $p[] = $adminId; }
-        $sql .= " ORDER BY `$idField` DESC";
-        $stmt = $pdo->prepare($sql); $stmt->execute($p);
-        sendJson($stmt->fetchAll() ?: []);
-    }
-
-    if ($action === 'save') {
-        $idVal = $inputNormalized[$idField] ?? $inputNormalized['id'] ?? null;
-        $data = [];
-        foreach ($validCols as $col) {
-            $cl = strtolower($col);
-            if ($cl === strtolower($idField) || $cl === 'created_at' || $cl === 'updated_at') continue;
-            if ($cl === 'admin_id') { $data[$col] = $adminId; continue; }
-            if (array_key_exists($cl, $inputNormalized)) {
-                $v = $inputNormalized[$cl];
-                $data[$col] = (is_array($v) || is_object($v)) ? json_encode($v) : $v;
-            }
-        }
+    // ACCIONES DE TABLA INDIVIDUAL (Sólo si $baseTable no está vacío)
+    if (!empty($baseTable)) {
+        $nameMap = [
+            'articulos'=>'articulo', 'presupuestos'=>'presupuesto', 'pedidos'=>'pedidos', 
+            'clientes'=>'clientes', 'proveedores'=>'proveedores', 'usuarios'=>'usuarios', 
+            'agentes'=>'agentes', 'transportistas'=>'transportistas', 'empresa' => 'empresa'
+        ];
+        $baseName = $nameMap[$baseTable] ?? $baseTable;
+        $isGlobal = in_array($baseTable, ['usuarios', 'empresa', 'agentes', 'transportistas']);
+        $tableName = $isGlobal ? $baseName : ($baseName . $suffix);
         
-        if ($idVal && $idVal !== 'null') {
-            $sets = []; $p = [];
-            foreach ($data as $c => $v) { $sets[] = "`$c` = ?"; $p[] = $v; }
-            $p[] = $idVal;
-            $sql = "UPDATE `$tableName` SET " . implode(", ", $sets) . " WHERE `$idField` = ?";
-            if (in_array('admin_id', $validCols)) { $sql .= " AND admin_id = ?"; $p[] = $adminId; }
-            $pdo->prepare($sql)->execute($p);
-            $finalId = $idVal;
-        } else {
-            // Asegurar que admin_id esté presente en el INSERT si la tabla lo requiere
-            if (in_array('admin_id', $validCols)) $data['admin_id'] = $adminId;
-            
-            $cols = array_keys($data);
-            $sql = "INSERT INTO `$tableName` (`" . implode("`, `", $cols) . "`) VALUES (" . implode(",", array_fill(0, count($cols), "?")) . ")";
-            $pdo->prepare($sql)->execute(array_values($data));
-            $finalId = $pdo->lastInsertId();
-        }
-        sendJson(["status" => "success", "last_id" => $finalId]);
-    }
+        $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
+        if ($check->rowCount() == 0) $tableName = $baseName;
 
-    if ($action === 'delete') {
-        $idD = $_GET['id'] ?? $inputNormalized['id'] ?? null;
-        $sql = "DELETE FROM `$tableName` WHERE `$idField` = ?";
-        if (in_array('admin_id', $validCols)) $pdo->prepare($sql . " AND admin_id = ?")->execute([$idD, $adminId]);
-        else $pdo->prepare($sql)->execute([$idD]);
-        sendJson(["status" => "success"]);
+        $qCols = $pdo->query("DESCRIBE `$tableName` ");
+        $validCols = $qCols->fetchAll(PDO::FETCH_COLUMN);
+        $idField = in_array('presupuesto_id', $validCols) ? 'presupuesto_id' : (in_array('id', $validCols) ? 'id' : 'admin_id');
+
+        if ($action === 'fetch') {
+            $sql = "SELECT * FROM `$tableName` WHERE 1=1";
+            $p = [];
+            if (in_array('admin_id', $validCols)) { $sql .= " AND admin_id = ?"; $p[] = $adminId; }
+            $sql .= " ORDER BY `$idField` DESC";
+            $stmt = $pdo->prepare($sql); $stmt->execute($p);
+            sendJson($stmt->fetchAll() ?: []);
+        }
+
+        if ($action === 'save') {
+            $idVal = $inputNormalized[$idField] ?? $inputNormalized['id'] ?? null;
+            $data = [];
+            foreach ($validCols as $col) {
+                $cl = strtolower($col);
+                if ($cl === strtolower($idField) || $cl === 'created_at' || $cl === 'updated_at') continue;
+                if ($cl === 'admin_id') { $data[$col] = $adminId; continue; }
+                if (array_key_exists($cl, $inputNormalized)) {
+                    $v = $inputNormalized[$cl];
+                    $data[$col] = (is_array($v) || is_object($v)) ? json_encode($v) : $v;
+                }
+            }
+            
+            if ($idVal && $idVal !== 'null' && $idVal !== '') {
+                $sets = []; $p = [];
+                foreach ($data as $c => $v) { $sets[] = "`$c` = ?"; $p[] = $v; }
+                $p[] = $idVal;
+                $sql = "UPDATE `$tableName` SET " . implode(", ", $sets) . " WHERE `$idField` = ?";
+                if (in_array('admin_id', $validCols)) { $sql .= " AND admin_id = ?"; $p[] = $adminId; }
+                $pdo->prepare($sql)->execute($p);
+                $finalId = $idVal;
+            } else {
+                if (in_array('admin_id', $validCols)) $data['admin_id'] = $adminId;
+                $cols = array_keys($data);
+                $sql = "INSERT INTO `$tableName` (`" . implode("`, `", $cols) . "`) VALUES (" . implode(",", array_fill(0, count($cols), "?")) . ")";
+                $pdo->prepare($sql)->execute(array_values($data));
+                $finalId = $pdo->lastInsertId();
+            }
+            sendJson(["status" => "success", "last_id" => $finalId]);
+        }
+
+        if ($action === 'delete') {
+            $idD = $_GET['id'] ?? $inputNormalized['id'] ?? null;
+            $sql = "DELETE FROM `$tableName` WHERE `$idField` = ?";
+            if (in_array('admin_id', $validCols)) $pdo->prepare($sql . " AND admin_id = ?")->execute([$idD, $adminId]);
+            else $pdo->prepare($sql)->execute([$idD]);
+            sendJson(["status" => "success"]);
+        }
+    } else {
+        throw new Exception("Acción o tabla no válida.");
     }
 
 } catch (Exception $e) { sendJson(["error" => $e->getMessage()], 500); }
