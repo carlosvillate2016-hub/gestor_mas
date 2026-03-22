@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { 
-  X, Trash2, ShoppingCart, Save, Loader2, ListFilter, GripVertical, Package, Wallet, ArrowRight, CheckCircle2, DollarSign
+  X, Trash2, ShoppingCart, Save, Loader2, ListFilter, GripVertical, Package, Wallet, ArrowRight, CheckCircle2, DollarSign, Search
 } from 'lucide-react';
 
 const getLocalDate = () => {
@@ -30,8 +30,22 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const [showSaldoModal, setShowSaldoModal] = useState(false);
   const [showPagadoModal, setShowPagadoModal] = useState(false);
   
+  // Lógica de búsqueda de proveedor
+  const [providerSearch, setProviderSearch] = useState('');
+  const [showProviderResults, setShowProviderResults] = useState(false);
+  const providerSearchRef = useRef<HTMLDivElement>(null);
+
   const isLocked = useMemo(() => ['Pagado', 'Saldo Pasado'].includes(initialData?.estado || ''), [initialData]);
   const artMap = useMemo(() => new Map<string, any>(articles.map((a: any) => [String(a.id), a])), [articles]);
+
+  const filteredProviders = useMemo(() => {
+    const term = providerSearch.toLowerCase().trim();
+    if (!term) return providers.slice(0, 10);
+    return providers.filter((p: any) => 
+      (p.razon_social || "").toLowerCase().includes(term) || 
+      (p.cuit || "").includes(term)
+    ).slice(0, 20);
+  }, [providers, providerSearch]);
 
   const availableArticles = useMemo(() => {
     const provNorm = (formData.proveedor || "").trim().toUpperCase();
@@ -53,6 +67,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         estado: initialData.estado || 'A Pagar', 
         presupuesto_id: initialData.presupuesto_id ? Number(initialData.presupuesto_id) : null
       });
+      setProviderSearch(initialData.proveedor || '');
 
       let loadedItems = [];
       try {
@@ -77,10 +92,30 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     setFormData(prev => ({ ...prev, total: newTotal }));
   }, [items]);
 
-  const handleDragStart = (idx: number) => {
-    setDraggedIndex(idx);
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (providerSearchRef.current && !providerSearchRef.current.contains(event.target as Node)) {
+        setShowProviderResults(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const selectProvider = (p: any) => {
+    setFormData(prev => ({
+      ...prev,
+      proveedor: p.razon_social,
+      proveedor_id: p.id,
+      proveedor_telefono: p.telefono || '',
+      proveedor_direccion: p.direccion || '',
+      proveedor_localidad: p.localidad || ''
+    }));
+    setProviderSearch(p.razon_social);
+    setShowProviderResults(false);
   };
 
+  const handleDragStart = (idx: number) => setDraggedIndex(idx);
   const handleDragOver = (e: React.DragEvent, idx: number) => {
     e.preventDefault();
     if (draggedIndex === null || draggedIndex === idx) return;
@@ -90,88 +125,13 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     setDraggedIndex(idx);
     setItems(newItems);
   };
-
   const handleDragEnd = () => setDraggedIndex(null);
-
-  const sortItemsByCategory = () => {
-    const PRIORITY_GROUPS = [
-      ['CAMISETAS', 'CAMISETA'],
-      ['CAMISETAS CIUDAD', 'CAMISETA CIUDAD'],
-      ['BOLSAS DE TELA', 'BOLSA DE TELA', 'BOSAS DE TELA', 'BOSA DE TELA'],
-      ['BANDAS ELASTICAS', 'BANDA ELASTICA'],
-      ['ARRANQUES CHICOS', 'ARRANQUE CHICO'],
-      ['ARRANQUES GRUESOS', 'ARRANQUE GRUESO'],
-      ['ARRANQUES FINOS', 'ARRANQUE FINO'],
-      ['ARRANQUES', 'ARRANQUE'],
-      ['PAPELES', 'PAPEL'],
-      ['LAMINAS', 'LAMINA'],
-      ['FILM'],
-      ['ETIQUETA BALANZA'],
-      ['TICKET'],
-      ['RESIDUOS', 'RESIDUO'],
-      ['CONSORCIO'],
-      ['FREEZER Y HORNO', 'FREEZER Y HOENO'],
-      ['ROLLOS HOGAREÑOS', 'ROLLOS OGAREÑOS', 'ROLLO HOGAREÑO', 'ROLLO OGAREÑO'],
-      ['EXPANDIDO'],
-      ['ETIQUETA DE MOTEX', 'MOTEX'],
-      ['CINTAS', 'CINTA'],
-      ['DESCARTABLE', 'DESCARTABLES'],
-      ['GUANTES', 'GUANTE'],
-      ['POLIPROPILENO'],
-      ['RESMAS', 'RESMA']
-    ];
-
-    const normalize = (s: string) => String(s || '').toUpperCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-
-    const getPriorityIndex = (cat: string, desc: string) => {
-      const text = normalize(cat + " " + desc);
-      for (let i = 0; i < PRIORITY_GROUPS.length; i++) {
-        for (const term of PRIORITY_GROUPS[i]) {
-          if (text.includes(normalize(term))) return i;
-        }
-      }
-      return 999;
-    };
-
-    const sorted = [...items].sort((a, b) => {
-      const nA = normalize(a.descripcion);
-      const nB = normalize(b.descripcion);
-      const qA = Number(a.cantidad) || 0;
-      const qB = Number(b.cantidad) || 0;
-
-      const isSaldoA = nA.includes("SALDO") || nA.includes("ANTERIOR");
-      const isSaldoB = nB.includes("SALDO") || nB.includes("ANTERIOR");
-      if (isSaldoA && !isSaldoB) return -1;
-      if (!isSaldoA && isSaldoB) return 1;
-
-      const isEndA = nA.includes("ENTREGA") || nA.includes("TRANSFERENCIA");
-      const isEndB = nB.includes("ENTREGA") || nB.includes("TRANSFERENCIA");
-      if (isEndA && !isEndB) return 1;
-      if (!isEndA && isEndB) return -1;
-
-      const isDevA = nA.includes("DEVOLUCION");
-      const isDevB = nB.includes("DEVOLUCION");
-      if (isDevA && !isDevB) return 1;
-      if (!isDevA && isDevB) return -1;
-
-      if (qA < 0 && qB >= 0) return 1;
-      if (qA >= 0 && qB < 0) return -1;
-
-      const idxA = getPriorityIndex(a.categoria, a.descripcion);
-      const idxB = getPriorityIndex(b.categoria, b.descripcion);
-
-      if (idxA !== idxB) return idxA - idxB;
-      return nA.localeCompare(nB, 'es', { numeric: true });
-    });
-
-    setItems(sorted);
-  };
 
   const handleAddItem = () => {
     if (!selectedArtId || isLocked) return;
     let newItem: any;
     if (selectedArtId === 'manual_blank') {
-      newItem = { articleId: null, descripcion: 'NUEVO ÍTEM MANUAL...', cantidad: '', bultos: '', costo_unitario: 0, total_costo: 0, categoria: 'MANUAL', isManual: true };
+      newItem = { articleId: null, descripcion: 'NUEVO ÍTEM MANUAL...', cantidad: 1, bultos: '', costo_unitario: 0, total_costo: 0, categoria: 'MANUAL', isManual: true };
     } else {
       const art = artMap.get(selectedArtId);
       if (!art) return;
@@ -232,17 +192,45 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         <header className="px-6 py-4 flex justify-between items-center bg-slate-800 text-white shrink-0">
           <div className="flex items-center gap-3">
             <div className="p-2 bg-emerald-600 rounded-xl"><ShoppingCart size={18} /></div>
-            <h2 className="text-[11px] lg:text-sm font-black uppercase tracking-widest leading-none">Abastecimiento</h2>
+            <h2 className="text-[11px] lg:text-sm font-black uppercase tracking-widest leading-none">Abastecimiento / Pedido</h2>
           </div>
           <button onClick={onCancel} className="p-1 hover:bg-white/10 rounded-full transition-colors"><X size={24}/></button>
         </header>
 
         <div className="flex-1 overflow-y-auto p-4 lg:p-10 space-y-6 scrollbar-hide bg-[#FAF3E1]/30">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 bg-white/60 p-6 rounded-[2.5rem] border border-black/5">
-            <div className="space-y-1"><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Proveedor</label><input type="text" value={formData.proveedor} disabled className="w-full px-4 py-3 bg-slate-100 rounded-xl font-black text-xs text-slate-500" /></div>
-            <div className="space-y-1"><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Fecha</label><input type="date" value={formData.fecha} disabled className="w-full px-4 py-3 bg-slate-100 rounded-xl font-black text-xs text-slate-500" /></div>
+            <div className="relative" ref={providerSearchRef}>
+              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1.5">Proveedor</label>
+              <div className="relative">
+                <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+                <input 
+                  type="text" 
+                  value={providerSearch} 
+                  disabled={isLocked}
+                  onChange={(e) => { setProviderSearch(e.target.value); setShowProviderResults(true); }}
+                  onFocus={() => !isLocked && setShowProviderResults(true)}
+                  placeholder="Buscar proveedor..."
+                  className="w-full pl-11 pr-4 py-3 bg-white border border-slate-200 rounded-xl font-black text-xs outline-none focus:border-emerald-500 transition-all"
+                />
+              </div>
+              {showProviderResults && !isLocked && (
+                <div className="absolute left-0 right-0 top-full mt-2 z-[150] bg-white rounded-xl shadow-2xl border border-slate-100 max-h-[200px] overflow-y-auto scrollbar-hide">
+                  {filteredProviders.map((p: any) => (
+                    <button key={p.id} onClick={() => selectProvider(p)} className="w-full text-left p-4 hover:bg-emerald-50 border-b border-slate-50 flex flex-col gap-1 transition-colors">
+                      <span className="text-[11px] font-black uppercase text-slate-700">{p.razon_social}</span>
+                      <span className="text-[9px] font-bold text-slate-400 uppercase">{p.localidad || 'S/D'}</span>
+                    </button>
+                  ))}
+                  {filteredProviders.length === 0 && <div className="p-4 text-center text-[10px] font-black text-slate-400 uppercase">Sin resultados</div>}
+                </div>
+              )}
+            </div>
             <div className="space-y-1">
-              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Estado</label>
+              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Fecha de Compra</label>
+              <input type="date" value={formData.fecha} onChange={e => setFormData({...formData, fecha: e.target.value})} disabled={isLocked} className="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl font-black text-xs" />
+            </div>
+            <div className="space-y-1">
+              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Estado del Pago</label>
               <select value={formData.estado === 'Saldo Pasado' ? 'Saldo Acumulado' : formData.estado} onChange={e => handleStatusChange(e.target.value)} disabled={isLocked} className="w-full px-4 py-3 bg-white border-2 border-emerald-100 rounded-xl font-black text-xs outline-none">
                 <option value="A Pagar">A Pagar</option>
                 <option value="Parcial">Parcial</option>
@@ -255,18 +243,14 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
           <div className="bg-[#417646] p-6 rounded-[2.5rem] shadow-xl space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
               <div className="md:col-span-3">
-                <select value={selectedArtId} onChange={e => setSelectedArtId(e.target.value)} disabled={isLocked} className="w-full px-4 py-4 bg-white rounded-xl font-black text-xs outline-none appearance-none">
+                <select value={selectedArtId} onChange={e => setSelectedArtId(e.target.value)} disabled={isLocked} className="w-full px-4 py-4 bg-white rounded-xl font-black text-xs outline-none appearance-none shadow-inner">
                   <option value="">-- SELECCIONAR PRODUCTO --</option>
                   <option value="manual_blank">+ AGREGAR ITEM MANUAL</option>
                   {availableArticles.map((a: any) => <option key={a.id} value={a.id}>{a.descripcion}</option>)}
                 </select>
               </div>
-              <button onClick={handleAddItem} disabled={!selectedArtId || isLocked} className="w-full py-4 bg-slate-900 text-emerald-400 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-xl active:scale-95 transition-all">Añadir</button>
+              <button onClick={handleAddItem} disabled={!selectedArtId || isLocked} className="w-full py-4 bg-slate-900 text-emerald-400 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-xl active:scale-95 transition-all">Añadir a Lista</button>
             </div>
-          </div>
-
-          <div className="flex justify-end px-2">
-             <button onClick={sortItemsByCategory} disabled={isLocked} className="flex items-center gap-2 px-6 py-3 bg-white border border-black/5 rounded-2xl font-black text-[10px] uppercase tracking-widest text-slate-600 hover:bg-emerald-50 hover:text-emerald-700 transition-all shadow-sm active:scale-95"><ListFilter size={14} /> Ordenar por Categoría</button>
           </div>
 
           <div className="space-y-4 pb-32">
@@ -283,23 +267,30 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
                   </div>
                 </div>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4 w-full lg:w-[500px]">
-                  <div className="bg-slate-50 p-3 rounded-2xl text-center border border-slate-100 flex flex-col items-center"><p className="text-[10px] font-black uppercase text-slate-400 mb-1">Bultos</p><input type="text" value={it.bultos} onChange={e => updateItem(idx, 'bultos', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" /></div>
-                  <div className="bg-slate-50 p-3 rounded-2xl text-center border border-slate-100 flex flex-col items-center"><p className="text-[10px] font-black uppercase text-slate-400 mb-1">Unidades</p><input type="text" value={it.cantidad} onChange={e => updateItem(idx, 'cantidad', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" /></div>
-                  <div className="bg-slate-50 p-3 rounded-2xl text-center border border-slate-100 flex flex-col items-center"><p className="text-[10px] font-black uppercase text-slate-400 mb-1">Costo U.</p><input type="number" value={it.costo_unitario} onChange={e => updateItem(idx, 'costo_unitario', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" /></div>
-                  <div className="bg-emerald-50 p-3 rounded-2xl text-center flex flex-col items-center justify-center border border-emerald-100 col-span-2 md:col-span-1"><p className="text-[10px] font-black uppercase text-emerald-600 mb-1">Subtotal</p><p className="font-black text-sm text-emerald-700 tracking-tighter">$ {Number(it.total_costo).toLocaleString('es-AR')}</p></div>
+                  <div className="bg-slate-50 p-3 rounded-2xl text-center border border-slate-100 flex flex-col items-center"><p className="text-[10px] font-black text-slate-400 mb-1 uppercase">Bultos</p><input type="text" value={it.bultos} onChange={e => updateItem(idx, 'bultos', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" /></div>
+                  <div className="bg-slate-50 p-3 rounded-2xl text-center border border-slate-100 flex flex-col items-center"><p className="text-[10px] font-black text-slate-400 mb-1 uppercase">Unidades</p><input type="text" value={it.cantidad} onChange={e => updateItem(idx, 'cantidad', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" /></div>
+                  <div className="bg-slate-50 p-3 rounded-2xl text-center border border-slate-100 flex flex-col items-center"><p className="text-[10px] font-black text-slate-400 mb-1 uppercase">Costo U.</p><input type="number" value={it.costo_unitario} onChange={e => updateItem(idx, 'costo_unitario', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" /></div>
+                  <div className="bg-emerald-50 p-3 rounded-2xl text-center flex flex-col items-center justify-center border border-emerald-100 col-span-2 md:col-span-1"><p className="text-[10px] font-black text-emerald-600 mb-1 uppercase">Subtotal</p><p className="font-black text-sm text-emerald-700 tracking-tighter">$ {Number(it.total_costo).toLocaleString('es-AR', {minimumFractionDigits: 2})}</p></div>
                 </div>
                 <button onClick={() => setItems(items.filter((_, i) => i !== idx))} disabled={isLocked} className="p-3 text-rose-300 hover:text-rose-500 hover:bg-rose-50 rounded-2xl transition-all self-end lg:self-center"><Trash2 size={20} /></button>
               </div>
             ))}
+            {items.length === 0 && (
+              <div className="py-20 text-center opacity-20 flex flex-col items-center gap-4">
+                 <Package size={48} />
+                 <p className="text-[10px] font-black uppercase tracking-widest">La lista de pedido está vacía</p>
+              </div>
+            )}
           </div>
         </div>
 
-        <footer className="shrink-0 px-6 py-6 bg-white border-t flex flex-col md:flex-row items-center justify-between gap-6 shadow-2xl">
-            <div className="bg-emerald-50 px-8 py-4 rounded-[2rem] border border-emerald-100 w-full md:w-auto text-center flex flex-col items-center"><span className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-1 block">Monto Total de Operación</span><h3 className="text-2xl font-black text-slate-900 tracking-tighter">$ {formData.total.toLocaleString()}</h3></div>
-            {!isLocked && (<button onClick={async () => { setIsSaving(true); try { await onSave({ ...formData, items, total: formData.total }); onCancel(); } finally { setIsSaving(false); } }} disabled={isSaving} className="w-full md:w-auto px-16 py-6 bg-slate-900 text-emerald-400 rounded-[2rem] font-black text-xs uppercase tracking-[0.2em] flex items-center justify-center gap-4 shadow-2xl active:scale-95 transition-all">{isSaving ? <Loader2 className="animate-spin" size={20} /> : <Save size={20} />} Guardar Pedido</button>)}
+        <footer className="shrink-0 px-6 py-6 bg-white border-t flex flex-col md:flex-row items-center justify-between gap-6 shadow-2xl z-[110]">
+            <div className="bg-emerald-50 px-8 py-4 rounded-[2rem] border border-emerald-100 w-full md:w-auto text-center flex flex-col items-center"><span className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-1 block">Monto Total de Operación</span><h3 className="text-2xl font-black text-slate-900 tracking-tighter">$ {formData.total.toLocaleString('es-AR', {minimumFractionDigits: 2})}</h3></div>
+            {!isLocked && (<button onClick={async () => { if(!formData.proveedor){alert("Seleccione un proveedor"); return;} setIsSaving(true); try { await onSave({ ...formData, items, total: formData.total }); onCancel(); } finally { setIsSaving(false); } }} disabled={isSaving || items.length === 0} className="w-full md:w-auto px-16 py-6 bg-slate-900 text-emerald-400 rounded-[2rem] font-black text-xs uppercase tracking-[0.2em] flex items-center justify-center gap-4 shadow-2xl active:scale-95 transition-all">{isSaving ? <Loader2 className="animate-spin" size={20} /> : <Save size={20} />} Guardar Pedido</button>)}
         </footer>
       </div>
 
+      {/* Modales de Confirmación (Saldo y Pagado) */}
       {showSaldoModal && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
            <div className="bg-white rounded-[3rem] shadow-2xl w-full max-w-sm overflow-hidden animate-m3-sheet border-4 border-emerald-600">
@@ -312,7 +303,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
                     <p className="text-[10px] font-black text-slate-400 uppercase mb-1">Importe a Traspasar</p>
                     <p className="text-2xl font-black text-rose-600 tracking-tighter">$ {formData.total.toLocaleString()}</p>
                  </div>
-                 <p className="text-xs font-black text-rose-600 uppercase mb-10 leading-relaxed">"Este saldo pasará a la boleta del siguiente día sumándose a las compras"</p>
+                 <p className="text-xs font-black text-rose-600 uppercase mb-10 leading-relaxed italic">"Este saldo pasará a la boleta del siguiente día sumándose a las compras"</p>
                  <div className="flex gap-4 w-full">
                     <button onClick={confirmSaldoPasado} disabled={isSaving} className="flex-1 py-5 bg-emerald-600 text-white font-black rounded-2xl text-[10px] uppercase shadow-xl active:scale-95 flex items-center justify-center gap-2">
                        {isSaving ? <Loader2 className="animate-spin" size={16} /> : <ArrowRight size={16} />} SIGUIENTE
@@ -331,7 +322,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
                  <div className="w-20 h-20 bg-emerald-50 text-emerald-600 rounded-[2rem] flex items-center justify-center mb-6 shadow-xl border-2 border-emerald-100"><CheckCircle2 size={40} /></div>
                  <h4 className="text-xl font-black text-emerald-700 uppercase mb-4 tracking-tighter leading-tight">Confirmar Pago</h4>
                  <p className="text-xs font-black text-slate-600 uppercase mb-10 leading-relaxed">
-                    desea pagar este comprobante a <span className="text-emerald-600 font-black">{formData.proveedor}</span> el importe de <span className="text-emerald-600 font-black">$ {formData.total.toLocaleString()}</span> si presiona pagado se archivara como finalizada.
+                    ¿Desea marcar como PAGADO este comprobante de <span className="text-emerald-600 font-black">{formData.proveedor}</span> por <span className="text-emerald-600 font-black">$ {formData.total.toLocaleString()}</span>? Se archivará como finalizado.
                  </p>
                  <div className="flex gap-4 w-full">
                     <button onClick={confirmPagado} disabled={isSaving} className="flex-1 py-5 bg-emerald-600 text-white font-black rounded-2xl text-[10px] uppercase shadow-xl active:scale-95 flex items-center justify-center gap-2">
