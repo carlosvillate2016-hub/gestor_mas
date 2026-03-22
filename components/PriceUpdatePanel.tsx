@@ -78,20 +78,20 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
 
   const calculatePreview = (currentVal: number) => {
     const val = Number(operation.value) || 0;
-    if (val === 0 && operation.method !== 'fijo') return currentVal;
+    if (operation.value === '') return currentVal;
     
     if (operation.method === 'porcentaje') {
       const factor = operation.type === 'aumento' ? 1 : -1;
       return currentVal * (1 + (factor * val / 100));
     } else {
-      // VALOR FIJO: REEMPLAZA EL VALOR (No suma)
+      // REEMPLAZO FIJO: Devuelve el valor ingresado directamente
       return val;
     }
   };
 
   const handleApply = async () => {
-    if (operation.value === '' || (operation.method === 'porcentaje' && Number(operation.value) === 0)) {
-      alert("Ingrese un valor válido para la actualización.");
+    if (operation.value === '') {
+      alert("Ingrese un valor para la actualización.");
       return;
     }
     if (selectedArticleIds.size === 0) {
