@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v104) - FINAL SYNC FIX
+ * GESTOR_MAS - API Bridge (v105) - CORRECCIÓN DE SUFIJOS Y MAPEO
  */
 ob_start();
 error_reporting(E_ALL);
@@ -26,26 +26,24 @@ $inputNormalized = array_change_key_case($input, CASE_LOWER);
 
 $action = $_GET['action'] ?? $input['action'] ?? '';
 $baseTable = $_GET['table'] ?? $input['table'] ?? '';
-
-// Prioridad absoluta al admin_id en la URL para determinar el sufijo
 $providedAdminId = $_GET['admin_id'] ?? $inputNormalized['admin_id'] ?? '';
 
 try {
-    if (!file_exists('db_connect.php')) throw new Exception("Error en conexión.");
+    if (!file_exists('db_connect.php')) throw new Exception("Error: Archivo de conexión no encontrado.");
     require_once 'db_connect.php';
-    if (!isset($pdo)) throw new Exception("Conexión no disponible.");
+    if (!isset($pdo)) throw new Exception("Error: Conexión PDO no establecida.");
 
-    if ($action === 'test') sendJson(["status" => "online", "v" => 104]);
+    if ($action === 'test') sendJson(["status" => "online", "v" => 105]);
 
-    // DETERMINACIÓN DE ADMIN_ID Y SUFIJO
+    // DETERMINACIÓN DE ADMIN_ID
     $adminId = (string)$providedAdminId;
     if (empty($adminId) || $adminId === 'undefined') {
-        // Fallback preventivo si no llega el ID
         $adminId = '0ca6373096fdcc9b858b2edc942e0284'; 
     }
 
-    // Lógica de sufijo (basada en tu análisis)
-    $suffix = ($adminId == '0ca6373096fdcc9b858b2edc942e0284' || $adminId == '1' || $adminId == '573652235') ? '_j' : '_n';
+    // Lógica de sufijo ampliada para cubrir todos tus IDs de administrador detectados
+    $j_users = ['0ca6373096fdcc9b858b2edc942e0284', '1', '573652235', 'c2e0ab9bcd978e1560f67ec35772851dd880'];
+    $suffix = in_array($adminId, $j_users) ? '_j' : '_n';
 
     if ($action === 'login') {
         $email = trim($inputNormalized['email'] ?? '');
@@ -58,7 +56,6 @@ try {
         } else { sendJson(["error" => "Credenciales inválidas"], 401); }
     }
 
-    // ACCIÓN DE SINCRONIZACIÓN TOTAL
     if ($action === 'sync_all') {
         $map = [
             'agents' => 'agentes', 
@@ -75,25 +72,16 @@ try {
         $res = [];
         foreach ($map as $key => $tName) {
             try {
-                // Verificamos si la tabla con sufijo existe, si no, usamos la base
                 $check = $pdo->query("SHOW TABLES LIKE '$tName'");
-                if ($check->rowCount() == 0) {
-                    $baseT = str_replace(['_j', '_n'], '', $tName);
-                    $tName = $baseT;
-                }
+                if ($check->rowCount() == 0) $tName = str_replace(['_j', '_n'], '', $tName);
                 
                 $qCols = $pdo->query("DESCRIBE `$tName` ");
                 $cols = $qCols->fetchAll(PDO::FETCH_COLUMN);
                 
                 $sql = "SELECT * FROM `$tName` WHERE 1=1";
                 $params = [];
+                if (in_array('admin_id', $cols)) { $sql .= " AND admin_id = ?"; $params[] = $adminId; }
                 
-                if (in_array('admin_id', $cols)) { 
-                    $sql .= " AND admin_id = ?"; 
-                    $params[] = $adminId; 
-                }
-                
-                // Ordenamiento inteligente
                 $idF = in_array('presupuesto_id', $cols) ? 'presupuesto_id' : (in_array('id', $cols) ? 'id' : null);
                 if ($idF) $sql .= " ORDER BY `$idF` DESC";
                 
@@ -105,7 +93,6 @@ try {
         sendJson($res);
     }
 
-    // CRUD GENÉRICO
     if (!empty($baseTable)) {
         $nameMap = [
             'articulos'=>'articulo', 'presupuestos'=>'presupuesto', 'pedidos'=>'pedidos', 
@@ -116,6 +103,7 @@ try {
         $isGlobal = in_array($baseTable, ['usuarios', 'empresa', 'agentes', 'transportistas']);
         $tableName = $isGlobal ? $baseName : ($baseName . $suffix);
         
+        // Verificación de existencia de tabla física
         $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
         if ($check->rowCount() == 0) $tableName = $baseName;
 
@@ -135,6 +123,7 @@ try {
                 
                 if (array_key_exists($cl, $inputNormalized)) {
                     $v = $inputNormalized[$cl];
+                    // Si es un array o objeto, lo guardamos como JSON string
                     $data[$col] = (is_array($v) || is_object($v)) ? json_encode($v) : $v;
                 }
             }
