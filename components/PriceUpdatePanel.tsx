@@ -78,17 +78,19 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
 
   const calculatePreview = (currentVal: number) => {
     const val = Number(operation.value) || 0;
-    if (val === 0) return currentVal;
-    const factor = operation.type === 'aumento' ? 1 : -1;
+    if (val === 0 && operation.method !== 'fijo') return currentVal;
+    
     if (operation.method === 'porcentaje') {
+      const factor = operation.type === 'aumento' ? 1 : -1;
       return currentVal * (1 + (factor * val / 100));
     } else {
-      return Math.max(0, currentVal + (factor * val));
+      // VALOR FIJO: REEMPLAZA EL VALOR (No suma)
+      return val;
     }
   };
 
   const handleApply = async () => {
-    if (!operation.value || Number(operation.value) === 0) {
+    if (operation.value === '' || (operation.method === 'porcentaje' && Number(operation.value) === 0)) {
       alert("Ingrese un valor válido para la actualización.");
       return;
     }
@@ -141,7 +143,6 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
 
         <div className="flex-1 overflow-y-auto p-4 lg:p-10 space-y-10 scrollbar-hide bg-[#FAF3E1]/30">
           
-          {/* 1. FILTROS DE SEGMENTACIÓN */}
           <section className="space-y-4">
             <div className="flex items-center gap-2 ml-2">
                <Filter size={14} className="text-slate-400" />
@@ -192,7 +193,6 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
             </div>
           </section>
 
-          {/* 2. SELECCIÓN DE PRODUCTOS (SOLO SI HAY FILTROS) */}
           <section className="space-y-4">
             <div className="flex items-center justify-between px-2">
                <div className="flex items-center gap-2">
@@ -247,7 +247,6 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
             </div>
           </section>
 
-          {/* 3. CONFIGURACIÓN DEL AJUSTE */}
           <section className="space-y-4">
             <div className="flex items-center gap-2 ml-2">
                <Settings2 size={14} className="text-slate-400" />
@@ -267,25 +266,26 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
                   <label className="text-[9px] font-black uppercase tracking-widest text-emerald-200 ml-1">Modalidad</label>
                   <div className="grid grid-cols-2 gap-2">
                     <button onClick={() => setOperation({...operation, method: 'porcentaje'})} className={`py-3 rounded-xl text-[10px] font-black uppercase flex items-center justify-center gap-2 transition-all border-2 ${operation.method === 'porcentaje' ? 'bg-white text-emerald-700 border-white shadow-lg scale-105' : 'bg-emerald-800/50 text-emerald-100 border-emerald-600/30'}`}><Percent size={14} /> Porcentaje</button>
-                    <button onClick={() => setOperation({...operation, method: 'fijo'})} className={`py-3 rounded-xl text-[10px] font-black uppercase flex items-center justify-center gap-2 transition-all border-2 ${operation.method === 'fijo' ? 'bg-white text-emerald-700 border-white shadow-lg scale-105' : 'bg-emerald-800/50 text-emerald-100 border-emerald-600/30'}`}><DollarSign size={14} /> Valor Fijo</button>
+                    <button onClick={() => setOperation({...operation, method: 'fijo'})} className={`py-3 rounded-xl text-[10px] font-black uppercase flex items-center justify-center gap-2 transition-all border-2 ${operation.method === 'fijo' ? 'bg-white text-emerald-700 border-white shadow-lg scale-105' : 'bg-emerald-800/50 text-emerald-100 border-emerald-600/30'}`}><DollarSign size={14} /> Reemplazo Fijo</button>
                   </div>
                 </div>
               </div>
 
               <div className="flex flex-col md:flex-row gap-4 items-center bg-black/10 p-4 rounded-[2rem] border border-white/5">
-                <div className="flex bg-emerald-900/50 p-1 rounded-2xl w-full md:w-auto">
-                  <button onClick={() => setOperation({...operation, type: 'aumento'})} className={`flex-1 md:px-8 py-3.5 rounded-xl text-[10px] font-black uppercase transition-all ${operation.type === 'aumento' ? 'bg-emerald-500 text-white shadow-lg' : 'text-emerald-300'}`}>Aumento (+)</button>
-                  <button onClick={() => setOperation({...operation, type: 'descuento'})} className={`flex-1 md:px-8 py-3.5 rounded-xl text-[10px] font-black uppercase transition-all ${operation.type === 'descuento' ? 'bg-rose-500 text-white shadow-lg' : 'text-emerald-300'}`}>Baja (-)</button>
-                </div>
+                {operation.method === 'porcentaje' && (
+                  <div className="flex bg-emerald-900/50 p-1 rounded-2xl w-full md:w-auto">
+                    <button onClick={() => setOperation({...operation, type: 'aumento'})} className={`flex-1 md:px-8 py-3.5 rounded-xl text-[10px] font-black uppercase transition-all ${operation.type === 'aumento' ? 'bg-emerald-500 text-white shadow-lg' : 'text-emerald-300'}`}>Aumento (+)</button>
+                    <button onClick={() => setOperation({...operation, type: 'descuento'})} className={`flex-1 md:px-8 py-3.5 rounded-xl text-[10px] font-black uppercase transition-all ${operation.type === 'descuento' ? 'bg-rose-500 text-white shadow-lg' : 'text-emerald-300'}`}>Baja (-)</button>
+                  </div>
+                )}
                 <div className="relative flex-1 w-full">
-                  <input type="number" value={operation.value} onChange={e => setOperation({...operation, value: e.target.value})} placeholder={operation.method === 'porcentaje' ? "Ej: 15" : "Monto en pesos"} className="w-full pl-6 pr-14 py-4 bg-white text-slate-900 rounded-2xl font-black text-xl outline-none shadow-2xl" />
+                  <input type="number" value={operation.value} onChange={e => setOperation({...operation, value: e.target.value})} placeholder={operation.method === 'porcentaje' ? "Ej: 15" : "Nuevo Precio en Pesos"} className="w-full pl-6 pr-14 py-4 bg-white text-slate-900 rounded-2xl font-black text-xl outline-none shadow-2xl" />
                   <div className="absolute right-6 top-1/2 -translate-y-1/2 text-slate-200">{operation.method === 'porcentaje' ? <Percent size={24} /> : <DollarSign size={24} />}</div>
                 </div>
               </div>
             </div>
           </section>
 
-          {/* 4. VISTA PREVIA DE DATOS MODIFICADOS (DENTRO DEL FORMULARIO) */}
           <section className="space-y-4">
             <div className="flex items-center gap-2 ml-2">
                <Eye size={14} className="text-slate-400" />

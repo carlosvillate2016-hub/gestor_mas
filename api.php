@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v106) - FIX PRIMARY KEY PRIORITY
+ * GESTOR_MAS - API Bridge (v107) - ADD MASS PRICE UPDATE
  */
 ob_start();
 error_reporting(E_ALL);
@@ -33,7 +33,7 @@ try {
     require_once 'db_connect.php';
     if (!isset($pdo)) throw new Exception("Conexión no disponible.");
 
-    if ($action === 'test') sendJson(["status" => "online", "v" => 106]);
+    if ($action === 'test') sendJson(["status" => "online", "v" => 107]);
 
     $adminId = (string)$providedAdminId;
     if (empty($adminId) || $adminId === 'undefined') {
@@ -80,6 +80,34 @@ try {
         sendJson($res);
     }
 
+    if ($action === 'update_prices') {
+        $articleIds = $input['articleIds'] ?? [];
+        $target = $input['target'] ?? 'costo';
+        $method = $input['method'] ?? 'porcentaje';
+        $type = $input['type'] ?? 'aumento';
+        $val = floatval($input['value'] ?? 0);
+        $tableName = 'articulo' . $suffix;
+
+        if (empty($articleIds)) sendJson(["error" => "No se seleccionaron artículos"], 400);
+
+        $idsString = implode(',', array_map('intval', $articleIds));
+        
+        if ($method === 'porcentaje') {
+            $factor = ($type === 'aumento') ? (1 + $val/100) : (1 - $val/100);
+            if ($target === 'costo') $sql = "UPDATE `$tableName` SET costo = costo * $factor, precio_venta = (costo * $factor) * (1 + porcentaje/100) WHERE id IN ($idsString)";
+            else if ($target === 'precio_venta') $sql = "UPDATE `$tableName` SET precio_venta = precio_venta * $factor, porcentaje = ((precio_venta * $factor / NULLIF(costo, 0)) - 1) * 100 WHERE id IN ($idsString)";
+            else $sql = "UPDATE `$tableName` SET costo = costo * $factor, precio_venta = precio_venta * $factor WHERE id IN ($idsString)";
+        } else {
+            // VALOR FIJO: REEMPLAZA EL VALOR (No suma)
+            if ($target === 'costo') $sql = "UPDATE `$tableName` SET costo = $val, precio_venta = $val * (1 + porcentaje/100) WHERE id IN ($idsString)";
+            else if ($target === 'precio_venta') $sql = "UPDATE `$tableName` SET precio_venta = $val, porcentaje = (($val / NULLIF(costo, 0)) - 1) * 100 WHERE id IN ($idsString)";
+            else $sql = "UPDATE `$tableName` SET costo = $val, precio_venta = $val WHERE id IN ($idsString)";
+        }
+
+        $pdo->exec($sql);
+        sendJson(["status" => "success"]);
+    }
+
     if (!empty($baseTable)) {
         $nameMap = [
             'articulos'=>'articulo', 'presupuestos'=>'presupuesto', 'pedidos'=>'pedidos', 
@@ -96,7 +124,6 @@ try {
         $qCols = $pdo->query("DESCRIBE `$tableName` ");
         $validCols = $qCols->fetchAll(PDO::FETCH_COLUMN);
         
-        // CORRECCIÓN: Priorizar 'id' siempre. 'presupuesto_id' es solo llave para la tabla presupuestos.
         $idField = in_array('id', $validCols) ? 'id' : (in_array('presupuesto_id', $validCols) ? 'presupuesto_id' : 'admin_id');
 
         if ($action === 'save') {
