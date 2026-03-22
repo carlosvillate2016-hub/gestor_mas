@@ -144,7 +144,7 @@ const App: React.FC = () => {
     if (!session?.admin_id) return;
     setIsSyncing(true);
     try {
-      // 1. Guardar el registro principal (Venta/Presupuesto)
+      // 1. Guardar el registro principal
       const res = await fetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, { 
         method: 'POST', 
         headers: { 'Content-Type': 'application/json' }, 
@@ -155,44 +155,35 @@ const App: React.FC = () => {
       
       // 2. LÓGICA AUTOMÁTICA DE PEDIDOS: Solo para nuevas ventas
       if (table === 'presupuestos' && !payload.presupuesto_id) {
-        const saleId = result.last_id; // ID de la venta recién creada
+        const saleId = result.last_id;
         const items = payload.items || [];
-        
-        // Agrupar items por proveedor para generar pedidos individuales
         const byProvider: Record<string, any[]> = {};
         
         items.forEach((it: any) => {
-          // Intentar obtener el proveedor del ítem o buscarlo en el inventario si falta
           let provName = it.proveedor;
           const artInfo = data.articles.find((a: any) => String(a.id) === String(it.articleId));
-          
-          if (!provName || provName === 'S/D') {
+          if (!provName || provName === 'S/D' || provName === 'MANUAL') {
             provName = artInfo?.proveedor || 'S/D';
           }
 
-          if (!byProvider[provName]) byProvider[provName] = [];
-          
-          // Usar el costo real del inventario para el pedido al proveedor
-          const costoReal = artInfo ? Number(artInfo.costo) : Number(it.precioUnitario);
-
-          byProvider[provName].push({
-            articleId: it.articleId,
-            descripcion: it.descripcion,
-            cantidad: it.cantidad,
-            bultos: it.bultos,
-            costo_unitario: costoReal,
-            total_costo: Math.round(Number(it.cantidad) * costoReal * 100) / 100,
-            categoria: it.categoria || artInfo?.categoria || 'S/C'
-          });
+          if (provName && provName !== 'S/D' && provName !== 'MANUAL') {
+            if (!byProvider[provName]) byProvider[provName] = [];
+            const costoReal = artInfo ? Number(artInfo.costo) : Number(it.precioUnitario);
+            byProvider[provName].push({
+              articleId: it.articleId,
+              descripcion: it.descripcion,
+              cantidad: it.cantidad,
+              bultos: it.bultos,
+              costo_unitario: costoReal,
+              total_costo: Math.round(Number(it.cantidad) * costoReal * 100) / 100,
+              categoria: it.categoria || artInfo?.categoria || 'S/C'
+            });
+          }
         });
 
-        // Crear un pedido en pedidos_j por cada proveedor detectado
+        let ordersCreated = 0;
         for (const [provName, provItems] of Object.entries(byProvider)) {
-          // Omitir ítems manuales o sin proveedor asignado para no ensuciar pedidos
-          if (provName === 'MANUAL' || provName === 'S/D' || !provName) continue;
-          
           const provObj = data.providers.find((p: any) => p.razon_social === provName);
-          
           const pedidoPayload = {
             proveedor: provName,
             proveedor_id: provObj?.id || null,
@@ -203,17 +194,18 @@ const App: React.FC = () => {
             total: Math.round(provItems.reduce((acc, i) => acc + i.total_costo, 0) * 100) / 100,
             estado: 'A Pagar',
             items: provItems,
-            presupuesto_id: saleId, // REFERENCIA CRUCIAL A LA VENTA
+            presupuesto_id: saleId,
             admin_id: session.admin_id
           };
 
-          // Guardar en la tabla pedidos (que la API mapeará a pedidos_j)
           await fetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, { 
             method: 'POST', 
             headers: { 'Content-Type': 'application/json' }, 
             body: JSON.stringify(pedidoPayload) 
           });
+          ordersCreated++;
         }
+        if (ordersCreated > 0) addToast(`${ordersCreated} pedidos generados`);
       }
 
       setIsCreating(false); 
