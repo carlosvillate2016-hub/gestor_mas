@@ -25,7 +25,7 @@ import { Menu, RefreshCw, Loader2, LogOut, Printer, TrendingUp } from 'lucide-re
 import { generateSalesPDF } from './lib/salesPdfGenerator';
 
 const API_URL = './api.php';
-const INACTIVITY_LIMIT = 15 * 60 * 1000;
+const INACTIVITY_LIMIT = 30 * 60 * 1000; // Aumentado a 30 minutos
 
 const getArgentinaDate = () => {
   return new Intl.DateTimeFormat('sv-SE', { 
@@ -48,7 +48,7 @@ const App: React.FC = () => {
   const inactivityTimer = useRef<any>(null);
 
   const handleLogout = useCallback(() => {
-    sessionStorage.removeItem('gestor_mas_session');
+    localStorage.removeItem('gestor_mas_session');
     setSession(null);
     if (inactivityTimer.current) clearTimeout(inactivityTimer.current);
   }, []);
@@ -107,13 +107,13 @@ const App: React.FC = () => {
   }, [session]);
 
   useEffect(() => {
-    const saved = sessionStorage.getItem('gestor_mas_session');
+    const saved = localStorage.getItem('gestor_mas_session');
     if (saved) { 
       try { 
         const u = JSON.parse(saved); 
         if (u?.admin_id) setSession(u); 
       } catch (e) { 
-        sessionStorage.removeItem('gestor_mas_session'); 
+        localStorage.removeItem('gestor_mas_session'); 
       } 
     }
     setIsAuthChecking(false);
@@ -126,7 +126,7 @@ const App: React.FC = () => {
     setIsSyncing(true);
     try {
       const preparedPayload = { ...payload, admin_id: session.admin_id };
-      const rawItems = preparedPayload.items; // Guardar copia del array antes de stringificar
+      const rawItems = preparedPayload.items;
 
       if (preparedPayload.items && Array.isArray(preparedPayload.items)) {
         preparedPayload.items = JSON.stringify(preparedPayload.items);
@@ -141,7 +141,6 @@ const App: React.FC = () => {
       const result = await res.json();
       if (result.error) throw new Error(`Error principal: ${result.error}`);
       
-      // LÓGICA DE PEDIDOS AUTOMÁTICOS (Nuevos y Ediciones)
       if (table === 'presupuestos') {
         const saleId = payload.presupuesto_id || result.last_id;
         const itemsList = Array.isArray(rawItems) ? rawItems : [];
@@ -169,11 +168,8 @@ const App: React.FC = () => {
           }
         });
 
-        // Actualizar o crear pedidos por proveedor
         for (const [provName, provItems] of Object.entries(byProvider)) {
           const provObj = data.providers.find((p: any) => p.razon_social === provName);
-          
-          // Buscar si ya existía un pedido de este proveedor para esta venta
           const existingOrder = data.orders.find((o: any) => 
             Number(o.presupuesto_id) === Number(saleId) && o.proveedor === provName
           );
@@ -183,7 +179,7 @@ const App: React.FC = () => {
             method: 'POST', 
             headers: { 'Content-Type': 'application/json' }, 
             body: JSON.stringify({
-              id: existingOrder?.id || null, // Si existe, actualiza. Si no, crea.
+              id: existingOrder?.id || null,
               proveedor: provName,
               proveedor_id: provObj?.id || null,
               proveedor_telefono: provObj?.telefono || '',
@@ -199,7 +195,6 @@ const App: React.FC = () => {
           });
         }
 
-        // Eliminar pedidos de proveedores que ya no están en la lista de ítems corregida
         const currentProviders = Object.keys(byProvider);
         const ordersToDelete = data.orders.filter((o: any) => 
           Number(o.presupuesto_id) === Number(saleId) && !currentProviders.includes(o.proveedor)
@@ -244,7 +239,6 @@ const App: React.FC = () => {
     try {
       await fetch(`${API_URL}?action=delete&table=${table}&id=${id}&admin_id=${session.admin_id}`);
       
-      // Si borramos un presupuesto, borrar sus pedidos asociados
       if (table === 'presupuestos') {
         const linkedOrders = data.orders.filter((o: any) => Number(o.presupuesto_id) === Number(id));
         for (const lo of linkedOrders) {
@@ -262,7 +256,7 @@ const App: React.FC = () => {
   };
 
   if (isAuthChecking) return <div className="h-screen w-full flex items-center justify-center bg-[#F3CF7A]"><Loader2 className="animate-spin text-emerald-700" size={64} /></div>;
-  if (!session) return <LoginForm onLoginSuccess={(u) => { sessionStorage.setItem('gestor_mas_session', JSON.stringify(u)); setSession(u); }} />;
+  if (!session) return <LoginForm onLoginSuccess={(u) => { localStorage.setItem('gestor_mas_session', JSON.stringify(u)); setSession(u); }} />;
 
   return (
     <div className="h-screen w-full flex bg-[#F3CF7A] overflow-hidden">
@@ -303,7 +297,7 @@ const App: React.FC = () => {
                 {currentView === ViewState.PROVEEDORES && <GenericTable title="Proveedores" columns={['Nombre', 'Dirección', 'Teléfono', 'Localidad', 'Forma de Pago']} data={data.providers} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('proveedores', it.id, it.razon_social)} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}
                 {currentView === ViewState.AGENTE_MANTENIMIENTO && <GenericTable title="Agentes" columns={['Nombre', 'Zona', 'Comision']} data={data.agents} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('agentes', it.id, it.nombre)} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}
                 {currentView === ViewState.TRANSPORTISTA && <GenericTable title="Transportistas" columns={['Empresa', 'Telefono', 'Patente']} data={data.transporters} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('transportistas', it.id, it.empresa)} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}
-                {currentView === ViewState.USUARIOS && <GenericTable title="Usuarios" columns={['Nombre', 'Email', 'Rol']} data={data.users} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => openDeleteConfirm('usuarios', it.id, it.username)} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}
+                {currentView === ViewState.USUARIOS && <UserForm onCancel={() => {setIsCreating(false); setEditingItem(null);}} initialData={editingItem} onSave={(p:any) => handleSave('usuarios', p)} />}
                 {currentView === ViewState.CAJA && <CajaView budgets={data.budgets} />}
                 {currentView === ViewState.ESTADISTICAS && <StatisticsView budgets={data.budgets} articles={data.articles} orders={data.orders} clients={data.clients} providers={data.providers} />}
                 {currentView === ViewState.AGENTE && <AiAssistant businessData={data} />}
