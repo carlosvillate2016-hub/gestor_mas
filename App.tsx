@@ -61,22 +61,17 @@ const App: React.FC = () => {
 
   useEffect(() => {
     const events = ['mousedown', 'mousemove', 'keypress', 'scroll', 'touchstart'];
-    const handleVisibilityChange = () => { if (document.visibilityState === 'hidden') handleLogout(); };
-    const handleBeforeUnload = () => handleLogout();
+    // SE ELIMINAN LOS LISTENERS DE VISIBILITY Y UNLOAD PARA MANTENER SESIÓN AL CAMBIAR DE VENTANA
 
     if (session) {
       resetInactivityTimer();
       events.forEach(e => window.addEventListener(e, resetInactivityTimer));
-      document.addEventListener('visibilitychange', handleVisibilityChange);
-      window.addEventListener('beforeunload', handleBeforeUnload);
     }
     return () => {
       events.forEach(e => window.removeEventListener(e, resetInactivityTimer));
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('beforeunload', handleBeforeUnload);
       if (inactivityTimer.current) clearTimeout(inactivityTimer.current);
     };
-  }, [session, resetInactivityTimer, handleLogout]);
+  }, [session, resetInactivityTimer]);
 
   const [deleteConfirm, setDeleteConfirm] = useState<{
     isOpen: boolean; table: string; id: any; title: string; message: string;
@@ -110,7 +105,8 @@ const App: React.FC = () => {
   }, [session]);
 
   useEffect(() => {
-    sessionStorage.removeItem('gestor_mas_session');
+    const saved = sessionStorage.getItem('gestor_mas_session');
+    if (saved) setSession(JSON.parse(saved));
     setIsAuthChecking(false);
   }, []);
 
@@ -121,13 +117,11 @@ const App: React.FC = () => {
     setIsSyncing(true);
     try {
       const preparedPayload = { ...payload, admin_id: session.admin_id };
-      const rawItems = preparedPayload.items;
       if (preparedPayload.items && Array.isArray(preparedPayload.items)) {
         preparedPayload.items = JSON.stringify(preparedPayload.items);
       }
 
-      const mainSaveUrl = `${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`;
-      const res = await fetch(mainSaveUrl, { 
+      const res = await fetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, { 
         method: 'POST', 
         headers: { 'Content-Type': 'application/json' }, 
         body: JSON.stringify(preparedPayload) 
@@ -135,110 +129,6 @@ const App: React.FC = () => {
       const result = await res.json();
       if (result.error) throw new Error(`Error: ${result.error}`);
       
-      if (table === 'presupuestos') {
-        const saleId = Number(payload.presupuesto_id || result.last_id);
-        
-        // 1. LIMPIEZA: Quitar artículos de esta venta de CUALQUIER pedido previo
-        for (const order of data.orders) {
-          let orderItems = [];
-          try { orderItems = typeof order.items === 'string' ? JSON.parse(order.items) : (order.items || []); } catch(e) { orderItems = []; }
-          
-          const filteredItems = orderItems.filter((it: any) => Number(it.origin_sale_id) !== saleId);
-          
-          if (filteredItems.length !== orderItems.length) {
-            if (filteredItems.length === 0) {
-              await fetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
-            } else {
-              const newTotal = filteredItems.reduce((acc: number, it: any) => acc + (Number(it.total_costo) || 0), 0);
-              await fetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ ...order, items: JSON.stringify(filteredItems), total: Math.round(newTotal * 100) / 100 })
-              });
-            }
-          }
-        }
-
-        // 2. CONSOLIDACIÓN: Agrupar nuevos artículos por proveedor
-        const budgetItems = Array.isArray(rawItems) ? rawItems : [];
-        const byProvider: Record<number, any[]> = {};
-        
-        budgetItems.forEach((it: any) => {
-          const artInfo = data.articles.find((a: any) => String(a.id) === String(it.articleId));
-          const provName = artInfo?.proveedor || it.proveedor;
-          const provObj = data.providers.find((p: any) => p.razon_social === provName);
-          
-          if (provObj?.id) {
-            const pid = Number(provObj.id);
-            if (!byProvider[pid]) byProvider[pid] = [];
-            const costoReal = artInfo ? Number(artInfo.costo) : Number(it.precioUnitario);
-            byProvider[pid].push({
-              articleId: it.articleId,
-              descripcion: it.descripcion,
-              cantidad: Number(it.cantidad),
-              bultos: it.bultos,
-              costo_unitario: costoReal,
-              total_costo: Math.round(Number(it.cantidad) * costoReal * 100) / 100,
-              categoria: it.categoria || artInfo?.categoria || 'S/C',
-              origin_sale_id: saleId // Marca de origen para futuras ediciones
-            });
-          }
-        });
-
-        // 3. ACTUALIZAR O CREAR PEDIDOS
-        for (const [provId, newProvItems] of Object.entries(byProvider)) {
-          const pid = Number(provId);
-          const targetDate = payload.fecha || getArgentinaDate();
-          
-          // Buscar si ya existe un pedido para este proveedor en esta fecha (estado A Pagar)
-          // Refrescamos localmente los pedidos para considerar cambios previos en el bucle
-          const existingOrder = data.orders.find((o: any) => 
-            Number(o.proveedor_id) === pid && o.fecha === targetDate && o.estado === 'A Pagar'
-          );
-
-          let finalItems = [];
-          let orderToSave: any;
-
-          if (existingOrder) {
-            try { finalItems = typeof existingOrder.items === 'string' ? JSON.parse(existingOrder.items) : (existingOrder.items || []); } catch(e) { finalItems = []; }
-            
-            // Fusión: sumar si es el mismo artículo
-            newProvItems.forEach(newItem => {
-              const idx = finalItems.findIndex((it: any) => String(it.articleId) === String(newItem.articleId) && Number(it.origin_sale_id) === saleId);
-              if (idx > -1) {
-                finalItems[idx].cantidad += newItem.cantidad;
-                finalItems[idx].total_costo = Math.round(finalItems[idx].cantidad * finalItems[idx].costo_unitario * 100) / 100;
-              } else {
-                finalItems.push(newItem);
-              }
-            });
-            orderToSave = { ...existingOrder, items: JSON.stringify(finalItems) };
-          } else {
-            const provObj = data.providers.find((p: any) => Number(p.id) === pid);
-            orderToSave = {
-              id: null,
-              proveedor: provObj?.razon_social,
-              proveedor_id: pid,
-              proveedor_telefono: provObj?.telefono || '',
-              proveedor_direccion: provObj?.direccion || '',
-              proveedor_localidad: provObj?.localidad || '',
-              fecha: targetDate,
-              estado: 'A Pagar',
-              items: JSON.stringify(newProvItems),
-              admin_id: session.admin_id
-            };
-            finalItems = newProvItems;
-          }
-
-          orderToSave.total = Math.round(finalItems.reduce((acc: number, it: any) => acc + (Number(it.total_costo) || 0), 0) * 100) / 100;
-          await fetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(orderToSave)
-          });
-        }
-      }
-
       setIsCreating(false); 
       setEditingItem(null); 
       addToast("Operación realizada con éxito");
@@ -259,6 +149,7 @@ const App: React.FC = () => {
       if (result.error) throw new Error(result.error);
       addToast("Actualización completada");
       await syncData();
+      // NO CERRAMOS EL PANEL AUTOMÁTICAMENTE
     } catch (e: any) { addToast(e.message, "error"); } finally { setIsSyncing(false); }
   };
 
@@ -268,24 +159,6 @@ const App: React.FC = () => {
     setIsSyncing(true); setDeleteConfirm(prev => ({ ...prev, isOpen: false }));
     try {
       await fetch(`${API_URL}?action=delete&table=${table}&id=${id}&admin_id=${session.admin_id}`);
-      if (table === 'presupuestos') {
-        for (const order of data.orders) {
-          let orderItems = [];
-          try { orderItems = typeof order.items === 'string' ? JSON.parse(order.items) : (order.items || []); } catch(e) {}
-          const filtered = orderItems.filter((it: any) => Number(it.origin_sale_id) !== Number(id));
-          if (filtered.length !== orderItems.length) {
-            if (filtered.length === 0) await fetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
-            else {
-              const newT = filtered.reduce((a: number, i: any) => a + (Number(i.total_costo) || 0), 0);
-              await fetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ ...order, items: JSON.stringify(filtered), total: Math.round(newT * 100) / 100 })
-              });
-            }
-          }
-        }
-      }
       addToast("Eliminado correctamente");
       await syncData();
     } catch (e: any) { addToast(e.message, "error"); } finally { setIsSyncing(false); }

@@ -1,4 +1,3 @@
-Valor Nuevo' y calcula las dependencias automáticas (ej: si cambia el costo, se previsualiza el nuevo precio de venta manteniendo el margen).">
 import React, { useState, useMemo, useEffect } from 'react';
 import { 
   X, DollarSign, Percent, TrendingUp, Filter, 
@@ -29,6 +28,15 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
 
   const [selectedArticleIds, setSelectedArticleIds] = useState<Set<string>>(new Set());
   const [isProcessing, setIsProcessing] = useState(false);
+
+  const isFixedMode = operation.method === 'fijo';
+
+  // Si entra en modo fijo, forzamos el target a costo
+  useEffect(() => {
+    if (isFixedMode) {
+      setOperation(prev => ({ ...prev, target: 'costo' }));
+    }
+  }, [isFixedMode]);
 
   const hasFiltersActive = useMemo(() => {
     return filters.proveedor !== '' || filters.categoria !== '' || filters.search.trim() !== '';
@@ -77,7 +85,6 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
     }
   };
 
-  // Lógica de cálculo para la vista previa (espejo de api.php)
   const getNewValues = (art: any) => {
     const val = Number(operation.value) || 0;
     let newCosto = Number(art.costo);
@@ -99,16 +106,10 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
         newVenta = Number(art.precio_venta) * factor;
       }
     } else {
-      // REEMPLAZO FIJO
-      if (operation.target === 'costo') {
-        newCosto = val;
-        newVenta = val * (1 + margin / 100);
-      } else if (operation.target === 'precio_venta') {
-        newVenta = val;
-      } else {
-        newCosto = val;
-        newVenta = val;
-      }
+      // REEMPLAZO FIJO: Solo Costo (según requerimiento)
+      newCosto = val;
+      // Recalcular venta con margen actual y REDONDEAR
+      newVenta = Math.round(val * (1 + margin / 100));
     }
 
     return { newCosto, newVenta };
@@ -133,7 +134,7 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
         ...operation,
         value: Number(operation.value)
       });
-      onCancel();
+      // NO CERRAMOS AUTOMÁTICAMENTE
     } catch (e) {
       console.error(e);
     } finally {
@@ -279,15 +280,17 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
             </div>
             <div className="bg-emerald-700 p-6 lg:p-8 rounded-[3rem] text-white shadow-xl space-y-6">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="space-y-3">
-                  <label className="text-[9px] font-black uppercase tracking-widest text-emerald-200 ml-1">Valor a modificar</label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {[{id:'costo',l:'Costo'},{id:'precio_venta',l:'Venta'},{id:'ambos',l:'Ambos'}].map(t => (
-                      <button key={t.id} onClick={() => setOperation({...operation, target: t.id})} className={`py-3 rounded-xl text-[10px] font-black uppercase transition-all border-2 ${operation.target === t.id ? 'bg-white text-emerald-700 border-white shadow-lg scale-105' : 'bg-emerald-800/50 text-emerald-100 border-emerald-600/30'}`}>{t.l}</button>
-                    ))}
+                {!isFixedMode && (
+                  <div className="space-y-3">
+                    <label className="text-[9px] font-black uppercase tracking-widest text-emerald-200 ml-1">Valor a modificar</label>
+                    <div className="grid grid-cols-3 gap-2">
+                      {[{id:'costo',l:'Costo'},{id:'precio_venta',l:'Venta'},{id:'ambos',l:'Ambos'}].map(t => (
+                        <button key={t.id} onClick={() => setOperation({...operation, target: t.id})} className={`py-3 rounded-xl text-[10px] font-black uppercase transition-all border-2 ${operation.target === t.id ? 'bg-white text-emerald-700 border-white shadow-lg scale-105' : 'bg-emerald-800/50 text-emerald-100 border-emerald-600/30'}`}>{t.l}</button>
+                      ))}
+                    </div>
                   </div>
-                </div>
-                <div className="space-y-3">
+                )}
+                <div className={`space-y-3 ${isFixedMode ? 'md:col-span-2' : ''}`}>
                   <label className="text-[9px] font-black uppercase tracking-widest text-emerald-200 ml-1">Modalidad</label>
                   <div className="grid grid-cols-2 gap-2">
                     <button onClick={() => setOperation({...operation, method: 'porcentaje'})} className={`py-3 rounded-xl text-[10px] font-black uppercase flex items-center justify-center gap-2 transition-all border-2 ${operation.method === 'porcentaje' ? 'bg-white text-emerald-700 border-white shadow-lg scale-105' : 'bg-emerald-800/50 text-emerald-100 border-emerald-600/30'}`}><Percent size={14} /> Porcentaje</button>
@@ -297,10 +300,14 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
               </div>
 
               <div className="flex flex-col md:flex-row gap-4 items-center bg-black/10 p-4 rounded-[2rem] border border-white/5">
-                {operation.method === 'porcentaje' && (
+                {!isFixedMode ? (
                   <div className="flex bg-emerald-900/50 p-1 rounded-2xl w-full md:w-auto">
                     <button onClick={() => setOperation({...operation, type: 'aumento'})} className={`flex-1 md:px-8 py-3.5 rounded-xl text-[10px] font-black uppercase transition-all ${operation.type === 'aumento' ? 'bg-emerald-500 text-white shadow-lg' : 'text-emerald-300'}`}>Aumento (+)</button>
                     <button onClick={() => setOperation({...operation, type: 'descuento'})} className={`flex-1 md:px-8 py-3.5 rounded-xl text-[10px] font-black uppercase transition-all ${operation.type === 'descuento' ? 'bg-rose-500 text-white shadow-lg' : 'text-emerald-300'}`}>Baja (-)</button>
+                  </div>
+                ) : (
+                  <div className="px-6 py-3.5 bg-blue-600 text-white rounded-xl text-[10px] font-black uppercase shadow-lg">
+                     Modificado x Costo Fijo
                   </div>
                 )}
                 <div className="relative flex-1 w-full">

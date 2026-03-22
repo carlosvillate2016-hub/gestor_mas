@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v108) - FIX MASS PRICE UPDATE (REPLACE VS SUM)
+ * GESTOR_MAS - API Bridge (v109) - FIX MASS PRICE UPDATE (ROUNDING & FIXED COST LOGIC)
  */
 ob_start();
 error_reporting(E_ALL);
@@ -33,7 +33,7 @@ try {
     require_once 'db_connect.php';
     if (!isset($pdo)) throw new Exception("Conexión no disponible.");
 
-    if ($action === 'test') sendJson(["status" => "online", "v" => 108]);
+    if ($action === 'test') sendJson(["status" => "online", "v" => 109]);
 
     $adminId = (string)$providedAdminId;
     if (empty($adminId) || $adminId === 'undefined') {
@@ -95,21 +95,16 @@ try {
         if ($method === 'porcentaje') {
             $factor = ($type === 'aumento') ? (1 + $val/100) : (1 - $val/100);
             if ($target === 'costo') {
-                $sql = "UPDATE `$tableName` SET costo = costo * $factor, precio_venta = (costo * $factor) * (1 + porcentaje/100) WHERE id IN ($idsString) AND admin_id = '$adminId'";
+                $sql = "UPDATE `$tableName` SET costo = costo * $factor, precio_venta = ROUND((costo * $factor) * (1 + porcentaje/100), 0) WHERE id IN ($idsString) AND admin_id = '$adminId'";
             } else if ($target === 'precio_venta') {
-                $sql = "UPDATE `$tableName` SET precio_venta = precio_venta * $factor, porcentaje = ((precio_venta * $factor / NULLIF(costo, 0)) - 1) * 100 WHERE id IN ($idsString) AND admin_id = '$adminId'";
+                $sql = "UPDATE `$tableName` SET precio_venta = ROUND(precio_venta * $factor, 0), porcentaje = ((ROUND(precio_venta * $factor, 0) / NULLIF(costo, 0)) - 1) * 100 WHERE id IN ($idsString) AND admin_id = '$adminId'";
             } else {
-                $sql = "UPDATE `$tableName` SET costo = costo * $factor, precio_venta = precio_venta * $factor WHERE id IN ($idsString) AND admin_id = '$adminId'";
+                $sql = "UPDATE `$tableName` SET costo = costo * $factor, precio_venta = ROUND(precio_venta * $factor, 0) WHERE id IN ($idsString) AND admin_id = '$adminId'";
             }
         } else {
-            // REEMPLAZO FIJO: Se usa el valor directo ($val)
-            if ($target === 'costo') {
-                $sql = "UPDATE `$tableName` SET costo = $val, precio_venta = $val * (1 + porcentaje/100) WHERE id IN ($idsString) AND admin_id = '$adminId'";
-            } else if ($target === 'precio_venta') {
-                $sql = "UPDATE `$tableName` SET precio_venta = $val, porcentaje = (($val / NULLIF(costo, 0)) - 1) * 100 WHERE id IN ($idsString) AND admin_id = '$adminId'";
-            } else {
-                $sql = "UPDATE `$tableName` SET costo = $val, precio_venta = $val WHERE id IN ($idsString) AND admin_id = '$adminId'";
-            }
+            // REEMPLAZO FIJO: Solo Costo (según requerimiento)
+            // Se actualiza el costo y se recalcula la venta con el margen actual, redondeando a 0 decimales.
+            $sql = "UPDATE `$tableName` SET costo = $val, precio_venta = ROUND($val * (1 + porcentaje/100), 0) WHERE id IN ($idsString) AND admin_id = '$adminId'";
         }
 
         $pdo->exec($sql);
