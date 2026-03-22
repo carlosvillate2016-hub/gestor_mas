@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v100) - FIX SYNC 500 ERROR
+ * GESTOR_MAS - API Bridge (v101) - FULL PERSISTENCE & PRICE UPDATES
  */
 ob_start();
 error_reporting(E_ALL);
@@ -34,7 +34,15 @@ try {
     require_once 'db_connect.php';
     if (!isset($pdo)) throw new Exception("Conexión no disponible.");
 
-    if ($action === 'test') sendJson(["status" => "online", "v" => 100]);
+    if ($action === 'test') sendJson(["status" => "online", "v" => 101]);
+
+    // Determinar admin_id y sufijo
+    if (empty($providedAdminId) || $providedAdminId === 'undefined') {
+        $stmt = $pdo->query("SELECT admin_id FROM usuarios WHERE rol = 'Administrador' LIMIT 1");
+        $adminId = $stmt->fetch()['admin_id'] ?? '0ca6373096fdcc9b858b2edc942e0284';
+    } else { $adminId = (string)$providedAdminId; }
+
+    $suffix = ($adminId == '0ca6373096fdcc9b858b2edc942e0284' || $adminId == '1' || $adminId == '573652235') ? '_j' : '_n';
 
     if ($action === 'login') {
         $email = trim($inputNormalized['email'] ?? '');
@@ -47,15 +55,6 @@ try {
         } else { sendJson(["error" => "Credenciales inválidas"], 401); }
     }
 
-    // Determinar admin_id y sufijo
-    if (empty($providedAdminId) || $providedAdminId === 'undefined') {
-        $stmt = $pdo->query("SELECT admin_id FROM usuarios WHERE rol = 'Administrador' LIMIT 1");
-        $adminId = $stmt->fetch()['admin_id'] ?? '0ca6373096fdcc9b858b2edc942e0284';
-    } else { $adminId = (string)$providedAdminId; }
-
-    $suffix = ($adminId == '0ca6373096fdcc9b858b2edc942e0284' || $adminId == '1' || $adminId == '573652235') ? '_j' : '_n';
-
-    // ACCIÓN: SYNC ALL
     if ($action === 'sync_all') {
         $map = [
             'agents' => 'agentes', 'transporters' => 'transportistas', 
@@ -68,18 +67,13 @@ try {
             try {
                 $check = $pdo->query("SHOW TABLES LIKE '$tName'");
                 if ($check->rowCount() == 0) $tName = str_replace(['_j', '_n'], '', $tName);
-                
-                // Obtener columnas para saber si filtrar por admin_id
                 $qCols = $pdo->query("DESCRIBE `$tName` ");
                 $cols = $qCols->fetchAll(PDO::FETCH_COLUMN);
-                
                 $sql = "SELECT * FROM `$tName` WHERE 1=1";
                 $p = [];
                 if (in_array('admin_id', $cols)) { $sql .= " AND admin_id = ?"; $p[] = $adminId; }
-                
                 $idF = in_array('presupuesto_id', $cols) ? 'presupuesto_id' : (in_array('id', $cols) ? 'id' : null);
                 if ($idF) $sql .= " ORDER BY `$idF` DESC";
-                
                 $stmt = $pdo->prepare($sql); $stmt->execute($p);
                 $res[$key] = $stmt->fetchAll() ?: [];
             } catch (Exception $e) { $res[$key] = []; }
@@ -87,7 +81,40 @@ try {
         sendJson($res);
     }
 
-    // ACCIONES DE TABLA INDIVIDUAL (Sólo si $baseTable no está vacío)
+    if ($action === 'update_prices') {
+        $ids = $input['articleIds'] ?? [];
+        $target = $input['target'] ?? 'costo'; // costo, precio_venta, ambos
+        $method = $input['method'] ?? 'porcentaje'; // porcentaje, fijo
+        $type = $input['type'] ?? 'aumento'; // aumento, descuento
+        $value = floatval($input['value'] ?? 0);
+        
+        if (empty($ids) || $value <= 0) sendJson(["error" => "Parámetros insuficientes"], 400);
+        
+        $table = 'articulo' . $suffix;
+        $factor = ($type === 'aumento') ? 1 : -1;
+        
+        foreach ($ids as $id) {
+            if ($method === 'porcentaje') {
+                $multiplier = 1 + ($factor * $value / 100);
+                if ($target === 'costo' || $target === 'ambos') {
+                    $pdo->prepare("UPDATE `$table` SET costo = costo * ? WHERE id = ? AND admin_id = ?")->execute([$multiplier, $id, $adminId]);
+                }
+                if ($target === 'precio_venta' || $target === 'ambos') {
+                    $pdo->prepare("UPDATE `$table` SET precio_venta = precio_venta * ? WHERE id = ? AND admin_id = ?")->execute([$multiplier, $id, $adminId]);
+                }
+            } else {
+                $amount = $factor * $value;
+                if ($target === 'costo' || $target === 'ambos') {
+                    $pdo->prepare("UPDATE `$table` SET costo = GREATEST(0, costo + ?) WHERE id = ? AND admin_id = ?")->execute([$amount, $id, $adminId]);
+                }
+                if ($target === 'precio_venta' || $target === 'ambos') {
+                    $pdo->prepare("UPDATE `$table` SET precio_venta = GREATEST(0, precio_venta + ?) WHERE id = ? AND admin_id = ?")->execute([$amount, $id, $adminId]);
+                }
+            }
+        }
+        sendJson(["status" => "success"]);
+    }
+
     if (!empty($baseTable)) {
         $nameMap = [
             'articulos'=>'articulo', 'presupuestos'=>'presupuesto', 'pedidos'=>'pedidos', 
@@ -103,6 +130,8 @@ try {
 
         $qCols = $pdo->query("DESCRIBE `$tableName` ");
         $validCols = $qCols->fetchAll(PDO::FETCH_COLUMN);
+        
+        // Determinar ID real para la cláusula WHERE
         $idField = in_array('presupuesto_id', $validCols) ? 'presupuesto_id' : (in_array('id', $validCols) ? 'id' : 'admin_id');
 
         if ($action === 'fetch') {
@@ -115,19 +144,22 @@ try {
         }
 
         if ($action === 'save') {
+            // Priorizar el ID que viene en el objeto para saber si es UPDATE
             $idVal = $inputNormalized[$idField] ?? $inputNormalized['id'] ?? null;
             $data = [];
             foreach ($validCols as $col) {
                 $cl = strtolower($col);
-                if ($cl === strtolower($idField) || $cl === 'created_at' || $cl === 'updated_at') continue;
+                if ($cl === strtolower($idField) && ($baseTable === 'presupuestos' || $baseTable === 'articulos')) continue;
+                if ($cl === 'created_at' || $cl === 'updated_at') continue;
                 if ($cl === 'admin_id') { $data[$col] = $adminId; continue; }
+                
                 if (array_key_exists($cl, $inputNormalized)) {
                     $v = $inputNormalized[$cl];
                     $data[$col] = (is_array($v) || is_object($v)) ? json_encode($v) : $v;
                 }
             }
             
-            if ($idVal && $idVal !== 'null' && $idVal !== '') {
+            if ($idVal && $idVal !== 'null' && $idVal !== '' && $baseTable !== 'pedidos') {
                 $sets = []; $p = [];
                 foreach ($data as $c => $v) { $sets[] = "`$c` = ?"; $p[] = $v; }
                 $p[] = $idVal;
@@ -152,8 +184,6 @@ try {
             else $pdo->prepare($sql)->execute([$idD]);
             sendJson(["status" => "success"]);
         }
-    } else {
-        throw new Exception("Acción o tabla no válida.");
     }
 
 } catch (Exception $e) { sendJson(["error" => $e->getMessage()], 500); }
