@@ -151,6 +151,53 @@ const App: React.FC = () => {
       });
       const result = await res.json();
       if (result.error) throw new Error(result.error);
+      
+      // LOGICA AUTOMATICA: Si es un presupuesto nuevo, crear pedidos por proveedor
+      if (table === 'presupuestos' && !payload.presupuesto_id) {
+        const saleId = result.last_id;
+        const items = payload.items || [];
+        
+        // Agrupar items por proveedor
+        const byProvider: Record<string, any[]> = {};
+        items.forEach((it: any) => {
+          const prov = it.proveedor || 'S/D';
+          if (!byProvider[prov]) byProvider[prov] = [];
+          byProvider[prov].push({
+            articleId: it.articleId,
+            descripcion: it.descripcion,
+            cantidad: it.cantidad,
+            bultos: it.bultos,
+            costo_unitario: it.precioUnitario, // Por defecto usamos el precio de la venta como referencia
+            total_costo: it.totalLinea,
+            categoria: it.categoria
+          });
+        });
+
+        // Crear un pedido para cada proveedor
+        for (const [provName, provItems] of Object.entries(byProvider)) {
+          if (provName === 'MANUAL' || provName === 'S/D') continue;
+          
+          const provObj = data.providers.find((p: any) => p.razon_social === provName);
+          const pedidoPayload = {
+            proveedor: provName,
+            proveedor_id: provObj?.id || null,
+            proveedor_telefono: provObj?.telefono || '',
+            proveedor_direccion: provObj?.direccion || '',
+            fecha: payload.fecha || getArgentinaDate(),
+            total: provItems.reduce((acc, i) => acc + i.total_costo, 0),
+            estado: 'A Pagar',
+            items: provItems,
+            presupuesto_id: saleId
+          };
+
+          await fetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, { 
+            method: 'POST', 
+            headers: { 'Content-Type': 'application/json' }, 
+            body: JSON.stringify(pedidoPayload) 
+          });
+        }
+      }
+
       setIsCreating(false); 
       setEditingItem(null); 
       addToast("Operación exitosa");
@@ -223,8 +270,6 @@ const App: React.FC = () => {
                     title="Pedidos Compra" 
                     columns={['Nombre', 'Direccion', 'Total', 'Fecha', 'Estado']} 
                     data={data.orders.filter((o: any) => String(o.fecha || '').split(' ')[0] === selectedOrderDate)} 
-                    onAdd={() => setIsCreating(true)}
-                    addButtonLabel="Nuevo Pedido"
                     onEdit={setEditingItem} 
                     onDelete={(it) => openDeleteConfirm('pedidos', it.id, it.proveedor)} 
                     enableDateFilter={true} 
