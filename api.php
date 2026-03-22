@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v102) - FIXED ORDER PERSISTENCE
+ * GESTOR_MAS - API Bridge (v103) - STABLE ORDER SYNC
  */
 ob_start();
 error_reporting(E_ALL);
@@ -34,7 +34,7 @@ try {
     require_once 'db_connect.php';
     if (!isset($pdo)) throw new Exception("Conexión no disponible.");
 
-    if ($action === 'test') sendJson(["status" => "online", "v" => 102]);
+    if ($action === 'test') sendJson(["status" => "online", "v" => 103]);
 
     // Determinar admin_id y sufijo
     if (empty($providedAdminId) || $providedAdminId === 'undefined') {
@@ -57,24 +57,34 @@ try {
 
     if ($action === 'sync_all') {
         $map = [
-            'agents' => 'agentes', 'transporters' => 'transportistas', 
-            'clients' => 'clientes' . $suffix, 'providers' => 'proveedores' . $suffix, 
-            'articles' => 'articulo' . $suffix, 'budgets' => 'presupuesto' . $suffix, 
-            'orders' => 'pedidos' . $suffix, 'users' => 'usuarios', 'empresa' => 'empresa'
+            'agents' => 'agentes', 
+            'transporters' => 'transportistas', 
+            'clients' => 'clientes' . $suffix, 
+            'providers' => 'proveedores' . $suffix, 
+            'articles' => 'articulo' . $suffix, 
+            'budgets' => 'presupuesto' . $suffix, 
+            'orders' => 'pedidos' . $suffix, // Crucial: siempre mapear a 'orders' en el frontend
+            'users' => 'usuarios', 
+            'empresa' => 'empresa'
         ];
         $res = [];
         foreach ($map as $key => $tName) {
             try {
                 $check = $pdo->query("SHOW TABLES LIKE '$tName'");
                 if ($check->rowCount() == 0) $tName = str_replace(['_j', '_n'], '', $tName);
+                
                 $qCols = $pdo->query("DESCRIBE `$tName` ");
                 $cols = $qCols->fetchAll(PDO::FETCH_COLUMN);
+                
                 $sql = "SELECT * FROM `$tName` WHERE 1=1";
                 $p = [];
                 if (in_array('admin_id', $cols)) { $sql .= " AND admin_id = ?"; $p[] = $adminId; }
+                
                 $idF = in_array('presupuesto_id', $cols) ? 'presupuesto_id' : (in_array('id', $cols) ? 'id' : null);
                 if ($idF) $sql .= " ORDER BY `$idF` DESC";
-                $stmt = $pdo->prepare($sql); $stmt->execute($p);
+                
+                $stmt = $pdo->prepare($sql); 
+                $stmt->execute($p);
                 $res[$key] = $stmt->fetchAll() ?: [];
             } catch (Exception $e) { $res[$key] = []; }
         }
@@ -104,7 +114,6 @@ try {
             $data = [];
             foreach ($validCols as $col) {
                 $cl = strtolower($col);
-                // No enviar el ID si es un INSERT
                 if ($cl === strtolower($idField) && (!$idVal || $idVal === 'null')) continue;
                 if ($cl === 'created_at' || $cl === 'updated_at') continue;
                 if ($cl === 'admin_id') { $data[$col] = $adminId; continue; }
@@ -115,10 +124,7 @@ try {
                 }
             }
             
-            // Forzar INSERT para pedidos nuevos generados desde ventas
-            $isNewOrder = ($baseTable === 'pedidos' && (!$idVal || $idVal === 'null'));
-
-            if ($idVal && $idVal !== 'null' && $idVal !== '' && !$isNewOrder) {
+            if ($idVal && $idVal !== 'null' && $idVal !== '') {
                 $sets = []; $p = [];
                 foreach ($data as $c => $v) { $sets[] = "`$c` = ?"; $p[] = $v; }
                 $p[] = $idVal;
