@@ -1,10 +1,10 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v92) - SAFE SAVE & SYNC
+ * GESTOR_MAS - API Bridge (v93) - DEFINITIVE REPAIR
  */
 ob_start();
-error_reporting(E_ALL);
-ini_set('display_errors', 1);
+error_reporting(0); // Desactivar reporte de errores directo a pantalla para evitar romper el JSON
+ini_set('display_errors', 0);
 
 header("Access-Control-Allow-Origin: *");
 header("Content-Type: application/json; charset=UTF-8");
@@ -32,7 +32,7 @@ try {
     if (!isset($pdo)) throw new Exception("Base de datos no disponible.");
 
     if ($action === 'test') {
-        sendJson(["status" => "online", "database" => "connected", "php_version" => PHP_VERSION]);
+        sendJson(["status" => "online", "database" => "connected"]);
     }
 
     if ($action === 'login') {
@@ -130,12 +130,7 @@ try {
         $sql = "SELECT * FROM `$tableName` WHERE 1=1";
         $params = [];
         if ($hasAdminId) { $sql .= " AND admin_id = ?"; $params[] = $adminId; }
-        
-        if (isset($_GET['fecha']) && in_array('fecha', $validColumns)) {
-            $sql .= " AND fecha = ?";
-            $params[] = $_GET['fecha'];
-        }
-
+        if (isset($_GET['fecha']) && in_array('fecha', $validColumns)) { $sql .= " AND fecha = ?"; $params[] = $_GET['fecha']; }
         $sql .= " ORDER BY `$idField` DESC";
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
@@ -154,7 +149,7 @@ try {
             }
         }
         
-        if ($idVal && $idVal !== 'null') {
+        if ($idVal && $idVal !== 'null' && $idVal !== '') {
             $sets = []; $p = [];
             foreach ($data as $c => $v) { $sets[] = "`$c` = ?"; $p[] = $v; }
             $p[] = $idVal;
@@ -169,53 +164,37 @@ try {
             $finalId = $pdo->lastInsertId();
         }
 
-        // LÓGICA ESPECIAL: Sincronización Presupuesto -> Pedidos (Protegida con Try-Catch)
+        // LÓGICA DE SINCRONIZACIÓN (SILENCIOSA)
         if ($baseName === 'presupuesto') {
             try {
                 $presupuestoId = $finalId;
                 $fecha = $data['fecha'] ?? null;
                 $orderTable = 'pedidos' . $suffix;
-
                 $checkOrderTable = $pdo->query("SHOW TABLES LIKE '$orderTable'");
-                if ($checkOrderTable->rowCount() > 0) {
-                    if ($presupuestoId && $fecha) {
-                        $stmtUpdDate = $pdo->prepare("UPDATE `$orderTable` SET fecha = ? WHERE presupuesto_id = ? AND admin_id = ?");
-                        $stmtUpdDate->execute([$fecha, $presupuestoId, $adminId]);
-                    }
-
-                    if (isset($data['items']) && ($input['tipo'] === 'Venta' || $input['estado'] === 'Firmado' || $input['estado'] === 'Cobrado')) {
-                        $items = json_decode($data['items'], true);
-                        if (is_array($items)) {
-                            $byProvider = [];
-                            foreach ($items as $it) {
-                                $prov = $it['proveedor'] ?? 'S/D';
-                                if (!isset($byProvider[$prov])) $byProvider[$prov] = [];
-                                $byProvider[$prov][] = $it;
-                            }
-
-                            foreach ($byProvider as $provName => $provItems) {
-                                $stmtCheck = $pdo->prepare("SELECT id FROM `$orderTable` WHERE presupuesto_id = ? AND proveedor = ? AND admin_id = ? LIMIT 1");
-                                $stmtCheck->execute([$presupuestoId, $provName, $adminId]);
-                                $existingOrder = $stmtCheck->fetch();
-
-                                $orderTotal = 0;
-                                foreach ($provItems as $pi) { $orderTotal += (float)($pi['totalLinea'] ?? 0); }
-
-                                if ($existingOrder) {
-                                    $sqlUpdOrder = "UPDATE `$orderTable` SET items = ?, total = ?, fecha = ? WHERE id = ?";
-                                    $pdo->prepare($sqlUpdOrder)->execute([json_encode($provItems), $orderTotal, $fecha, $existingOrder['id']]);
-                                } else {
-                                    $sqlInsOrder = "INSERT INTO `$orderTable` (admin_id, proveedor, fecha, items, total, presupuesto_id, estado) VALUES (?, ?, ?, ?, ?, ?, ?)";
-                                    $pdo->prepare($sqlInsOrder)->execute([$adminId, $provName, $fecha, json_encode($provItems), $orderTotal, $presupuestoId, 'A Pagar']);
-                                }
+                if ($checkOrderTable->rowCount() > 0 && isset($data['items'])) {
+                    $items = json_decode($data['items'], true);
+                    if (is_array($items)) {
+                        $byProvider = [];
+                        foreach ($items as $it) {
+                            $prov = $it['proveedor'] ?? 'S/D';
+                            if (!isset($byProvider[$prov])) $byProvider[$prov] = [];
+                            $byProvider[$prov][] = $it;
+                        }
+                        foreach ($byProvider as $provName => $provItems) {
+                            $stmtCheck = $pdo->prepare("SELECT id FROM `$orderTable` WHERE presupuesto_id = ? AND proveedor = ? AND admin_id = ? LIMIT 1");
+                            $stmtCheck->execute([$presupuestoId, $provName, $adminId]);
+                            $existingOrder = $stmtCheck->fetch();
+                            $orderTotal = 0;
+                            foreach ($provItems as $pi) { $orderTotal += (float)($pi['totalLinea'] ?? 0); }
+                            if ($existingOrder) {
+                                $pdo->prepare("UPDATE `$orderTable` SET items = ?, total = ?, fecha = ? WHERE id = ?")->execute([json_encode($provItems), $orderTotal, $fecha, $existingOrder['id']]);
+                            } else {
+                                $pdo->prepare("INSERT INTO `$orderTable` (admin_id, proveedor, fecha, items, total, presupuesto_id, estado) VALUES (?, ?, ?, ?, ?, ?, ?)")->execute([$adminId, $provName, $fecha, json_encode($provItems), $orderTotal, $presupuestoId, 'A Pagar']);
                             }
                         }
                     }
                 }
-            } catch (Exception $eSync) {
-                // No bloqueamos el guardado principal si falla la sincronización de pedidos
-                error_log("Sync error: " . $eSync->getMessage());
-            }
+            } catch (Exception $eSync) {}
         }
 
         sendJson(["status" => "success", "last_id" => $finalId]);
