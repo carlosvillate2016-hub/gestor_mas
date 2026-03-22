@@ -236,7 +236,19 @@ const App: React.FC = () => {
     } catch (e: any) { addToast(e.message, "error"); } finally { setIsSyncing(false); }
   };
 
-  const openDeleteConfirm = (table: string, id: any, name?: string) => { setDeleteConfirm({ isOpen: true, table, id, title: 'Eliminar Registro', message: `¿Confirma la eliminación de "${name || 'este registro'}"?` }); };
+  const openDeleteConfirm = (table: string, id: any, name?: string) => {
+    let message = `¿Confirma la eliminación de "${name || 'este registro'}"?`;
+    if (table === 'presupuestos') {
+      message = `¿Está seguro de eliminar este presupuesto de "${name || 'este cliente'}" definitivamente?`;
+    }
+    setDeleteConfirm({
+      isOpen: true,
+      table,
+      id,
+      title: 'Eliminar Registro',
+      message: message
+    });
+  };
 
   if (isAuthChecking) return (<div className="h-screen w-full flex flex-col items-center justify-center bg-[#F3CF7A]"><Loader2 className="animate-spin text-emerald-700 mb-4" size={60} /><p className="text-[10px] font-black uppercase tracking-widest text-emerald-800">Cargando...</p></div>);
   if (!session) return <LoginForm onLoginSuccess={(u) => { sessionStorage.setItem('gestor_mas_session', JSON.stringify(u)); setSession(u); }} />;
@@ -301,7 +313,7 @@ const App: React.FC = () => {
                     data={data.budgets.filter((b: any) => String(b.fecha || '').split(' ')[0] === selectedVentaDate)} 
                     onAdd={() => setIsCreating(true)} 
                     onEdit={setEditingItem} 
-                    onDelete={(it) => openDeleteConfirm('presupuestos', it.presupuesto_id, it.cliente)} 
+                    onDelete={(it) => openDeleteConfirm('presupuestos', it.presupuesto_id, it.nombre_comercial || it.cliente)} 
                     enableDateFilter={true} 
                     selectedDate={selectedVentaDate} 
                     onDateChange={setSelectedVentaDate} 
