@@ -164,7 +164,7 @@ const App: React.FC = () => {
 
   useEffect(() => {
     setCurrentPage(1);
-    setSelectedBudgetIds([]); // Limpiar selección al cambiar de vista
+    setSelectedBudgetIds([]); 
   }, [currentView]);
 
   const handleApplyPriceUpdate = async (params: any) => {
@@ -298,7 +298,7 @@ const App: React.FC = () => {
                   <GenericTable 
                     title="Ventas y Presupuestos" 
                     columns={['Nombre Comercial', 'Direccion', 'Telefono', 'Localidad', 'Importe Total', 'Fecha', 'Estado']} 
-                    data={data.budgets.filter((b: any) => b.fecha === selectedVentaDate)} 
+                    data={data.budgets.filter((b: any) => String(b.fecha || '').split(' ')[0] === selectedVentaDate)} 
                     onAdd={() => setIsCreating(true)} 
                     onEdit={setEditingItem} 
                     onDelete={(it) => openDeleteConfirm('presupuestos', it.presupuesto_id, it.cliente)} 
@@ -338,7 +338,7 @@ const App: React.FC = () => {
                   <GenericTable 
                     title="Pedidos Compra" 
                     columns={['Nombre', 'Direccion', 'Total', 'Fecha', 'Estado']} 
-                    data={data.orders.filter((o: any) => o.fecha === selectedOrderDate)} 
+                    data={data.orders.filter((o: any) => String(o.fecha || '').split(' ')[0] === selectedOrderDate)} 
                     onEdit={setEditingItem} 
                     onDelete={(it) => openDeleteConfirm('pedidos', it.id, it.proveedor)} 
                     enableDateFilter={true} 

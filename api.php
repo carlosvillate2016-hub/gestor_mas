@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v88) - DATE FILTER SUPPORT
+ * GESTOR_MAS - API Bridge (v89) - ENHANCED SYNC & DATE ROBUSTNESS
  */
 ob_start();
 error_reporting(E_ALL);
@@ -77,7 +77,8 @@ try {
             'articles' => 'articulo' . $suffix,
             'budgets' => 'presupuesto' . $suffix,
             'orders' => 'pedidos' . $suffix,
-            'users' => 'usuarios'
+            'users' => 'usuarios',
+            'empresa' => 'empresa'
         ];
 
         $response = [];
@@ -130,7 +131,6 @@ try {
         $params = [];
         if ($hasAdminId) { $sql .= " AND admin_id = ?"; $params[] = $adminId; }
         
-        // FILTRO POR FECHA SI SE PROVEE
         if (isset($_GET['fecha']) && in_array('fecha', $validColumns)) {
             $sql .= " AND fecha = ?";
             $params[] = $_GET['fecha'];
