@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v90) - ULTRA-ROBUST SYNC
+ * GESTOR_MAS - API Bridge (v89) - ENHANCED SYNC & DATE ROBUSTNESS
  */
 ob_start();
 error_reporting(E_ALL);
@@ -47,19 +47,25 @@ try {
         if (!$user) sendJson(["error" => "El usuario no existe"], 401);
 
         $dbPass = $user['password'];
-        $isValid = ($password === $dbPass || password_verify($password, $dbPass) || md5($password) === $dbPass);
+        $isValid = false;
+        if ($password === $dbPass || trim($password) === trim($dbPass)) { $isValid = true; } 
+        else if (password_verify($password, $dbPass)) { $isValid = true; }
+        else if (md5($password) === $dbPass) { $isValid = true; }
 
         if ($isValid) { unset($user['password']); sendJson($user); } 
         else { sendJson(["error" => "Contraseña incorrecta"], 401); }
     }
 
     // Resolución de Admin ID
-    $adminId = (!empty($providedAdminId) && $providedAdminId !== 'undefined' && $providedAdminId !== 'null') 
-        ? (string)$providedAdminId 
-        : '0ca6373096fdcc9b858b2edc942e0284';
+    if (empty($providedAdminId) || $providedAdminId === 'undefined' || $providedAdminId === 'null') {
+        $stmt = $pdo->query("SELECT admin_id FROM usuarios WHERE rol = 'Administrador' ORDER BY id DESC LIMIT 1");
+        $res = $stmt->fetch();
+        $adminId = $res ? (string)$res['admin_id'] : '0ca6373096fdcc9b858b2edc942e0284';
+    } else {
+        $adminId = (string)$providedAdminId;
+    }
 
-    // Lógica de sufijo basada en el admin_id
-    $isJUser = (strpos($adminId, '0ca63') === 0 || $adminId == '1' || $adminId == '573652235' || $adminId == 'c2e0ab9bcd978e1560f67ec35772851dd880');
+    $isJUser = ($adminId == '0ca6373096fdcc9b858b2edc942e0284' || $adminId == '1' || $adminId == '573652235');
     $suffix = $isJUser ? '_j' : '_n';
 
     if ($action === 'sync_all') {
@@ -78,10 +84,12 @@ try {
         $response = [];
         foreach ($tablesToSync as $key => $tableName) {
             try {
-                // Verificar si la tabla con sufijo existe, si no, usar la base
                 $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
                 if ($check->rowCount() == 0) {
-                    $tableName = str_replace(['_j', '_n'], '', $tableName);
+                    $baseName = str_replace(['_j', '_n'], '', $tableName);
+                    $tableName = $baseName;
+                    $checkBase = $pdo->query("SHOW TABLES LIKE '$tableName'");
+                    if ($checkBase->rowCount() == 0) { $response[$key] = []; continue; }
                 }
 
                 $qCols = $pdo->query("DESCRIBE `$tableName` ");
@@ -104,10 +112,10 @@ try {
         sendJson($response);
     }
 
-    // Mapeo para acciones individuales (fetch, save, delete)
     $nameMap = ['articulos'=>'articulo', 'presupuestos'=>'presupuesto', 'pedidos'=>'pedidos', 'clientes'=>'clientes', 'proveedores'=>'proveedores', 'caja'=>'caja', 'configuracion'=>'configuracion', 'usuarios'=>'usuarios', 'agentes'=>'agentes', 'transportistas'=>'transportistas', 'empresa' => 'empresa'];
     $baseName = $nameMap[$baseTable] ?? $baseTable;
-    $isGlobal = in_array($baseTable, ['usuarios', 'configuracion', 'caja', 'empresa', 'agentes', 'transportistas']);
+    $globalTables = ['usuarios', 'configuracion', 'caja', 'empresa', 'agentes', 'transportistas'];
+    $isGlobal = in_array($baseTable, $globalTables);
     $tableName = $isGlobal ? $baseName : ($baseName . $suffix);
     
     $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
@@ -115,13 +123,19 @@ try {
 
     $qCols = $pdo->query("DESCRIBE `$tableName` ");
     $validColumns = $qCols->fetchAll(PDO::FETCH_COLUMN);
+    $hasAdminId = in_array('admin_id', $validColumns);
     $idField = in_array('presupuesto_id', $validColumns) ? 'presupuesto_id' : (in_array('id', $validColumns) ? 'id' : 'admin_id');
 
     if ($action === 'fetch') {
         $sql = "SELECT * FROM `$tableName` WHERE 1=1";
         $params = [];
-        if (in_array('admin_id', $validColumns)) { $sql .= " AND admin_id = ?"; $params[] = $adminId; }
-        if (isset($_GET['fecha']) && in_array('fecha', $validColumns)) { $sql .= " AND fecha = ?"; $params[] = $_GET['fecha']; }
+        if ($hasAdminId) { $sql .= " AND admin_id = ?"; $params[] = $adminId; }
+        
+        if (isset($_GET['fecha']) && in_array('fecha', $validColumns)) {
+            $sql .= " AND fecha = ?";
+            $params[] = $_GET['fecha'];
+        }
+
         $sql .= " ORDER BY `$idField` DESC";
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
@@ -144,7 +158,7 @@ try {
             foreach ($data as $c => $v) { $sets[] = "`$c` = ?"; $p[] = $v; }
             $p[] = $idVal;
             $sql = "UPDATE `$tableName` SET " . implode(", ", $sets) . " WHERE `$idField` = ?";
-            if (in_array('admin_id', $validColumns)) { $sql .= " AND admin_id = ?"; $p[] = $adminId; }
+            if ($hasAdminId) { $sql .= " AND admin_id = ?"; $p[] = $adminId; }
             $pdo->prepare($sql)->execute($p);
             $finalId = $idVal;
         } else {
@@ -160,7 +174,7 @@ try {
         $idToDelete = $_GET['id'] ?? $input['id'] ?? null;
         if (!$idToDelete) throw new Exception("ID requerido.");
         $sql = "DELETE FROM `$tableName` WHERE `$idField` = ?";
-        if (in_array('admin_id', $validColumns)) { $stmt = $pdo->prepare($sql . " AND admin_id = ?"); $stmt->execute([$idToDelete, $adminId]); }
+        if ($hasAdminId) { $stmt = $pdo->prepare($sql . " AND admin_id = ?"); $stmt->execute([$idToDelete, $adminId]); }
         else { $stmt = $pdo->prepare($sql); $stmt->execute([$idToDelete]); }
         sendJson(["status" => "success"]);
     }
