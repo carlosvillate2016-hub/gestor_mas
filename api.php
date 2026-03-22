@@ -1,10 +1,10 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v96) - FIX NULL DATA
+ * GESTOR_MAS - API Bridge (v97) - FIX 500 ERROR
  */
 ob_start();
-error_reporting(0);
-ini_set('display_errors', 0);
+error_reporting(E_ALL); // Habilitamos reporte interno
+ini_set('display_errors', 0); // Pero no lo mostramos en el output para no romper el JSON
 
 header("Access-Control-Allow-Origin: *");
 header("Content-Type: application/json; charset=UTF-8");
@@ -24,16 +24,12 @@ function sendJson($data, $code = 200) {
 $rawData = file_get_contents('php://input');
 $input = json_decode($rawData, true);
 
-// Si json_decode falla, intentar limpiar posibles caracteres invisibles (BOM, etc)
 if (json_last_error() !== JSON_ERROR_NONE && !empty($rawData)) {
     $rawData = preg_replace('/[\x00-\x1F\x80-\xFF]/', '', $rawData);
     $input = json_decode($rawData, true);
 }
 
-// Fallback a $_POST si no es JSON
 if (!$input) { $input = $_POST ?: []; }
-
-// Normalizar claves del input a minúsculas para facilitar el mapeo
 $inputNormalized = array_change_key_case($input, CASE_LOWER);
 
 $action = $_GET['action'] ?? $input['action'] ?? '';
@@ -41,11 +37,19 @@ $baseTable = $_GET['table'] ?? $input['table'] ?? '';
 $providedAdminId = $_GET['admin_id'] ?? $input['admin_id'] ?? '';
 
 try {
+    if (!file_exists('db_connect.php')) {
+        throw new Exception("Archivo de conexión db_connect.php no encontrado.");
+    }
+    
     require_once 'db_connect.php';
-    if (!isset($pdo)) throw new Exception("Base de datos no disponible.");
+    
+    if (!isset($pdo)) {
+        $msg = isset($database_connection_error) ? $database_connection_error : "Fallo desconocido en PDO";
+        throw new Exception("Error de conexión a base de datos: " . $msg);
+    }
 
     if ($action === 'test') {
-        sendJson(["status" => "online", "database" => "connected", "received_keys" => array_keys($input ?: [])]);
+        sendJson(["status" => "online", "database" => "connected"]);
     }
 
     if ($action === 'login') {
@@ -135,8 +139,6 @@ try {
             $colLower = strtolower($col);
             if ($colLower === strtolower($idField) || $colLower === 'created_at' || $colLower === 'updated_at') continue;
             if ($colLower === 'admin_id') { $dataToSave[$col] = $adminId; continue; }
-            
-            // Buscar el valor en el input normalizado
             if (array_key_exists($colLower, $inputNormalized)) {
                 $val = $inputNormalized[$colLower];
                 $dataToSave[$col] = (is_array($val) || is_object($val)) ? json_encode($val) : $val;
@@ -153,33 +155,10 @@ try {
             $finalId = $idVal;
         } else {
             $cols = array_keys($dataToSave);
+            if (empty($cols)) throw new Exception("No hay datos para guardar");
             $sql = "INSERT INTO `$tableName` (`" . implode("`, `", $cols) . "`) VALUES (" . implode(",", array_fill(0, count($cols), "?")) . ")";
             $pdo->prepare($sql)->execute(array_values($dataToSave));
             $finalId = $pdo->lastInsertId();
-        }
-
-        // Sincronización silenciosa con Pedidos
-        if ($baseName === 'presupuesto') {
-            try {
-                $itemsJson = $dataToSave['items'] ?? null;
-                if ($itemsJson) {
-                    $items = json_decode($itemsJson, true);
-                    $orderTable = 'pedidos' . $suffix;
-                    $checkO = $pdo->query("SHOW TABLES LIKE '$orderTable'");
-                    if ($checkO->rowCount() > 0 && is_array($items)) {
-                        $byProv = [];
-                        foreach ($items as $it) { $pr = $it['proveedor'] ?? 'S/D'; $byProv[$pr][] = $it; }
-                        foreach ($byProv as $prN => $prI) {
-                            $stC = $pdo->prepare("SELECT id FROM `$orderTable` WHERE presupuesto_id = ? AND proveedor = ? AND admin_id = ? LIMIT 1");
-                            $stC->execute([$finalId, $prN, $adminId]);
-                            $exO = $stC->fetch();
-                            $oTot = 0; foreach ($prI as $pi) { $oTot += (float)($pi['totalLinea'] ?? 0); }
-                            if ($exO) { $pdo->prepare("UPDATE `$orderTable` SET items = ?, total = ?, fecha = ? WHERE id = ?")->execute([json_encode($prI), $oTot, $dataToSave['fecha'] ?? null, $exO['id']]); }
-                            else { $pdo->prepare("INSERT INTO `$orderTable` (admin_id, proveedor, fecha, items, total, presupuesto_id, estado) VALUES (?, ?, ?, ?, ?, ?, ?)")->execute([$adminId, $prN, $dataToSave['fecha'] ?? null, json_encode($prI), $oTot, $finalId, 'A Pagar']); }
-                        }
-                    }
-                }
-            } catch (Exception $eS) {}
         }
         sendJson(["status" => "success", "last_id" => $finalId]);
     }
@@ -192,6 +171,10 @@ try {
         else { $pdo->prepare($sql)->execute([$idD]); }
         sendJson(["status" => "success"]);
     }
-    sendJson(["error" => "Acción no válida"], 400);
-} catch (Exception $e) { sendJson(["error" => $e->getMessage()], 500); }
+    
+    sendJson(["error" => "Acción no válida: " . $action], 400);
+
+} catch (Exception $e) {
+    sendJson(["error" => $e->getMessage()], 500);
+}
 ?>
