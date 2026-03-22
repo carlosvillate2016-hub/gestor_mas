@@ -1,6 +1,9 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #059669;
+  --color-surface: #F3CF7A;
+}
 
 :root { 
   --primary: #059669; 
@@ -35,4 +38,14 @@ html, body {
 
 .scrollbar-hide::-webkit-scrollbar { 
   display: none; 
+}
+
+/* Animaciones personalizadas para Tailwind v4 */
+@utility animate-m3-sheet {
+  animation: m3-slide-up 0.3s cubic-bezier(0.05, 0.7, 0.1, 1) forwards;
+}
+
+@keyframes m3-slide-up {
+  from { transform: translateY(20px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
 }
