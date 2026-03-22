@@ -30,7 +30,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const [showSaldoModal, setShowSaldoModal] = useState(false);
   const [showPagadoModal, setShowPagadoModal] = useState(false);
   
-  // Lógica de búsqueda de proveedor
   const [providerSearch, setProviderSearch] = useState('');
   const [showProviderResults, setShowProviderResults] = useState(false);
   const providerSearchRef = useRef<HTMLDivElement>(null);
@@ -113,6 +112,16 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     }));
     setProviderSearch(p.razon_social);
     setShowProviderResults(false);
+  };
+
+  const handleSortByCategory = () => {
+    const sorted = [...items].sort((a, b) => {
+      const catA = (a.categoria || 'S/C').toUpperCase();
+      const catB = (b.categoria || 'S/C').toUpperCase();
+      if (catA === catB) return (a.descripcion || '').localeCompare(b.descripcion || '');
+      return catA.localeCompare(catB);
+    });
+    setItems(sorted);
   };
 
   const handleDragStart = (idx: number) => setDraggedIndex(idx);
@@ -241,15 +250,20 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
           </div>
 
           <div className="bg-[#417646] p-6 rounded-[2.5rem] shadow-xl space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-              <div className="md:col-span-3">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+              <div className="md:col-span-8">
                 <select value={selectedArtId} onChange={e => setSelectedArtId(e.target.value)} disabled={isLocked} className="w-full px-4 py-4 bg-white rounded-xl font-black text-xs outline-none appearance-none shadow-inner">
                   <option value="">-- SELECCIONAR PRODUCTO --</option>
                   <option value="manual_blank">+ AGREGAR ITEM MANUAL</option>
                   {availableArticles.map((a: any) => <option key={a.id} value={a.id}>{a.descripcion}</option>)}
                 </select>
               </div>
-              <button onClick={handleAddItem} disabled={!selectedArtId || isLocked} className="w-full py-4 bg-slate-900 text-emerald-400 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-xl active:scale-95 transition-all">Añadir a Lista</button>
+              <div className="md:col-span-4 flex gap-2">
+                <button onClick={handleAddItem} disabled={!selectedArtId || isLocked} className="flex-1 py-4 bg-slate-900 text-emerald-400 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-xl active:scale-95 transition-all">Añadir</button>
+                <button onClick={handleSortByCategory} disabled={items.length < 2 || isLocked} className="px-5 py-4 bg-white/10 hover:bg-white/20 text-white rounded-xl active:scale-95 transition-all border border-white/20" title="Ordenar por Categoría">
+                   <ListFilter size={20} />
+                </button>
+              </div>
             </div>
           </div>
 
@@ -290,7 +304,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         </footer>
       </div>
 
-      {/* Modales de Confirmación (Saldo y Pagado) */}
       {showSaldoModal && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
            <div className="bg-white rounded-[3rem] shadow-2xl w-full max-w-sm overflow-hidden animate-m3-sheet border-4 border-emerald-600">
