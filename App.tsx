@@ -126,6 +126,7 @@ const App: React.FC = () => {
       if (result.error) throw new Error(result.error);
 
       // 2. Lógica de duplicación: Si es un presupuesto tipo Venta, crear/actualizar Pedido
+      // IMPORTANTE: Asegúrate que 'presupuestos' y 'pedidos' coincidan con lo que espera tu api.php
       if (table === 'presupuestos' && payload.tipo === 'Venta') {
         const pId = result.last_id || payload.presupuesto_id || payload.id;
         
@@ -154,7 +155,7 @@ const App: React.FC = () => {
           body: JSON.stringify(pedidoPayload)
         });
         
-        if (resPedido.error) console.error("Error al duplicar en pedidos:", resPedido.error);
+        if (resPedido.error) console.error("Error al duplicar en pedidos_j:", resPedido.error);
       }
 
       setIsCreating(false); 
