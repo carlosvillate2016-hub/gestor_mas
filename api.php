@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v127) - DEBUG LOGIN + MAPEO ESTRICTO
+ * GESTOR_MAS - API Bridge (v128) - FIX SAVE + UPDATE PRICES
  */
 ob_start();
 error_reporting(E_ALL);
@@ -32,7 +32,6 @@ register_shutdown_function(function() {
 
 $rawData = file_get_contents('php://input');
 $input = json_decode($rawData, true) ?: [];
-// Normalizamos las llaves a minúsculas para evitar errores de case-sensitivity
 $input = array_change_key_case($input, CASE_LOWER);
 
 $action = $_GET['action'] ?? $input['action'] ?? '';
@@ -47,7 +46,7 @@ try {
     // --- ACCIONES PÚBLICAS ---
 
     if ($action === 'test') {
-        sendJson(["status" => "online", "v" => 127]);
+        sendJson(["status" => "online", "v" => 128]);
     }
 
     if ($action === 'get_administradores') {
@@ -58,16 +57,7 @@ try {
     if ($action === 'login') {
         $email = trim($input['email'] ?? '');
         $pass = trim($input['password'] ?? '');
-        
-        if (empty($email) || empty($pass)) {
-            sendJson(["error" => "Email y contraseña son requeridos"], 400);
-        }
-
-        // Primero verificamos si hay usuarios en la tabla
-        $check = $pdo->query("SELECT COUNT(*) FROM usuarios")->fetchColumn();
-        if ($check == 0) {
-            sendJson(["error" => "No hay usuarios registrados. Por favor, cree una cuenta."], 404);
-        }
+        if (empty($email) || empty($pass)) sendJson(["error" => "Email y contraseña son requeridos"], 400);
 
         $stmt = $pdo->prepare("SELECT * FROM usuarios WHERE (email = ? OR username = ?) AND password = ?");
         $stmt->execute([$email, $email, $pass]);
@@ -77,7 +67,7 @@ try {
             unset($user['password']);
             sendJson($user);
         } else {
-            sendJson(["error" => "Credenciales incorrectas. Verifique su email y contraseña."], 401);
+            sendJson(["error" => "Credenciales incorrectas."], 401);
         }
     }
 
@@ -88,11 +78,8 @@ try {
         $rol = $input['rol'] ?? 'Vendedor';
         $admin_id_asignado = $input['admin_id_asignado'] ?? '';
 
-        if (empty($email) || empty($pass) || empty($nombre)) {
-            throw new Exception("Todos los campos son obligatorios.");
-        }
+        if (empty($email) || empty($pass) || empty($nombre)) throw new Exception("Campos obligatorios vacíos.");
 
-        // Verificar si el email ya existe
         $stmt = $pdo->prepare("SELECT id FROM usuarios WHERE email = ?");
         $stmt->execute([$email]);
         if ($stmt->fetch()) throw new Exception("El email ya está registrado.");
@@ -136,6 +123,45 @@ try {
         sendJson($res);
     }
 
+    if ($action === 'update_prices') {
+        $ids = $input['articleids'] ?? [];
+        $target = $input['target'] ?? 'costo';
+        $method = $input['method'] ?? 'porcentaje';
+        $type = $input['type'] ?? 'aumento';
+        $value = floatval($input['value'] ?? 0);
+        $tableName = 'articulo' . $suffix;
+
+        foreach ($ids as $id) {
+            $stmt = $pdo->prepare("SELECT costo, precio_venta, porcentaje FROM `$tableName` WHERE id = ? AND admin_id = ?");
+            $stmt->execute([$id, $adminId]);
+            $art = $stmt->fetch();
+            if (!$art) continue;
+
+            $newCosto = floatval($art['costo']);
+            $newVenta = floatval($art['precio_venta']);
+            $margin = floatval($art['porcentaje']);
+
+            if ($method === 'porcentaje') {
+                $factor = ($type === 'aumento') ? (1 + $value / 100) : (1 - $value / 100);
+                if ($target === 'costo') {
+                    $newCosto *= $factor;
+                    $newVenta = $newCosto * (1 + $margin / 100);
+                } else if ($target === 'precio_venta') {
+                    $newVenta *= $factor;
+                } else {
+                    $newCosto *= $factor;
+                    $newVenta *= $factor;
+                }
+            } else {
+                $newCosto = $value;
+                $newVenta = round($newCosto * (1 + $margin / 100));
+            }
+            $upd = $pdo->prepare("UPDATE `$tableName` SET costo = ?, precio_venta = ? WHERE id = ? AND admin_id = ?");
+            $upd->execute([$newCosto, $newVenta, $id, $adminId]);
+        }
+        sendJson(["status" => "success"]);
+    }
+
     if ($action === 'save' || $action === 'delete') {
         $nameMap = [
             'articulos'=>'articulo', 'presupuestos'=>'presupuesto', 'pedidos'=>'pedidos', 
@@ -155,30 +181,36 @@ try {
             $data = [];
             foreach ($validCols as $col) {
                 $cl = strtolower($col);
-                if ($cl === strtolower($idField) && (empty($idVal) || $idVal === 'null' || $idVal === '')) continue;
+                // NUNCA incluir el ID en el array de datos para el SET o INSERT
+                if ($cl === strtolower($idField)) continue;
                 if ($cl === 'created_at' || $cl === 'updated_at') continue;
                 if ($cl === 'admin_id') { $data[$col] = $adminId; continue; }
+                
                 if ($baseName === 'pedidos') {
                     if ($cl === 'proveedor' && isset($input['cliente'])) { $data[$col] = $input['cliente']; continue; }
                     if ($cl === 'proveedor_id' && isset($input['cliente_id'])) { $data[$col] = $input['cliente_id']; continue; }
                 }
+                
                 if (array_key_exists($cl, $input)) {
                     $v = $input[$cl];
                     $data[$col] = (is_array($v) || is_object($v)) ? json_encode($v) : $v;
                 }
             }
+
             if (!empty($idVal) && $idVal !== 'null' && $idVal !== '') {
                 $sets = []; $p = [];
                 foreach ($data as $c => $v) { $sets[] = "`$c` = ?"; $p[] = $v; }
                 $p[] = $idVal;
                 $sql = "UPDATE `$tableName` SET " . implode(", ", $sets) . " WHERE `$idField` = ?";
                 if (in_array('admin_id', $validCols)) { $sql .= " AND admin_id = ?"; $p[] = $adminId; }
-                $pdo->prepare($sql)->execute($p);
+                $stmt = $pdo->prepare($sql);
+                $stmt->execute($p);
                 $finalId = $idVal;
             } else {
                 $cols = array_keys($data);
                 $sql = "INSERT INTO `$tableName` (`" . implode("`, `", $cols) . "`) VALUES (" . implode(",", array_fill(0, count($cols), "?")) . ")";
-                $pdo->prepare($sql)->execute(array_values($data));
+                $stmt = $pdo->prepare($sql);
+                $stmt->execute(array_values($data));
                 $finalId = $pdo->lastInsertId();
             }
             sendJson(["status" => "success", "last_id" => $finalId]);
