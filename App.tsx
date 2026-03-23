@@ -129,12 +129,11 @@ const App: React.FC = () => {
       console.log("Tabla enviada:", table);
       console.log("Tipo de comprobante:", payload.tipo);
 
-      // 2. Lógica de duplicación automática: Si es una Venta -> Crear Pedido
-      // Ajustamos la condición para que sea más flexible (singular/plural y mayúsculas/minúsculas)
+      // 2. Lógica de duplicación automática: Si es una Venta o Presupuesto -> Crear Pedido
       if ((table === 'presupuestos' || table === 'presupuesto') && 
-          (payload.tipo === 'Venta' || payload.tipo === 'venta')) {
+          (payload.tipo === 'Venta' || payload.tipo === 'venta' || payload.tipo === 'Presupuesto' || payload.tipo === 'presupuesto')) {
         
-        console.log("Intentando duplicar pedido...");
+        console.log("Intentando duplicar pedido para:", payload.tipo);
         
         const pId = result.last_id || payload.presupuesto_id || payload.id;
         
