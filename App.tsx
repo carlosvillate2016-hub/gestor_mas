@@ -117,6 +117,7 @@ const App: React.FC = () => {
     try {
       const res = await fetch(`${API_URL}?action=sync_all&admin_id=${session.admin_id}`);
       const result = await res.json();
+      console.log("GESTOR_MAS Sync Data:", result); // Log para depuración
       setData(result);
     } catch (e: any) { console.error("Sync error:", e); } finally { setIsSyncing(false); }
   }, [session]);
@@ -251,7 +252,7 @@ const App: React.FC = () => {
                 {currentView === ViewState.VENTAS && (
                   <GenericTable 
                     title="Ventas y Presupuestos" 
-                    columns={['Nombre Comercial', 'Direccion', 'Telefono', 'Localidad', 'Importe Total', 'Fecha', 'Estado']} 
+                    columns={['Nombre Comercial', 'Dirección', 'Teléfono', 'Localidad', 'Importe Total', 'Fecha', 'Estado']} 
                     data={data.budgets.filter((b: any) => String(b.fecha || '').split(' ')[0] === selectedVentaDate)} 
                     onAdd={() => setIsCreating(true)} 
                     onEdit={setEditingItem} 
@@ -280,7 +281,7 @@ const App: React.FC = () => {
                 {currentView === ViewState.PEDIDOS && (
                   <GenericTable 
                     title="Pedidos Compra" 
-                    columns={['Nombre', 'Direccion', 'Total', 'Fecha', 'Estado']} 
+                    columns={['Nombre', 'Dirección', 'Total', 'Fecha', 'Estado']} 
                     data={data.orders.filter((o: any) => String(o.fecha || '').split(' ')[0] === selectedOrderDate)} 
                     onEdit={setEditingItem} 
                     onDelete={(it) => openDeleteConfirm('pedidos', it.id, it.proveedor)} 
