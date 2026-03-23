@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v124) - SOLUCIÓN DE RAÍZ: MAPEO ESTRICTO
+ * GESTOR_MAS - API Bridge (v125) - BLINDAJE TOTAL Y MAPEO ESTRICTO
  */
 ob_start();
 error_reporting(E_ALL);
@@ -13,6 +13,7 @@ header("Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-W
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { exit; }
 
+// Función para asegurar que siempre salga JSON
 function sendJson($data, $code = 200) {
     if (ob_get_length()) ob_clean();
     http_response_code($code);
@@ -20,12 +21,21 @@ function sendJson($data, $code = 200) {
     exit;
 }
 
+// Capturador de errores fatales (Evita el 'Unexpected end of JSON')
+register_shutdown_function(function() {
+    $error = error_get_last();
+    if ($error !== NULL && in_array($error['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR])) {
+        sendJson([
+            "error" => "Error Fatal en el Servidor",
+            "details" => $error['message'],
+            "file" => $error['file'],
+            "line" => $error['line']
+        ], 500);
+    }
+});
+
 $rawData = file_get_contents('php://input');
-$input = json_decode($rawData, true);
-if (json_last_error() !== JSON_ERROR_NONE && !empty($rawData)) {
-    sendJson(["error" => "JSON inválido"], 400);
-}
-$input = $input ?: [];
+$input = json_decode($rawData, true) ?: [];
 $inputNormalized = array_change_key_case($input, CASE_LOWER);
 
 $action = $_GET['action'] ?? $inputNormalized['action'] ?? '';
@@ -33,24 +43,24 @@ $baseTable = $_GET['table'] ?? $inputNormalized['table'] ?? '';
 $providedAdminId = $_GET['admin_id'] ?? $inputNormalized['admin_id'] ?? '';
 
 try {
-    if (!file_exists('db_connect.php')) throw new Exception("Archivo de conexión no encontrado.");
+    if (!file_exists('db_connect.php')) throw new Exception("Archivo db_connect.php no encontrado.");
     require_once 'db_connect.php';
-    if (!isset($pdo)) throw new Exception("Base de datos no conectada.");
+    if (!isset($pdo)) throw new Exception("Error de conexión: " . ($database_connection_error ?? "Desconocido"));
 
     $adminId = trim((string)$providedAdminId);
     if (empty($adminId) && !in_array($action, ['login', 'test', 'get_administradores', 'signup'])) {
-        throw new Exception("Sesión inválida.");
+        throw new Exception("Sesión inválida o expirada.");
     }
 
-    // Determinación de sufijo (SOLO _j o _n)
+    // Mapeo de sufijo
     $j_users = ['0ca6373096fdcc9b858b2edc942e0284', '1', '573652235', 'c2e0ab9bcd978e1560f67ec35772851dd880'];
     $suffix = in_array($adminId, $j_users) ? '_j' : '_n';
 
     if ($action === 'test') {
-        sendJson(["status" => "online", "v" => 124, "admin_id" => $adminId, "suffix" => $suffix]);
+        sendJson(["status" => "online", "v" => 125, "admin_id" => $adminId, "suffix" => $suffix]);
     }
 
-    // Lógica de Mapeo de Raíz
+    // Lógica de Mapeo Estricto
     $nameMap = [
         'articulos'=>'articulo', 'presupuestos'=>'presupuesto', 'pedidos'=>'pedidos', 
         'clientes'=>'clientes', 'proveedores'=>'proveedores', 'usuarios'=>'usuarios', 
@@ -59,8 +69,6 @@ try {
 
     $baseName = $nameMap[$baseTable] ?? $baseTable;
     $dynamicTables = ['articulo', 'presupuesto', 'pedidos', 'clientes', 'proveedores'];
-    
-    // FORZADO: Si es dinámica, lleva sufijo. Si es global, no.
     $tableName = in_array($baseName, $dynamicTables) ? ($baseName . $suffix) : $baseName;
 
     if ($action === 'sync_all') {
@@ -82,7 +90,7 @@ try {
                 if ($idF) $sql .= " ORDER BY `$idF` DESC";
                 $stmt = $pdo->prepare($sql); $stmt->execute($p);
                 $res[$key] = ["data" => $stmt->fetchAll(PDO::FETCH_ASSOC) ?: []];
-            } catch (Exception $e) { $res[$key] = ["data" => [], "error" => "Tabla $t no encontrada"]; }
+            } catch (Exception $e) { $res[$key] = ["data" => [], "error" => "Tabla $t no disponible"]; }
         }
         sendJson($res);
     }
@@ -92,7 +100,7 @@ try {
             $qCols = $pdo->query("DESCRIBE `$tableName` ");
             $validCols = $qCols->fetchAll(PDO::FETCH_COLUMN);
         } catch (Exception $e) {
-            throw new Exception("Error Crítico: La tabla '$tableName' no existe en la base de datos.");
+            throw new Exception("La tabla '$tableName' no existe. Por favor, créela en la base de datos.");
         }
 
         $idField = in_array('id', $validCols) ? 'id' : (in_array('presupuesto_id', $validCols) ? 'presupuesto_id' : 'admin_id');
@@ -105,7 +113,6 @@ try {
             if ($cl === 'created_at' || $cl === 'updated_at') continue;
             if ($cl === 'admin_id') { $data[$col] = $adminId; continue; }
 
-            // Normalización para Pedidos (Viene de Ventas)
             if ($baseName === 'pedidos') {
                 if ($cl === 'proveedor' && isset($inputNormalized['cliente'])) { $data[$col] = $inputNormalized['cliente']; continue; }
                 if ($cl === 'proveedor_id' && isset($inputNormalized['cliente_id'])) { $data[$col] = $inputNormalized['cliente_id']; continue; }
@@ -148,5 +155,10 @@ try {
         sendJson(["status" => "success"]);
     }
 
-} catch (Exception $e) { sendJson(["error" => $e->getMessage()], 500); }
+    // Si llega aquí sin acción válida
+    throw new Exception("Acción no reconocida: $action");
+
+} catch (Exception $e) { 
+    sendJson(["error" => $e->getMessage()], 500); 
+}
 ?>

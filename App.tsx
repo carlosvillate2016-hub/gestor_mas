@@ -62,17 +62,34 @@ const App: React.FC = () => {
     setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), 4000);
   };
 
+  const safeFetch = async (url: string, options?: any) => {
+    try {
+      const res = await fetch(url, options);
+      const text = await res.text();
+      try {
+        return JSON.parse(text);
+      } catch (e) {
+        console.error("Server returned non-JSON:", text);
+        throw new Error("El servidor no respondió correctamente. Revise la conexión.");
+      }
+    } catch (e: any) {
+      throw e;
+    }
+  };
+
   const syncData = useCallback(async () => {
     if (!session?.admin_id) return;
     setIsSyncing(true);
     try {
-      const res = await fetch(`${API_URL}?action=sync_all&admin_id=${session.admin_id}`);
-      const result = await res.json();
+      const result = await safeFetch(`${API_URL}?action=sync_all&admin_id=${session.admin_id}`);
       const mapped: any = {};
       Object.keys(result).forEach(k => mapped[k] = result[k].data || []);
       setData(mapped);
-    } catch (e) { addToast("Error de sincronización", "error"); }
-    finally { setIsSyncing(false); }
+    } catch (e: any) { 
+      addToast(e.message, "error"); 
+    } finally { 
+      setIsSyncing(false); 
+    }
   }, [session]);
 
   useEffect(() => {
@@ -87,20 +104,19 @@ const App: React.FC = () => {
     if (!session?.admin_id) return;
     setIsSyncing(true);
     try {
-      const res = await fetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, { 
+      const result = await safeFetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, { 
         method: 'POST', 
         headers: { 'Content-Type': 'application/json' }, 
         body: JSON.stringify(payload) 
       });
-      const result = await res.json();
+      
       if (result.error) throw new Error(result.error);
 
-      // Lógica Venta -> Pedido Automático
       if (table === 'presupuestos' && payload.tipo === 'Venta') {
         const pId = result.last_id || payload.presupuesto_id;
         const existing = (data.orders || []).find((o: any) => Number(o.presupuesto_id) === Number(pId));
         
-        await fetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
+        await safeFetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' }, 
           body: JSON.stringify({
@@ -122,8 +138,11 @@ const App: React.FC = () => {
       setIsCreating(false); setEditingItem(null);
       addToast("Guardado correctamente");
       await syncData();
-    } catch (e: any) { addToast(e.message, "error"); }
-    finally { setIsSyncing(false); }
+    } catch (e: any) { 
+      addToast(e.message, "error"); 
+    } finally { 
+      setIsSyncing(false); 
+    }
   };
 
   const handleLogout = () => { sessionStorage.removeItem('gestor_mas_session'); setSession(null); };
