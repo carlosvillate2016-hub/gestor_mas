@@ -1,4 +1,3 @@
-proveedor) para la tabla de pedidos y se optimiza el manejo de tipos en el guardado.">
 <?php
 /**
  * GESTOR_MAS - API Bridge (v119) - SMART TRANSLATOR
@@ -129,7 +128,6 @@ try {
                 if ($cl === 'created_at') continue;
                 if ($cl === 'admin_id') { $data[$col] = $adminId; continue; }
 
-                // TRADUCTOR INTELIGENTE PARA PEDIDOS
                 if ($baseName === 'pedidos') {
                     if ($cl === 'proveedor' && isset($inputNormalized['cliente'])) {
                         $data[$col] = $inputNormalized['cliente'];
