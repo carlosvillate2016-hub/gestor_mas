@@ -61,8 +61,6 @@ const App: React.FC = () => {
 
   useEffect(() => {
     const events = ['mousedown', 'mousemove', 'keypress', 'scroll', 'touchstart'];
-    // SE ELIMINAN LOS LISTENERS DE VISIBILITY Y UNLOAD PARA MANTENER SESIÓN AL CAMBIAR DE VENTANA
-
     if (session) {
       resetInactivityTimer();
       events.forEach(e => window.addEventListener(e, resetInactivityTimer));
@@ -129,6 +127,24 @@ const App: React.FC = () => {
       const result = await res.json();
       if (result.error) throw new Error(`Error: ${result.error}`);
       
+      // LÓGICA ESPECIAL: Si es una VENTA confirmada, también guardamos en PEDIDOS (Logística)
+      if (table === 'presupuestos' && payload.tipo === 'Venta') {
+        const pedidoPayload = {
+          admin_id: session.admin_id,
+          proveedor: payload.cliente, // En logística usamos el cliente como destino
+          fecha: payload.fecha,
+          total: payload.total,
+          estado: 'Pendiente',
+          items: preparedPayload.items,
+          presupuesto_id: result.last_id || payload.presupuesto_id
+        };
+        await fetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(pedidoPayload)
+        });
+      }
+
       setIsCreating(false); 
       setEditingItem(null); 
       addToast("Operación realizada con éxito");
@@ -149,7 +165,6 @@ const App: React.FC = () => {
       if (result.error) throw new Error(result.error);
       addToast("Actualización completada");
       await syncData();
-      // NO CERRAMOS EL PANEL AUTOMÁTICAMENTE
     } catch (e: any) { addToast(e.message, "error"); } finally { setIsSyncing(false); }
   };
 

@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v109) - FIX MASS PRICE UPDATE (ROUNDING & FIXED COST LOGIC)
+ * GESTOR_MAS - API Bridge (v110) - FIX SAVE RESPONSE & DUAL TABLE SYNC
  */
 ob_start();
 error_reporting(E_ALL);
@@ -33,7 +33,7 @@ try {
     require_once 'db_connect.php';
     if (!isset($pdo)) throw new Exception("Conexión no disponible.");
 
-    if ($action === 'test') sendJson(["status" => "online", "v" => 109]);
+    if ($action === 'test') sendJson(["status" => "online", "v" => 110]);
 
     $adminId = (string)$providedAdminId;
     if (empty($adminId) || $adminId === 'undefined') {
@@ -102,8 +102,6 @@ try {
                 $sql = "UPDATE `$tableName` SET costo = costo * $factor, precio_venta = ROUND(precio_venta * $factor, 0) WHERE id IN ($idsString) AND admin_id = '$adminId'";
             }
         } else {
-            // REEMPLAZO FIJO: Solo Costo (según requerimiento)
-            // Se actualiza el costo y se recalcula la venta con el margen actual, redondeando a 0 decimales.
             $sql = "UPDATE `$tableName` SET costo = $val, precio_venta = ROUND($val * (1 + porcentaje/100), 0) WHERE id IN ($idsString) AND admin_id = '$adminId'";
         }
 
@@ -134,7 +132,7 @@ try {
             $data = [];
             foreach ($validCols as $col) {
                 $cl = strtolower($col);
-                if ($cl === strtolower($idField) && (!$idVal || $idVal === 'null')) continue;
+                if ($cl === strtolower($idField) && (!$idVal || $idVal === 'null' || $idVal === '')) continue;
                 if ($cl === 'created_at' || $cl === 'updated_at') continue;
                 if ($cl === 'admin_id') { $data[$col] = $adminId; continue; }
                 if (array_key_exists($cl, $inputNormalized)) {
