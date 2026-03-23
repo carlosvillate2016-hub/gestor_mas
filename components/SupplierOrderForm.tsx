@@ -115,40 +115,64 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   };
 
   const handleSortByCategory = () => {
+    // Lista de categorías con el orden estricto solicitado
     const categoryOrder = [
-      "CAMISETAS", "CAMISETAS CIUDAD", "BOLSAS DE TELA", "BANDAS ELASTICAS",
-      "ARRANQUES CHICOS", "ARRANQUES GRUESOS", "ARRANQUES FINOS", "PAPELES",
-      "LAMINAS", "FILM", "ETIQUETA BALANZA", "TICKET", "RESIDUOS",
-      "CONSORCIO", "FREEZER Y HORNO", "ROLLOS HOGAREÑOS", "EXPANDIDO",
-      "ETIQUETA DE MOTEX", "CINTAS", "DESCARTABLE", "GUANTES",
-      "POLIPROPILENO", "RESMAS"
+      "CAMISETAS",
+      "CAMISETAS CIUDAD",
+      "BOSAS DE TELA",
+      "BOLSAS DE TELA",
+      "BANDAS ELASTICAS",
+      "ARRANQUES CHICOS",
+      "ARRANQUES GRUESOS",
+      "ARRANQUES FINOS",
+      "PAPELES",
+      "LAMINAS",
+      "FILM",
+      "ETIQUETA BALANZA",
+      "TICKET",
+      "RESIDUOS",
+      "CONSORCIO",
+      "FREEZER Y HOENO",
+      "FREEZER Y HORNO",
+      "ROLLOS OGAREÑOS",
+      "ROLLOS HOGAREÑOS",
+      "EXPANDIDO",
+      "ETIQUETA DE MOTEX",
+      "CINTAS",
+      "DESCARTABLE",
+      "GUANTES",
+      "POLIPROPILENO",
+      "RESMAS"
     ];
 
-    const getPriority = (item: any) => {
+    const getPriorityScore = (item: any) => {
       const desc = (item.descripcion || '').toUpperCase();
       const cat = (item.categoria || '').toUpperCase();
       const qty = Number(item.cantidad) || 0;
 
-      // 1. SALDO / ANTERIOR (MÁXIMA PRIORIDAD - INICIO)
-      if (desc.includes('SALDO') || desc.includes('ANTERIOR')) return -1;
+      // 1. SALDO / ANTERIOR (AL PRINCIPIO - PRIORIDAD 0)
+      if (desc.includes('SALDO') || desc.includes('ANTERIOR')) return 0;
 
-      // 2. CASOS ESPECIALES AL FINAL
-      if (qty < 0) return 1000; // Último lugar: Negativos
-      if (desc.includes('DEVOLUCION')) return 999; // Penúltimo
-      if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 998; // Antepenúltimo
+      // CASOS DEL FINAL (PRIORIDAD ALTA PARA QUE VAYAN AL FINAL)
+      if (qty < 0) return 1000; // ULTIMO LUGAR: UNIDADES NEGATIVAS
+      if (desc.includes('DEVOLUCION')) return 999; // PENULTIMO: DEVOLUCION
+      if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 998; // ANTEPENULTIMO: ENTREGA
 
-      // 3. ORDEN POR CATEGORÍA ESPECÍFICA
-      const index = categoryOrder.indexOf(cat);
-      return index !== -1 ? index : 500; // 500 para categorías no listadas
+      // 2. CATEGORIAS ESPECIFICAS (PRIORIDAD SEGUN EL INDICE DE LA LISTA)
+      const catIdx = categoryOrder.indexOf(cat);
+      if (catIdx !== -1) return catIdx + 1; // Prioridad 1 a 26
+
+      // 3. RESTO DE CATEGORIAS NO LISTADAS
+      return 500;
     };
 
     const sorted = [...items].sort((a, b) => {
-      const prioA = getPriority(a);
-      const prioB = getPriority(b);
+      const prioA = getPriorityScore(a);
+      const prioB = getPriorityScore(b);
 
       if (prioA !== prioB) return prioA - prioB;
 
-      // Si tienen la misma prioridad, ordenar por descripción alfabéticamente
+      // Si están en la misma categoría o grupo, orden alfabético de descripción (Menor a Mayor)
       const descA = (a.descripcion || '').toUpperCase();
       const descB = (b.descripcion || '').toUpperCase();
       return descA.localeCompare(descB, 'es', { sensitivity: 'base' });
