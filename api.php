@@ -1,6 +1,7 @@
+proveedor) para la tabla de pedidos y se optimiza el manejo de tipos en el guardado.">
 <?php
 /**
- * GESTOR_MAS - API Bridge (v117) - DIAGNÓSTICO LETAL
+ * GESTOR_MAS - API Bridge (v119) - SMART TRANSLATOR
  */
 ob_start();
 error_reporting(E_ALL);
@@ -45,7 +46,7 @@ try {
     if ($action === 'test') {
         sendJson([
             "status" => "online", 
-            "v" => 117, 
+            "v" => 119, 
             "detected_admin_id" => $adminId ?: 'NONE', 
             "active_suffix" => $suffix
         ]);
@@ -79,9 +80,6 @@ try {
                 $qCols = $pdo->query("DESCRIBE `$tName` ");
                 $cols = $qCols->fetchAll(PDO::FETCH_COLUMN);
                 
-                // TEST DE FUERZA BRUTA: ¿Hay ALGO en la tabla?
-                $countTotal = $pdo->query("SELECT COUNT(*) FROM `$tName`")->fetchColumn();
-                
                 $sql = "SELECT * FROM `$tName` WHERE 1=1";
                 $params = [];
                 if (in_array('admin_id', $cols)) { 
@@ -89,28 +87,16 @@ try {
                     $params[] = (string)$adminId; 
                 }
                 
-                if (in_array('id', $cols)) {
-                    $sql .= " ORDER BY id DESC";
-                } else if (in_array('presupuesto_id', $cols)) {
-                    $sql .= " ORDER BY presupuesto_id DESC";
-                }
+                $idField = in_array('id', $cols) ? 'id' : (in_array('presupuesto_id', $cols) ? 'presupuesto_id' : '');
+                if ($idField) $sql .= " ORDER BY `$idField` DESC";
                 
                 $stmt = $pdo->prepare($sql); 
                 $stmt->execute($params);
-                $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
-
                 $res[$key] = [
-                    "data" => $rows,
-                    "debug" => [
-                        "tabla" => $tName,
-                        "total_fisico" => (int)$countTotal,
-                        "encontrados_con_id" => count($rows),
-                        "admin_id_buscado" => $adminId
-                    ]
+                    "data" => $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [],
+                    "debug" => ["tabla" => $tName, "admin_id" => $adminId]
                 ];
-            } catch (Exception $e) { 
-                $res[$key] = ["data" => [], "error" => $e->getMessage()]; 
-            }
+            } catch (Exception $e) { $res[$key] = ["data" => [], "error" => $e->getMessage()]; }
         }
         sendJson($res);
     }
@@ -141,19 +127,23 @@ try {
                 $cl = strtolower($col);
                 if ($cl === strtolower($idField) && (empty($idVal) || $idVal === 'null' || $idVal === '')) continue;
                 if ($cl === 'created_at') continue;
-                
-                if ($cl === 'admin_id') { 
-                    $data[$col] = $adminId; 
-                    continue; 
+                if ($cl === 'admin_id') { $data[$col] = $adminId; continue; }
+
+                // TRADUCTOR INTELIGENTE PARA PEDIDOS
+                if ($baseName === 'pedidos') {
+                    if ($cl === 'proveedor' && isset($inputNormalized['cliente'])) {
+                        $data[$col] = $inputNormalized['cliente'];
+                        continue;
+                    }
+                    if ($cl === 'proveedor_id' && isset($inputNormalized['cliente_id'])) {
+                        $data[$col] = $inputNormalized['cliente_id'];
+                        continue;
+                    }
                 }
                 
                 if (array_key_exists($cl, $inputNormalized)) {
                     $v = $inputNormalized[$cl];
-                    if ($cl === 'items') {
-                        $data[$col] = is_string($v) ? $v : json_encode($v);
-                    } else {
-                        $data[$col] = (is_array($v) || is_object($v)) ? json_encode($v) : $v;
-                    }
+                    $data[$col] = (is_array($v) || is_object($v)) ? json_encode($v) : $v;
                 }
             }
             
@@ -171,7 +161,7 @@ try {
                 $pdo->prepare($sql)->execute(array_values($data));
                 $finalId = $pdo->lastInsertId();
             }
-            sendJson(["status" => "success", "last_id" => $finalId, "debug_table" => $tableName]);
+            sendJson(["status" => "success", "last_id" => $finalId]);
         }
 
         if ($action === 'delete') {

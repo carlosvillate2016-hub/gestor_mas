@@ -115,34 +115,15 @@ const App: React.FC = () => {
   const syncData = useCallback(async () => {
     if (!session || !session.admin_id) return;
     setIsSyncing(true);
-    
-    // PRUEBA DE FUEGO: ¿Qué ID estamos enviando?
-    console.log("GESTOR_MAS Sync - Enviando Admin ID:", session.admin_id);
-    
     try {
       const res = await fetch(`${API_URL}?action=sync_all&admin_id=${session.admin_id}`);
       const result = await res.json();
-      
-      console.log("GESTOR_MAS Sync - Respuesta Cruda:", result);
-      
       const mappedData: any = {};
       Object.keys(result).forEach(key => {
-        if (result[key].debug) {
-          console.log(`DEBUG [${key}]:`, result[key].debug);
-        }
         mappedData[key] = result[key].data || [];
       });
-
-      if (mappedData.orders && mappedData.orders.length === 0) {
-        console.warn("La tabla pedidos volvió vacía. Revisa el log de DEBUG arriba.");
-      }
-
       setData(mappedData);
-    } catch (e: any) { 
-      console.error("Sync error:", e); 
-    } finally { 
-      setIsSyncing(false); 
-    }
+    } catch (e: any) { console.error("Sync error:", e); } finally { setIsSyncing(false); }
   }, [session]);
 
   useEffect(() => {
@@ -158,11 +139,11 @@ const App: React.FC = () => {
     setIsSyncing(true);
     try {
       const preparedPayload = { ...payload, admin_id: session.admin_id };
-      if (preparedPayload.items && Array.isArray(preparedPayload.items)) {
-        preparedPayload.items = JSON.stringify(preparedPayload.items);
-      }
-
-      console.log(`Guardando en ${table}:`, preparedPayload);
+      const itemsJson = preparedPayload.items && Array.isArray(preparedPayload.items) 
+        ? JSON.stringify(preparedPayload.items) 
+        : preparedPayload.items;
+      
+      preparedPayload.items = itemsJson;
 
       const res = await fetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, { 
         method: 'POST', 
@@ -172,6 +153,7 @@ const App: React.FC = () => {
       const result = await res.json();
       if (result.error) throw new Error(`Error: ${result.error}`);
       
+      // DOBLE GUARDADO: Si es una Venta, crear/actualizar Pedido
       if (table === 'presupuestos' && payload.tipo === 'Venta') {
         const presupuestoId = result.last_id || payload.presupuesto_id;
         const existingOrder = data.orders.find((o: any) => Number(o.presupuesto_id) === Number(presupuestoId));
@@ -180,27 +162,22 @@ const App: React.FC = () => {
           id: existingOrder ? existingOrder.id : null,
           admin_id: session.admin_id,
           proveedor: payload.nombre_comercial || payload.cliente,
-          proveedor_id: payload.cliente_id,
+          proveedor_id: payload.cliente_id || 0,
           proveedor_direccion: payload.direccion,
           proveedor_localidad: payload.cliente_localidad,
           proveedor_telefono: payload.cliente_tel,
-          fecha: payload.fecha,
+          fecha: payload.fecha || getArgentinaDate(),
           total: payload.total,
           estado: payload.estado === 'Cobrado' ? 'Pagado' : 'A Pagar',
-          items: preparedPayload.items,
+          items: itemsJson,
           presupuesto_id: presupuestoId
         };
 
-        console.log("Generando Pedido vinculado:", pedidoPayload);
-
-        const resPedido = await fetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
+        await fetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' }, 
           body: JSON.stringify(pedidoPayload)
         });
-        const resultPedido = await resPedido.json();
-        if (resultPedido.error) console.error("Error al vincular pedido:", resultPedido.error);
-        else console.log("Pedido vinculado con éxito:", resultPedido);
       }
 
       setIsCreating(false); 
