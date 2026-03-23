@@ -145,7 +145,16 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const art = artMap.get(selectedArtId);
       if (!art) return;
       const ub = Number(art.unidad_bulto || 1);
-      newItem = { articleId: art.id, descripcion: art.descripcion, cantidad: ub, bultos: 1, costo_unitario: Number(art.costo || 0), total_costo: Math.round(ub * Number(art.costo || 0) * 100) / 100, categoria: art.categoria || 'S/C', isManual: true };
+      newItem = { 
+        articleId: art.id, 
+        descripcion: art.descripcion, 
+        cantidad: ub, 
+        bultos: 1, 
+        costo_unitario: Number(art.costo || 0), 
+        total_costo: Math.round(ub * Number(art.costo || 0) * 100) / 100, 
+        categoria: art.categoria || 'S/C', 
+        isManual: false // <--- CORREGIDO: Si viene del catálogo, NO es manual
+      };
     }
     setItems([...items, newItem]);
     setSelectedArtId('');
@@ -154,8 +163,8 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const updateItem = (index: number, field: string, value: any) => {
     if (isLocked) return;
     const newItems = [...items];
-    const it = { ...newItems[index], isManual: true };
-    if (field === 'descripcion') { it.descripcion = value; } 
+    const it = { ...newItems[index] };
+    if (field === 'descripcion') { it.descripcion = value; it.isManual = true; } 
     else {
       const rawVal = value === '' ? '' : Number(value);
       it[field] = rawVal;
