@@ -9,6 +9,8 @@ const getLocalDate = () => {
   }).format(new Date());
 };
 
+const fN = (val: number) => val.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], providers = [] }: any) => {
   const [formData, setFormData] = useState({ 
     id: null as number | null, 
@@ -115,34 +117,25 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   };
 
   const handleSortByCategory = () => {
-    // Lista literal estricta proporcionada
+    // ORDEN SOLICITADO: camisetas, bolsa tela, rollos chico, rollos gruesos, rollos finos, laminas, papeles, film pvc, ticket, residuos, consorcio
     const categoryOrder = [
       "CAMISETAS",
-      "CAMISETAS CIUDAD",
-      "BOSAS DE TELA",
+      "BOLSA TELA",
       "BOLSAS DE TELA",
-      "BANDAS ELASTICAS",
+      "ROLLOS CHICO",
       "ARRANQUES CHICOS",
+      "ROLLOS GRUESOS",
       "ARRANQUES GRUESOS",
+      "ROLLOS FINOS",
       "ARRANQUES FINOS",
-      "PAPELES",
       "LAMINAS",
+      "PAPELES",
+      "PAPEL",
+      "FILM PVC",
       "FILM",
-      "ETIQUETA BALANZA",
       "TICKET",
       "RESIDUOS",
-      "CONSORCIO",
-      "FREEZER Y HOENO",
-      "FREEZER Y HORNO",
-      "ROLLOS OGAREÑOS",
-      "ROLLOS HOGAREÑOS",
-      "EXPANDIDO",
-      "ETIQUETA DE MOTEX",
-      "CINTAS",
-      "DESCARTABLE",
-      "GUANTES",
-      "POLIPROPILENO",
-      "RESMAS"
+      "CONSORCIO"
     ];
 
     const getPriorityScore = (item: any) => {
@@ -154,19 +147,21 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       if (desc.includes('SALDO') || desc.includes('ANTERIOR')) return 0;
 
       // CASOS DEL FINAL (Los puntajes más altos van al final)
-      // a. Unidades negativas (Prioridad Máxima de Fondo = 200)
-      if (qty < 0) return 200;
-      // b. Devolución (Prioridad 199)
-      if (desc.includes('DEVOLUCION')) return 199;
-      // c. Entrega, Transferencia (Prioridad 198)
-      if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 198;
+      if (qty < 0) return 500; // Unidades negativas al final de todo
+      if (desc.includes('DEVOLUCION')) return 499;
+      if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 498;
 
-      // 2. CATEGORÍAS ESPECÍFICAS (Puntajes entre 10 y 40)
-      const catIdx = categoryOrder.indexOf(cat);
-      if (catIdx !== -1) return 10 + catIdx;
+      // 2. CATEGORÍAS ESPECÍFICAS (Puntajes según la lista solicitada)
+      // Buscamos coincidencia en la descripción o categoría para los términos clave
+      for (let i = 0; i < categoryOrder.length; i++) {
+        const term = categoryOrder[i];
+        if (cat.includes(term) || desc.includes(term)) {
+          return 10 + i;
+        }
+      }
 
-      // 3. RESTO (Sin categoría o no listadas - Puntaje 100)
-      return 100;
+      // 3. RESTO (Sin categoría o no listadas - Puntaje intermedio)
+      return 200;
     };
 
     const sortedItems = [...items].sort((a, b) => {
@@ -175,7 +170,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
       if (scoreA !== scoreB) return scoreA - scoreB;
 
-      // Si tienen el mismo puntaje (misma categoría o grupo), ordenamos por descripción (MENOR A MAYOR)
+      // Si tienen el mismo puntaje, ordenamos por descripción de A a Z
       const descA = (a.descripcion || '').toUpperCase();
       const descB = (b.descripcion || '').toUpperCase();
       return descA.localeCompare(descB, 'es', { sensitivity: 'base' });
