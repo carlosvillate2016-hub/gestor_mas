@@ -146,16 +146,28 @@ const App: React.FC = () => {
       const result = await res.json();
       if (result.error) throw new Error(`Error: ${result.error}`);
       
+      // LÓGICA DE VINCULACIÓN: Si es una VENTA, creamos/actualizamos el registro en PEDIDOS (Logística)
       if (table === 'presupuestos' && payload.tipo === 'Venta') {
+        const presupuestoId = result.last_id || payload.presupuesto_id;
+        
+        // Buscamos si ya existe un pedido para este presupuesto para actualizarlo en lugar de duplicarlo
+        const existingOrder = data.orders.find((o: any) => Number(o.presupuesto_id) === Number(presupuestoId));
+
         const pedidoPayload = {
+          id: existingOrder ? existingOrder.id : null,
           admin_id: session.admin_id,
-          proveedor: payload.cliente,
+          proveedor: payload.nombre_comercial || payload.cliente,
+          proveedor_id: payload.cliente_id,
+          proveedor_direccion: payload.direccion,
+          proveedor_localidad: payload.cliente_localidad,
+          proveedor_telefono: payload.cliente_tel,
           fecha: payload.fecha,
           total: payload.total,
-          estado: 'Pendiente',
+          estado: payload.estado === 'Cobrado' ? 'Pagado' : 'A Pagar',
           items: preparedPayload.items,
-          presupuesto_id: result.last_id || payload.presupuesto_id
+          presupuesto_id: presupuestoId
         };
+
         await fetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' }, 
