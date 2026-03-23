@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v136) - REINFORCED ADMIN_ID & MAPPING PRIORITY
+ * GESTOR_MAS - API Bridge (v137) - REINFORCED MAPPING & ERROR HANDLING
  */
 ob_start();
 error_reporting(E_ALL);
@@ -45,7 +45,7 @@ try {
     // --- ACCIONES PÚBLICAS ---
 
     if ($action === 'test') {
-        sendJson(["status" => "online", "v" => 136]);
+        sendJson(["status" => "online", "v" => 137]);
     }
 
     if ($action === 'get_administradores') {
@@ -103,6 +103,16 @@ try {
     $j_users = ['0ca6373096fdcc9b858b2edc942e0284', '1', '573652235', 'c2e0ab9bcd978e1560f67ec35772851dd880'];
     $suffix = in_array($adminId, $j_users) ? '_j' : '_n';
 
+    // Mapeo centralizado de nombres de tabla
+    $nameMap = [
+        'articulos'=>'articulo', 'presupuestos'=>'presupuesto', 'pedidos'=>'pedidos', 
+        'clientes'=>'clientes', 'proveedores'=>'proveedores', 'usuarios'=>'usuarios', 
+        'agentes'=>'agentes', 'transportistas'=>'transportistas', 'empresa' => 'empresa', 'caja' => 'caja'
+    ];
+    $baseName = $nameMap[$baseTable] ?? $baseTable;
+    $dynamicTables = ['articulo', 'presupuesto', 'pedidos', 'clientes', 'proveedores'];
+    $tableName = in_array($baseName, $dynamicTables) ? ($baseName . $suffix) : $baseName;
+
     if ($action === 'sync_all') {
         $syncMap = [
             'agents' => 'agentes', 'transporters' => 'transportistas', 
@@ -128,15 +138,6 @@ try {
     }
 
     if ($action === 'save') {
-        $nameMap = [
-            'articulos'=>'articulo', 'presupuestos'=>'presupuesto', 'pedidos'=>'pedidos', 
-            'clientes'=>'clientes', 'proveedores'=>'proveedores', 'usuarios'=>'usuarios', 
-            'agentes'=>'agentes', 'transportistas'=>'transportistas', 'empresa' => 'empresa', 'caja' => 'caja'
-        ];
-        $baseName = $nameMap[$baseTable] ?? $baseTable;
-        $dynamicTables = ['articulo', 'presupuesto', 'pedidos', 'clientes', 'proveedores'];
-        $tableName = in_array($baseName, $dynamicTables) ? ($baseName . $suffix) : $baseName;
-
         $qCols = $pdo->query("DESCRIBE `$tableName` ");
         $validCols = $qCols->fetchAll(PDO::FETCH_COLUMN);
         $idField = in_array('id', $validCols) ? 'id' : (in_array('presupuesto_id', $validCols) ? 'presupuesto_id' : 'admin_id');
@@ -149,17 +150,9 @@ try {
 
         foreach ($validCols as $col) {
             $colLower = strtolower($col);
-            
-            // 1. Saltamos IDs y fechas automáticas
             if ($colLower === strtolower($idField) || $colLower === 'created_at' || $colLower === 'updated_at') continue;
+            if ($colLower === 'admin_id') { $dataToSet[$col] = $adminId; continue; }
 
-            // 2. FORZAMOS el admin_id de la sesión
-            if ($colLower === 'admin_id') {
-                $dataToSet[$col] = $adminId; 
-                continue;
-            }
-
-            // 3. Mapeo especial para la tabla Pedidos
             if ($baseName === 'pedidos') {
                 if ($colLower === 'proveedor' && isset($input['cliente'])) { $dataToSet[$col] = $input['cliente']; continue; }
                 if ($colLower === 'proveedor_id' && isset($input['cliente_id'])) { $dataToSet[$col] = $input['cliente_id']; continue; }
@@ -168,7 +161,6 @@ try {
                 if ($colLower === 'proveedor_telefono' && isset($input['telefono'])) { $dataToSet[$col] = $input['telefono']; continue; }
             }
 
-            // 4. Si el campo viene en el JSON, lo usamos
             if (array_key_exists($colLower, $inputLower)) {
                 $val = $inputLower[$colLower];
                 $dataToSet[$col] = (is_array($val) || is_object($val)) ? json_encode($val) : $val;
@@ -193,16 +185,13 @@ try {
     }
 
     if ($action === 'delete') {
-        $nameMap = ['articulos'=>'articulo', 'presupuestos'=>'presupuesto', 'pedidos'=>'pedidos', 'clientes'=>'clientes', 'proveedores'=>'proveedores', 'caja'=>'caja'];
-        $baseName = $nameMap[$baseTable] ?? $baseTable;
-        $dynamicTables = ['articulo', 'presupuesto', 'pedidos', 'clientes', 'proveedores'];
-        $tableName = in_array($baseName, $dynamicTables) ? ($baseName . $suffix) : $baseName;
-        
         $qCols = $pdo->query("DESCRIBE `$tableName` ");
         $validCols = $qCols->fetchAll(PDO::FETCH_COLUMN);
         $idField = in_array('id', $validCols) ? 'id' : (in_array('presupuesto_id', $validCols) ? 'presupuesto_id' : 'id');
         
         $idD = $_GET['id'] ?? $input['id'] ?? null;
+        if (!$idD) throw new Exception("ID no proporcionado para eliminación.");
+
         $sql = "DELETE FROM `$tableName` WHERE `$idField` = ?";
         $params = [$idD];
         if (in_array('admin_id', $validCols)) { $sql .= " AND admin_id = ?"; $params[] = $adminId; }

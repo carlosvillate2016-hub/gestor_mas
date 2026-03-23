@@ -116,7 +116,6 @@ const App: React.FC = () => {
     if (!session?.admin_id) return;
     setIsSyncing(true);
     try {
-      // 1. Guardado principal
       const result = await safeFetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, { 
         method: 'POST', 
         headers: { 'Content-Type': 'application/json' }, 
@@ -125,16 +124,12 @@ const App: React.FC = () => {
       
       if (result.error) throw new Error(result.error);
 
-      // 2. Lógica de duplicación: Si es un presupuesto tipo Venta, crear/actualizar Pedido
       if (table === 'presupuestos' && payload.tipo === 'Venta') {
         const pId = result.last_id || payload.presupuesto_id || payload.id;
-        
-        // Buscamos si ya existe un pedido vinculado a este presupuesto
         const existing = (data.orders || []).find((o: any) => Number(o.presupuesto_id) === Number(pId));
         
-        // Preparamos el objeto EXACTAMENTE como el API espera recibirlo
         const pedidoParaTablaJ = {
-          admin_id: session.admin_id, // <--- OBLIGATORIO para evitar el error MySQL
+          admin_id: session.admin_id,
           id: existing ? existing.id : null,
           cliente: payload.nombre_comercial || payload.cliente,
           cliente_id: payload.cliente_id,
@@ -147,8 +142,6 @@ const App: React.FC = () => {
           items: payload.items,
           presupuesto_id: pId
         };
-
-        console.log("Enviando duplicación a pedidos:", pedidoParaTablaJ);
 
         const resPedido = await safeFetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
           method: 'POST',
@@ -167,6 +160,23 @@ const App: React.FC = () => {
       addToast(e.message, "error"); 
     } finally { 
       setIsSyncing(false); 
+    }
+  };
+
+  const handleDelete = async (table: string, id: any) => {
+    if (!session?.admin_id || !id) return;
+    if (!confirm("¿Está seguro de eliminar este registro?")) return;
+    
+    setIsSyncing(true);
+    try {
+      const result = await safeFetch(`${API_URL}?action=delete&table=${table}&id=${id}&admin_id=${session.admin_id}`);
+      if (result.error) throw new Error(result.error);
+      addToast("Eliminado correctamente");
+      await syncData();
+    } catch (e: any) {
+      addToast(e.message, "error");
+    } finally {
+      setIsSyncing(false);
     }
   };
 
@@ -206,7 +216,7 @@ const App: React.FC = () => {
             ) : (
               <>
                 {currentView === ViewState.PANEL && <Dashboard budgets={data.budgets} orders={data.orders} clients={data.clients} userName={session.nombre} userRole={session.rol} onNavigateToFollowUp={() => setCurrentView(ViewState.CLIENTES_SEGUIMIENTO)} />}
-                {currentView === ViewState.ARTICULOS && <GenericTable title="Inventario" columns={['Detalle', 'Categoría', 'Costo', 'Venta', 'Porcentaje', 'Fecha']} data={data.articles} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => { if(confirm("¿Eliminar?")) handleSave('articulos_delete', {id: it.id}) }} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}
+                {currentView === ViewState.ARTICULOS && <GenericTable title="Inventario" columns={['Detalle', 'Categoría', 'Costo', 'Venta', 'Porcentaje', 'Fecha']} data={data.articles} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('articulos', it.id)} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}
                 {currentView === ViewState.VENTAS && (
                   <GenericTable 
                     title="Ventas y Presupuestos" 
@@ -214,7 +224,7 @@ const App: React.FC = () => {
                     data={data.budgets.filter((b: any) => String(b.fecha || '').split(' ')[0] === selectedVentaDate)} 
                     onAdd={() => setIsCreating(true)} 
                     onEdit={setEditingItem} 
-                    onDelete={(it) => { if(confirm("¿Eliminar este comprobante?")) handleSave('presupuestos_delete', {id: it.presupuesto_id || it.id}) }}
+                    onDelete={(it) => handleDelete('presupuestos', it.presupuesto_id || it.id)}
                     enableDateFilter={true} 
                     selectedDate={selectedVentaDate} 
                     onDateChange={setSelectedVentaDate} 
@@ -239,7 +249,7 @@ const App: React.FC = () => {
                     columns={['Nombre', 'Dirección', 'Total', 'Fecha', 'Estado']} 
                     data={data.orders.filter((o: any) => String(o.fecha || '').split(' ')[0] === selectedOrderDate)} 
                     onEdit={setEditingItem} 
-                    onDelete={(it) => { if(confirm("¿Eliminar este pedido?")) handleSave('pedidos_delete', {id: it.id}) }}
+                    onDelete={(it) => handleDelete('pedidos', it.id)}
                     enableDateFilter={true} 
                     selectedDate={selectedOrderDate} 
                     onDateChange={setSelectedOrderDate} 
@@ -257,11 +267,11 @@ const App: React.FC = () => {
                     }
                   />
                 )}
-                {currentView === ViewState.CLIENTES_MANTENIMIENTO && <GenericTable title="Cartera de Clientes" columns={['Nombre Comercial', 'Dirección', 'Teléfono', 'Localidad', 'Fecha']} data={data.clients} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}
+                {currentView === ViewState.CLIENTES_MANTENIMIENTO && <GenericTable title="Cartera de Clientes" columns={['Nombre Comercial', 'Dirección', 'Teléfono', 'Localidad', 'Fecha']} data={data.clients} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('clientes', it.id)} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}
                 {currentView === ViewState.CLIENTES_SEGUIMIENTO && <ClientFollowUpView clients={data.clients} budgets={data.budgets} />}
-                {currentView === ViewState.PROVEEDORES && <GenericTable title="Proveedores" columns={['Nombre', 'Dirección', 'Teléfono', 'Localidad', 'Forma de Pago']} data={data.providers} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}
-                {currentView === ViewState.AGENTE_MANTENIMIENTO && <GenericTable title="Agentes" columns={['Nombre', 'Zona', 'Comision']} data={data.agents} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}
-                {currentView === ViewState.TRANSPORTISTA && <GenericTable title="Transportistas" columns={['Empresa', 'Telefono', 'Patente']} data={data.transporters} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}
+                {currentView === ViewState.PROVEEDORES && <GenericTable title="Proveedores" columns={['Nombre', 'Dirección', 'Teléfono', 'Localidad', 'Forma de Pago']} data={data.providers} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('proveedores', it.id)} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}
+                {currentView === ViewState.AGENTE_MANTENIMIENTO && <GenericTable title="Agentes" columns={['Nombre', 'Zona', 'Comision']} data={data.agents} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('agentes', it.id)} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}
+                {currentView === ViewState.TRANSPORTISTA && <GenericTable title="Transportistas" columns={['Empresa', 'Telefono', 'Patente']} data={data.transporters} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('transportistas', it.id)} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}
                 {currentView === ViewState.USUARIOS && <UserForm onCancel={() => {setIsCreating(false); setEditingItem(null);}} initialData={editingItem} onSave={(p:any) => handleSave('usuarios', p)} />}
                 {currentView === ViewState.CAJA && <CajaView budgets={data.budgets} />}
                 {currentView === ViewState.ESTADISTICAS && <StatisticsView budgets={data.budgets} articles={data.articles} orders={data.orders} clients={data.clients} providers={data.providers} />}
