@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v139) - DEFINITIVE MAPPING & ADMIN_ID FIX
+ * GESTOR_MAS - API Bridge (v140) - ENHANCED ERROR REPORTING
  */
 ob_start();
 error_reporting(E_ALL);
@@ -45,7 +45,7 @@ try {
     // --- ACCIONES PÚBLICAS ---
 
     if ($action === 'test') {
-        sendJson(["status" => "online", "v" => 139]);
+        sendJson(["status" => "online", "v" => 140]);
     }
 
     if ($action === 'get_administradores') {
@@ -182,12 +182,25 @@ try {
             $sql = "UPDATE `$tableName` SET " . implode(", ", $sets) . " WHERE `$idField` = ?";
             $params[] = $idVal;
             if (in_array('admin_id', $validCols)) { $sql .= " AND admin_id = ?"; $params[] = $adminId; }
-            $pdo->prepare($sql)->execute($params);
+            
+            $stmt = $pdo->prepare($sql);
+            $success = $stmt->execute($params);
+            if (!$success) {
+                $errorInfo = $stmt->errorInfo();
+                sendJson(["error" => "Error en UPDATE SQL: " . $errorInfo[2], "sql" => $sql], 500);
+            }
             $finalId = $idVal;
         } else {
             $cols = array_keys($dataToSet);
             $sql = "INSERT INTO `$tableName` (`" . implode("`, `", $cols) . "`) VALUES (" . implode(", ", array_fill(0, count($cols), "?")) . ")";
-            $pdo->prepare($sql)->execute(array_values($dataToSet));
+            $stmt = $pdo->prepare($sql);
+            $success = $stmt->execute(array_values($dataToSet));
+            
+            if (!$success) {
+                $errorInfo = $stmt->errorInfo();
+                sendJson(["error" => "Error en INSERT SQL: " . $errorInfo[2], "sql" => $sql], 500);
+            }
+            
             $finalId = $pdo->lastInsertId();
         }
         sendJson(["status" => "success", "last_id" => $finalId]);
