@@ -201,15 +201,37 @@ const App: React.FC = () => {
             finalItems = newItemsFromThisBudget;
           }
 
-          const totalConsolidado = finalItems.reduce((sum: number, i: any) => 
-            sum + (Number(i.totalLinea) || 0), 0);
+          // --- CONSOLIDACIÓN DE PRODUCTOS IGUALES EN EL PEDIDO ---
+          const mergedItemsMap = new Map();
+          finalItems.forEach(it => {
+            const key = it.articleId ? `id_${it.articleId}` : `desc_${it.descripcion.trim().toUpperCase()}`;
+            if (mergedItemsMap.has(key)) {
+              const existing = mergedItemsMap.get(key);
+              existing.cantidad = Number(existing.cantidad) + Number(it.cantidad);
+              // Recalcular bultos si hay unidad_bulto
+              const art = data.articles.find((a:any) => String(a.id) === String(it.articleId));
+              const ub = Number(art?.unidad_bulto || 0);
+              if (ub > 0) {
+                existing.bultos = (existing.cantidad % ub === 0) ? existing.cantidad / ub : Math.floor(existing.cantidad / ub);
+              } else {
+                existing.bultos = (Number(existing.bultos) || 0) + (Number(it.bultos) || 0);
+              }
+              existing.totalLinea = Math.round(existing.cantidad * Number(existing.precioUnitario || existing.costo_unitario) * 100) / 100;
+            } else {
+              mergedItemsMap.set(key, { ...it });
+            }
+          });
+          const consolidatedItems = Array.from(mergedItemsMap.values());
+
+          const totalConsolidado = consolidatedItems.reduce((sum: number, i: any) => 
+            sum + (Number(i.totalLinea || i.total_costo) || 0), 0);
 
           const pedidoData = {
             id: orderId,
             admin_id: session.admin_id,
             proveedor: nombreProv,       
             cliente: nombreProv,         
-            items: finalItems,       
+            items: consolidatedItems,       
             total: totalConsolidado,
             fecha: targetDate,
             presupuesto_id: pId,
