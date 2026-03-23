@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v140) - ENHANCED ERROR REPORTING
+ * GESTOR_MAS - API Bridge (v141) - ENHANCED MAPPING & DATA CLEANING
  */
 ob_start();
 error_reporting(E_ALL);
@@ -45,7 +45,7 @@ try {
     // --- ACCIONES PÚBLICAS ---
 
     if ($action === 'test') {
-        sendJson(["status" => "online", "v" => 140]);
+        sendJson(["status" => "online", "v" => 141]);
     }
 
     if ($action === 'get_administradores') {
@@ -154,7 +154,7 @@ try {
             // Saltamos campos automáticos
             if ($colLower === strtolower($idField) || $colLower === 'created_at' || $colLower === 'updated_at') continue;
             
-            // REGLA 1: Forzar el admin_id de la sesión (Soluciona el error de MySQL)
+            // REGLA 1: Forzar el admin_id de la sesión
             if ($colLower === 'admin_id') {
                 $dataToSet[$col] = $adminId; 
                 continue;
@@ -167,11 +167,23 @@ try {
                 if ($colLower === 'proveedor_direccion' && isset($input['direccion'])) { $dataToSet[$col] = $input['direccion']; continue; }
                 if ($colLower === 'proveedor_localidad' && isset($input['localidad'])) { $dataToSet[$col] = $input['localidad']; continue; }
                 if ($colLower === 'proveedor_telefono' && isset($input['telefono'])) { $dataToSet[$col] = $input['telefono']; continue; }
+                
+                // Mapeo de items si la columna se llama articulos
+                if ($colLower === 'articulos' && isset($input['items'])) { 
+                    $dataToSet[$col] = (is_array($input['items']) || is_object($input['items'])) ? json_encode($input['items']) : $input['items']; 
+                    continue; 
+                }
             }
 
             // REGLA 3: Datos directos (presupuesto_id, total, fecha, items, etc.)
             if (array_key_exists($colLower, $inputLower)) {
                 $val = $inputLower[$colLower];
+                
+                // Limpieza de números (coma por punto) para evitar rechazo de MySQL
+                if (in_array($colLower, ['total', 'monto', 'costo', 'precio_venta', 'porcentaje', 'comision']) && is_string($val)) {
+                    $val = str_replace(',', '.', $val);
+                }
+
                 $dataToSet[$col] = (is_array($val) || is_object($val)) ? json_encode($val) : $val;
             }
         }

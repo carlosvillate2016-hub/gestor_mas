@@ -150,9 +150,9 @@ const App: React.FC = () => {
           localidad: String(payload.cliente_localidad || ''),
           telefono: String(payload.cliente_tel || ''),
           fecha: payload.fecha || getArgentinaDate(),
-          total: parseFloat(payload.total) || 0,
+          total: payload.total, // El API limpiará comas si existen
           estado: payload.estado === 'Cobrado' ? 'Pagado' : 'A Pagar',
-          items: JSON.stringify(payload.items || []),
+          items: payload.items, // Enviamos el array, el API hará el json_encode
           presupuesto_id: pId
         };
 
