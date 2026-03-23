@@ -116,19 +116,12 @@ const App: React.FC = () => {
     if (!session || !session.admin_id) return;
     setIsSyncing(true);
     try {
-      console.log("Sincronizando para Admin ID:", session.admin_id);
       const res = await fetch(`${API_URL}?action=sync_all&admin_id=${session.admin_id}`);
       const result = await res.json();
       
       const mappedData: any = {};
       Object.keys(result).forEach(key => {
-        const item = result[key];
-        if (item.debug) {
-          if (item.debug.total_en_tabla > 0 && item.debug.encontrados_para_usuario === 0) {
-            console.warn(`ALERTA [${key}]: La tabla tiene ${item.debug.total_en_tabla} registros pero NINGUNO coincide con el admin_id ${session.admin_id}.`);
-          }
-        }
-        mappedData[key] = item.data || [];
+        mappedData[key] = result[key].data || [];
       });
       setData(mappedData);
     } catch (e: any) { 
@@ -301,7 +294,7 @@ const App: React.FC = () => {
                 {currentView === ViewState.PEDIDOS && (
                   <GenericTable 
                     title="Pedidos Compra" 
-                    columns={['Nombre', 'Dirección', 'Total', 'Fecha', 'Estado', 'Productos']} 
+                    columns={['Nombre', 'Dirección', 'Total', 'Fecha', 'Estado']} 
                     data={data.orders.filter((o: any) => String(o.fecha || '').split(' ')[0] === selectedOrderDate)} 
                     onEdit={setEditingItem} 
                     onDelete={(it) => openDeleteConfirm('pedidos', it.id, it.proveedor)} 
@@ -314,10 +307,6 @@ const App: React.FC = () => {
                     onSelectionChange={setSelectedOrderIds} 
                     currentPage={currentPage} 
                     onPageChange={setCurrentPage} 
-                    renderCell={(item, col) => {
-                      if (col === 'Productos') return <DetallePedidoCell items={item.items} />;
-                      return undefined;
-                    }}
                     beforeDateContent={
                       <div className="hidden md:flex items-center gap-2 bg-black/20 px-4 py-2.5 rounded-xl border border-white/10 shadow-inner">
                         <DollarSign size={14} className="text-emerald-400" />

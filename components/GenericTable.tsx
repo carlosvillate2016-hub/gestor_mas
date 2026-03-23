@@ -257,14 +257,17 @@ const GenericTable: React.FC<GenericTableProps> = ({
                   </div>
                 </div>
                 <div className="grid grid-cols-1 gap-3">
-                  {columns.slice(1).map((col, cIdx) => (
-                    <div key={cIdx} className="bg-slate-50/80 px-4 py-3 rounded-2xl border border-slate-100 flex items-center justify-between">
-                      <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{col}</span>
-                      <span className="text-[11px] font-black text-slate-700 uppercase">
-                        {renderCell ? renderCell(row, col) : formatCellValue(findValueByColumnName(row, col), col)}
-                      </span>
-                    </div>
-                  ))}
+                  {columns.slice(1).map((col, cIdx) => {
+                    const customCell = renderCell ? renderCell(row, col) : undefined;
+                    return (
+                      <div key={cIdx} className="bg-slate-50/80 px-4 py-3 rounded-2xl border border-slate-100 flex items-center justify-between">
+                        <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{col}</span>
+                        <span className="text-[11px] font-black text-slate-700 uppercase">
+                          {customCell !== undefined ? customCell : formatCellValue(findValueByColumnName(row, col), col)}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             );
@@ -292,11 +295,14 @@ const GenericTable: React.FC<GenericTableProps> = ({
                     <td className="px-6 py-5 text-center">
                       {enableSelection && <button onClick={() => toggleSelectRow(rowId)} className="text-emerald-600">{isSelected ? <CheckSquare size={20}/> : <Square size={20} className="text-slate-200"/>}</button>}
                     </td>
-                    {columns.map((col, colIdx) => (
-                      <td key={colIdx} className="px-6 py-5 text-[11px] font-bold text-slate-600 uppercase">
-                        {renderCell ? renderCell(row, col) : formatCellValue(findValueByColumnName(row, col), col)}
-                      </td>
-                    ))}
+                    {columns.map((col, colIdx) => {
+                      const customCell = renderCell ? renderCell(row, col) : undefined;
+                      return (
+                        <td key={colIdx} className="px-6 py-5 text-[11px] font-bold text-slate-600 uppercase">
+                          {customCell !== undefined ? customCell : formatCellValue(findValueByColumnName(row, col), col)}
+                        </td>
+                      );
+                    })}
                     <td className="px-6 py-5 text-right">
                       <div className="flex justify-end gap-2">
                         {isForwarded ? (
