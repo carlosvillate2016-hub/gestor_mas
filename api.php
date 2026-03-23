@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v112) - STRICT ADMIN_ID INTEGRITY
+ * GESTOR_MAS - API Bridge (v113) - ROBUST SAVE & DYNAMIC MAPPING
  */
 ob_start();
 error_reporting(E_ALL);
@@ -35,19 +35,17 @@ try {
 
     $adminId = (string)$providedAdminId;
     
-    // Si no hay admin_id y no es login/test, es un error crítico
     if (empty($adminId) && !in_array($action, ['login', 'test', 'get_administradores', 'signup'])) {
         throw new Exception("Sesión inválida: admin_id no proporcionado.");
     }
 
-    // Lógica de Sufijos (El Cerebro)
     $j_users = ['0ca6373096fdcc9b858b2edc942e0284', '1', '573652235', 'c2e0ab9bcd978e1560f67ec35772851dd880'];
     $suffix = in_array($adminId, $j_users) ? '_j' : '_n';
 
     if ($action === 'test') {
         sendJson([
             "status" => "online", 
-            "v" => 112, 
+            "v" => 113, 
             "detected_admin_id" => $adminId ?: 'NONE', 
             "active_suffix" => $suffix
         ]);
@@ -82,8 +80,6 @@ try {
                 
                 $sql = "SELECT * FROM `$tName` WHERE 1=1";
                 $params = [];
-                
-                // Filtro estricto por admin_id si la columna existe
                 if (in_array('admin_id', $cols)) { 
                     $sql .= " AND admin_id = ?"; 
                     $params[] = $adminId; 

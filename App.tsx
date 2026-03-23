@@ -1,3 +1,4 @@
+Pedido y mejora en el manejo de errores para detectar fallos en la inserción de pedidos.">
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Sidebar from './components/Sidebar';
 import Dashboard from './components/Dashboard';
@@ -117,7 +118,7 @@ const App: React.FC = () => {
     try {
       const res = await fetch(`${API_URL}?action=sync_all&admin_id=${session.admin_id}`);
       const result = await res.json();
-      console.log("GESTOR_MAS Sync Data:", result); // Log para depuración
+      console.log("GESTOR_MAS Sync Data:", result);
       setData(result);
     } catch (e: any) { console.error("Sync error:", e); } finally { setIsSyncing(false); }
   }, [session]);
@@ -139,6 +140,8 @@ const App: React.FC = () => {
         preparedPayload.items = JSON.stringify(preparedPayload.items);
       }
 
+      console.log(`Guardando en ${table}:`, preparedPayload);
+
       const res = await fetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, { 
         method: 'POST', 
         headers: { 'Content-Type': 'application/json' }, 
@@ -150,8 +153,6 @@ const App: React.FC = () => {
       // LÓGICA DE VINCULACIÓN: Si es una VENTA, creamos/actualizamos el registro en PEDIDOS (Logística)
       if (table === 'presupuestos' && payload.tipo === 'Venta') {
         const presupuestoId = result.last_id || payload.presupuesto_id;
-        
-        // Buscamos si ya existe un pedido para este presupuesto para actualizarlo en lugar de duplicarlo
         const existingOrder = data.orders.find((o: any) => Number(o.presupuesto_id) === Number(presupuestoId));
 
         const pedidoPayload = {
@@ -169,18 +170,28 @@ const App: React.FC = () => {
           presupuesto_id: presupuestoId
         };
 
-        await fetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
+        console.log("Generando Pedido vinculado:", pedidoPayload);
+
+        const resPedido = await fetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' }, 
           body: JSON.stringify(pedidoPayload)
         });
+        const resultPedido = await resPedido.json();
+        if (resultPedido.error) console.error("Error al vincular pedido:", resultPedido.error);
+        else console.log("Pedido vinculado con éxito:", resultPedido);
       }
 
       setIsCreating(false); 
       setEditingItem(null); 
       addToast("Operación realizada con éxito");
       await syncData();
-    } catch (e: any) { addToast(e.message, "error"); } finally { setIsSyncing(false); }
+    } catch (e: any) { 
+      console.error("Save error:", e);
+      addToast(e.message, "error"); 
+    } finally { 
+      setIsSyncing(false); 
+    }
   };
 
   const handleApplyPriceUpdate = async (params: any) => {
