@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v131) - LOGIN & PERSISTENCE FIX
+ * GESTOR_MAS - API Bridge (v132) - SALE TO ORDER MAPPING FIX
  */
 ob_start();
 error_reporting(E_ALL);
@@ -45,7 +45,7 @@ try {
     // --- ACCIONES PÚBLICAS ---
 
     if ($action === 'test') {
-        sendJson(["status" => "online", "v" => 131]);
+        sendJson(["status" => "online", "v" => 132]);
     }
 
     if ($action === 'get_administradores') {
@@ -61,21 +61,17 @@ try {
             sendJson(["error" => "Email y contraseña son requeridos"], 400);
         }
 
-        // Buscamos por email o username
         $stmt = $pdo->prepare("SELECT * FROM usuarios WHERE email = ? OR username = ? LIMIT 1");
         $stmt->execute([$email, $email]);
         $user = $stmt->fetch();
         
         if ($user) {
-            // Verificación flexible: texto plano o hash
             $isValid = ($pass === $user['password']) || (password_verify($pass, $user['password']));
-            
             if ($isValid) {
                 unset($user['password']);
                 sendJson($user);
             }
         }
-        
         sendJson(["error" => "Credenciales incorrectas."], 401);
     }
 
@@ -146,7 +142,6 @@ try {
         $idField = in_array('id', $validCols) ? 'id' : (in_array('presupuesto_id', $validCols) ? 'presupuesto_id' : 'admin_id');
 
         $idVal = $input[$idField] ?? $input['id'] ?? null;
-        // Verificación estricta de ID para UPDATE
         $isUpdate = ($idVal !== null && $idVal !== '' && $idVal !== 'null' && $idVal !== 'undefined');
 
         $dataToSet = [];
@@ -162,10 +157,13 @@ try {
                 continue;
             }
 
-            // Mapeo para pedidos
+            // Mapeo extendido para pedidos (cuando vienen de una venta)
             if ($baseName === 'pedidos') {
                 if ($colLower === 'proveedor' && isset($input['cliente'])) { $dataToSet[$col] = $input['cliente']; continue; }
                 if ($colLower === 'proveedor_id' && isset($input['cliente_id'])) { $dataToSet[$col] = $input['cliente_id']; continue; }
+                if ($colLower === 'proveedor_direccion' && isset($input['direccion'])) { $dataToSet[$col] = $input['direccion']; continue; }
+                if ($colLower === 'proveedor_localidad' && isset($input['localidad'])) { $dataToSet[$col] = $input['localidad']; continue; }
+                if ($colLower === 'proveedor_telefono' && isset($input['telefono'])) { $dataToSet[$col] = $input['telefono']; continue; }
             }
 
             if (array_key_exists($colLower, $inputLower)) {
