@@ -117,36 +117,74 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   };
 
   const handleSortByCategory = () => {
+    // LISTA LITERAL Y ESTRICTA DE CATEGORÍAS
     const categoryOrder = [
-      "CAMISETAS", "CAMISETAS CIUDAD", "BOSAS DE TELA", "BANDAS ELASTICAS",
-      "ARRANQUES CHICOS", "ARRANQUES GRUESOS", "ARRANQUES FINOS", "PAPELES",
-      "LAMINAS", "FILM", "ETIQUETA BALANZA", "TICKET", "RESIDUOS",
-      "CONSORCIO", "FREEZER Y HOENO", "ROLLOS OGAREÑOS", "EXPANDIDO",
-      "ETIQUETA DE MOTEX", "CINTAS", "DESCARTABLE", "GUANTES",
-      "POLIPROPILENO", "RESMAS"
+      "CAMISETAS",
+      "CAMISETAS CIUDAD",
+      "BOSAS DE TELA",
+      "BANDAS ELASTICAS",
+      "ARRANQUES CHICOS",
+      "ARRANQUES GRUESOS",
+      "ARRANQUES FINOS",
+      "PAPELES",
+      "LAMINAS",
+      "FILM",
+      "ETIQUETA BALANZA",
+      "TICKET",
+      "RESIDUOS",
+      "CONSORCIO",
+      "FREEZER Y HOENO",
+      "ROLLOS OGAREÑOS",
+      "EXPANDIDO",
+      "ETIQUETA DE MOTEX",
+      "CINTAS",
+      "DESCARTABLE",
+      "GUANTES",
+      "POLIPROPILENO",
+      "RESMAS"
     ];
 
     const getPriorityScore = (item: any) => {
       const desc = (item.descripcion || '').toUpperCase();
       const cat = (item.categoria || '').toUpperCase();
       const qty = Number(item.cantidad) || 0;
-      if (qty < 0) return 100000;
-      if (desc.includes('DEVOLUCION')) return 90000;
-      if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 80000;
+
+      // 1. REGLA ABSOLUTA AL FINAL: UNIDADES NEGATIVAS
+      if (qty < 0) return 1000;
+
+      // 2. REGLA DEVOLUCION (DEBAJO DE ENTREGA)
+      if (desc.includes('DEVOLUCION')) return 900;
+
+      // 3. REGLA ENTREGA / TRANSFERENCIA (AL FINAL DEL CUERPO)
+      if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 800;
+
+      // 4. REGLA INICIAL: SALDO / ANTERIOR (SIEMPRE PRIMERO)
       if (desc.includes('SALDO') || desc.includes('ANTERIOR')) return 0;
+
+      // 5. CUERPO: LAS 23 CATEGORÍAS EN ORDEN ESPECÍFICO
       for (let i = 0; i < categoryOrder.length; i++) {
         const term = categoryOrder[i];
-        if (cat === term || desc.includes(term)) return 1000 + i;
+        if (cat === term || desc.includes(term)) {
+          return 100 + i;
+        }
       }
-      return 50000;
+
+      // 6. RESTO (Artículos sin categoría definida)
+      return 500;
     };
 
     const sortedItems = [...items].sort((a, b) => {
       const scoreA = getPriorityScore(a);
       const scoreB = getPriorityScore(b);
+
       if (scoreA !== scoreB) return scoreA - scoreB;
-      return (a.descripcion || '').toUpperCase().localeCompare((b.descripcion || '').toUpperCase(), 'es', { sensitivity: 'base' });
+
+      // ORDENADO DE MENOR A MAYOR (A-Z) DENTRO DE LA CATEGORÍA
+      const descA = (a.descripcion || '').toUpperCase();
+      const descB = (b.descripcion || '').toUpperCase();
+      return descA.localeCompare(descB, 'es', { sensitivity: 'base' });
     });
+
     setItems(sortedItems);
   };
 
@@ -172,22 +210,26 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const art = artMap.get(selectedArtId);
       if (!art) return;
 
-      // LÓGICA ANTI-DUPLICADOS REFORZADA (ID O DESCRIPCIÓN)
+      // --- LÓGICA DE NO DUPLICADOS REFORZADA ---
       const existingIdx = items.findIndex(it => 
         (it.articleId && String(it.articleId) === String(selectedArtId)) ||
         (it.descripcion.trim().toUpperCase() === art.descripcion.trim().toUpperCase())
       );
       
       if (existingIdx > -1) {
+        // SI YA EXISTE: SUMAR CANTIDADES AL EXISTENTE
         const newItems = [...items];
         const it = { ...newItems[existingIdx] };
         const ub = Number(art.unidad_bulto || 1);
+        
         it.cantidad = Number(it.cantidad) + ub;
         it.bultos = (it.bultos === '' ? 0 : Number(it.bultos)) + 1;
         it.total_costo = Math.round(it.cantidad * it.costo_unitario * 100) / 100;
+        
         newItems[existingIdx] = it;
         setItems(newItems);
       } else {
+        // SI NO EXISTE: AGREGAR COMO NUEVO
         const ub = Number(art.unidad_bulto || 1);
         const newItem = { 
           articleId: art.id, 
