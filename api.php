@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v115) - PEDIDOS_J SPECIALIZED SAVE
+ * GESTOR_MAS - API Bridge (v116) - SYNC_ALL OPTIMIZED
  */
 ob_start();
 error_reporting(E_ALL);
@@ -45,7 +45,7 @@ try {
     if ($action === 'test') {
         sendJson([
             "status" => "online", 
-            "v" => 115, 
+            "v" => 116, 
             "detected_admin_id" => $adminId ?: 'NONE', 
             "active_suffix" => $suffix
         ]);
@@ -81,16 +81,19 @@ try {
                 $sql = "SELECT * FROM `$tName` WHERE 1=1";
                 $params = [];
                 if (in_array('admin_id', $cols)) { 
-                    $sql .= " AND admin_id = ?"; 
-                    $params[] = $adminId; 
+                    $sql .= " AND CAST(admin_id AS CHAR) = ?"; 
+                    $params[] = (string)$adminId; 
                 }
                 
-                $idF = in_array('id', $cols) ? 'id' : (in_array('presupuesto_id', $cols) ? 'presupuesto_id' : null);
-                if ($idF) $sql .= " ORDER BY `$idF` DESC";
+                if (in_array('id', $cols)) {
+                    $sql .= " ORDER BY id DESC";
+                } else if (in_array('presupuesto_id', $cols)) {
+                    $sql .= " ORDER BY presupuesto_id DESC";
+                }
                 
                 $stmt = $pdo->prepare($sql); 
                 $stmt->execute($params);
-                $res[$key] = $stmt->fetchAll() ?: [];
+                $res[$key] = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
             } catch (Exception $e) { $res[$key] = []; }
         }
         sendJson($res);

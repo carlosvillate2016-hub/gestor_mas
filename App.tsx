@@ -115,12 +115,17 @@ const App: React.FC = () => {
   const syncData = useCallback(async () => {
     if (!session || !session.admin_id) return;
     setIsSyncing(true);
+    console.log("GESTOR_MAS Sync - Enviando Admin ID:", session.admin_id);
     try {
       const res = await fetch(`${API_URL}?action=sync_all&admin_id=${session.admin_id}`);
       const result = await res.json();
-      console.log("GESTOR_MAS Sync Data:", result);
+      console.log("GESTOR_MAS Sync - Respuesta recibida:", result);
       setData(result);
-    } catch (e: any) { console.error("Sync error:", e); } finally { setIsSyncing(false); }
+    } catch (e: any) { 
+      console.error("Sync error:", e); 
+    } finally { 
+      setIsSyncing(false); 
+    }
   }, [session]);
 
   useEffect(() => {
