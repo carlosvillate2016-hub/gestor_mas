@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v110) - FIX SAVE RESPONSE & DUAL TABLE SYNC
+ * GESTOR_MAS - API Bridge (v111) - ENHANCED DEBUG & ADMIN_ID INTEGRITY
  */
 ob_start();
 error_reporting(E_ALL);
@@ -33,8 +33,6 @@ try {
     require_once 'db_connect.php';
     if (!isset($pdo)) throw new Exception("Conexión no disponible.");
 
-    if ($action === 'test') sendJson(["status" => "online", "v" => 110]);
-
     $adminId = (string)$providedAdminId;
     if (empty($adminId) || $adminId === 'undefined') {
         $adminId = '0ca6373096fdcc9b858b2edc942e0284'; 
@@ -42,6 +40,15 @@ try {
 
     $j_users = ['0ca6373096fdcc9b858b2edc942e0284', '1', '573652235', 'c2e0ab9bcd978e1560f67ec35772851dd880'];
     $suffix = in_array($adminId, $j_users) ? '_j' : '_n';
+
+    if ($action === 'test') {
+        sendJson([
+            "status" => "online", 
+            "v" => 111, 
+            "detected_admin_id" => $adminId, 
+            "active_suffix" => $suffix
+        ]);
+    }
 
     if ($action === 'login') {
         $email = trim($inputNormalized['email'] ?? '');
