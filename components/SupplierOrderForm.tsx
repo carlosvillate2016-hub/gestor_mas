@@ -117,13 +117,31 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   };
 
   const handleSortByCategory = () => {
+    // LISTA LITERAL DE CATEGORÍAS SOLICITADA
     const categoryOrder = [
-      "CAMISETAS", "CAMISETAS CIUDAD", "BOSAS DE TELA", "BANDAS ELASTICAS",
-      "ARRANQUES CHICOS", "ARRANQUES GRUESOS", "ARRANQUES FINOS", "PAPELES",
-      "LAMINAS", "FILM", "ETIQUETA BALANZA", "TICKET", "RESIDUOS",
-      "CONSORCIO", "FREEZER Y HOENO", "ROLLOS OGAREÑOS", "EXPANDIDO",
-      "ETIQUETA DE MOTEX", "CINTAS", "DESCARTABLE", "GUANTES",
-      "POLIPROPILENO", "RESMAS"
+      "CAMISETAS",
+      "CAMISETAS CIUDAD",
+      "BOSAS DE TELA",
+      "BANDAS ELASTICAS",
+      "ARRANQUES CHICOS",
+      "ARRANQUES GRUESOS",
+      "ARRANQUES FINOS",
+      "PAPELES",
+      "LAMINAS",
+      "FILM",
+      "ETIQUETA BALANZA",
+      "TICKET",
+      "RESIDUOS",
+      "CONSORCIO",
+      "FREEZER Y HOENO",
+      "ROLLOS OGAREÑOS",
+      "EXPANDIDO",
+      "ETIQUETA DE MOTEX",
+      "CINTAS",
+      "DESCARTABLE",
+      "GUANTES",
+      "POLIPROPILENO",
+      "RESMAS"
     ];
 
     const getPriorityScore = (item: any) => {
@@ -131,22 +149,37 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const cat = (item.categoria || '').toUpperCase();
       const qty = Number(item.cantidad) || 0;
 
-      if (desc.includes('SALDO') || desc.includes('ANTERIOR')) return 0;
-      if (qty < 0) return 10000;
-      if (desc.includes('DEVOLUCION')) return 9000;
-      if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 8000;
+      // 1. REGLA ABSOLUTA AL FINAL: UNIDADES NEGATIVAS
+      if (qty < 0) return 100000;
 
+      // 2. REGLA DEVOLUCION (DEBAJO DE ENTREGA)
+      if (desc.includes('DEVOLUCION')) return 90000;
+
+      // 3. REGLA ENTREGA / TRANSFERENCIA (AL FINAL DEL CUERPO)
+      if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 80000;
+
+      // 4. REGLA INICIAL: SALDO / ANTERIOR (SIEMPRE PRIMERO)
+      if (desc.includes('SALDO') || desc.includes('ANTERIOR')) return 0;
+
+      // 5. CUERPO: LAS 23 CATEGORÍAS EN ORDEN ESPECÍFICO
       for (let i = 0; i < categoryOrder.length; i++) {
         const term = categoryOrder[i];
-        if (cat === term || desc.includes(term)) return 100 + i;
+        if (cat === term || desc.includes(term)) {
+          return 1000 + i;
+        }
       }
-      return 5000;
+
+      // 6. RESTO (Artículos sin categoría definida)
+      return 50000;
     };
 
     const sortedItems = [...items].sort((a, b) => {
       const scoreA = getPriorityScore(a);
       const scoreB = getPriorityScore(b);
+
       if (scoreA !== scoreB) return scoreA - scoreB;
+
+      // Si están en la misma categoría, ordenamos de A a Z (menor a mayor)
       const descA = (a.descripcion || '').toUpperCase();
       const descB = (b.descripcion || '').toUpperCase();
       return descA.localeCompare(descB, 'es', { sensitivity: 'base' });
@@ -174,24 +207,24 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const newItem = { articleId: null, descripcion: 'NUEVO ÍTEM MANUAL...', cantidad: 1, bultos: '', costo_unitario: 0, total_costo: 0, categoria: 'MANUAL', isManual: true };
       setItems([...items, newItem]);
     } else {
-      // CONTROL DE DUPLICADOS
-      const existingIndex = items.findIndex(it => it.articleId && String(it.articleId) === String(selectedArtId));
+      // --- LÓGICA DE NO DUPLICADOS ---
+      const existingIdx = items.findIndex(it => it.articleId && String(it.articleId) === String(selectedArtId));
       
-      if (existingIndex > -1) {
-        // Si ya existe, sumamos al existente
+      if (existingIdx > -1) {
+        // Si ya existe, sumamos al ítem que ya está en la lista
         const newItems = [...items];
-        const it = { ...newItems[existingIndex] };
+        const it = { ...newItems[existingIdx] };
         const art = artMap.get(selectedArtId);
         const ub = Number(art?.unidad_bulto || 1);
         
-        it.cantidad += ub;
+        it.cantidad = Number(it.cantidad) + ub;
         it.bultos = (it.bultos === '' ? 0 : Number(it.bultos)) + 1;
         it.total_costo = Math.round(it.cantidad * it.costo_unitario * 100) / 100;
         
-        newItems[existingIndex] = it;
+        newItems[existingIdx] = it;
         setItems(newItems);
       } else {
-        // Si no existe, agregamos nuevo
+        // Si no existe, lo agregamos como nuevo
         const art = artMap.get(selectedArtId);
         if (!art) return;
         const ub = Number(art.unidad_bulto || 1);
