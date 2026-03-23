@@ -116,29 +116,30 @@ const App: React.FC = () => {
     if (!session?.admin_id) return;
     setIsSyncing(true);
     try {
+      // 1. Guardar en la tabla principal (presupuestos, artículos, etc.)
       const result = await safeFetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, { 
         method: 'POST', 
         headers: { 'Content-Type': 'application/json' }, 
-        body: JSON.stringify(payload) 
+        body: JSON.stringify({ ...payload, admin_id: session.admin_id }) 
       });
       
       if (result.error) throw new Error(result.error);
 
-      // Lógica definitiva para duplicar Venta en Pedidos
+      // 2. Lógica de duplicación automática: Si es una Venta -> Crear Pedido
       if (table === 'presupuestos' && payload.tipo === 'Venta') {
         const pId = result.last_id || payload.presupuesto_id || payload.id;
         
-        // Buscamos si ya existe para hacer UPDATE o INSERT
+        // Buscamos si ya existe para actualizarlo o crear uno nuevo
         const existing = (data.orders || []).find((o: any) => Number(o.presupuesto_id) === Number(pId));
         
         const pedidoPayload = {
           id: existing ? existing.id : null,
-          admin_id: session.admin_id, // <--- ESTO EVITA EL ERROR MYSQL NULL
-          cliente: payload.nombre_comercial || payload.cliente,
-          cliente_id: payload.cliente_id,
-          direccion: payload.direccion,
-          localidad: payload.cliente_localidad,
-          telefono: payload.cliente_tel,
+          admin_id: session.admin_id, // <--- EVITA EL ERROR DE MYSQL NULL
+          cliente: payload.nombre_comercial || payload.cliente, // PHP lo mapeará a 'proveedor'
+          cliente_id: payload.cliente_id,                       // PHP lo mapeará a 'proveedor_id'
+          direccion: payload.direccion,                         // PHP lo mapeará a 'proveedor_direccion'
+          localidad: payload.cliente_localidad,                 // PHP lo mapeará a 'proveedor_localidad'
+          telefono: payload.cliente_tel,                         // PHP lo mapeará a 'proveedor_telefono'
           fecha: payload.fecha || getArgentinaDate(),
           total: payload.total,
           estado: payload.estado === 'Cobrado' ? 'Pagado' : 'A Pagar',

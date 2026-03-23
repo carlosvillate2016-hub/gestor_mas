@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v138) - DEFINITIVE MAPPING & ADMIN_ID FIX
+ * GESTOR_MAS - API Bridge (v139) - DEFINITIVE MAPPING & ADMIN_ID FIX
  */
 ob_start();
 error_reporting(E_ALL);
@@ -45,7 +45,7 @@ try {
     // --- ACCIONES PÚBLICAS ---
 
     if ($action === 'test') {
-        sendJson(["status" => "online", "v" => 138]);
+        sendJson(["status" => "online", "v" => 139]);
     }
 
     if ($action === 'get_administradores') {
@@ -150,15 +150,17 @@ try {
 
         foreach ($validCols as $col) {
             $colLower = strtolower($col);
+            
+            // Saltamos campos automáticos
             if ($colLower === strtolower($idField) || $colLower === 'created_at' || $colLower === 'updated_at') continue;
             
-            // PRIORIDAD 1: Forzar admin_id de la sesión
+            // REGLA 1: Forzar el admin_id de la sesión (Soluciona el error de MySQL)
             if ($colLower === 'admin_id') {
                 $dataToSet[$col] = $adminId; 
                 continue;
             }
 
-            // PRIORIDAD 2: Mapeo especial para Pedidos (de Venta a Pedido)
+            // REGLA 2: Mapeo de Venta -> Pedido (Nombres de columnas proveedor_xxx)
             if ($baseName === 'pedidos') {
                 if ($colLower === 'proveedor' && isset($input['cliente'])) { $dataToSet[$col] = $input['cliente']; continue; }
                 if ($colLower === 'proveedor_id' && isset($input['cliente_id'])) { $dataToSet[$col] = $input['cliente_id']; continue; }
@@ -167,7 +169,7 @@ try {
                 if ($colLower === 'proveedor_telefono' && isset($input['telefono'])) { $dataToSet[$col] = $input['telefono']; continue; }
             }
 
-            // PRIORIDAD 3: Datos normales del formulario
+            // REGLA 3: Datos directos (presupuesto_id, total, fecha, items, etc.)
             if (array_key_exists($colLower, $inputLower)) {
                 $val = $inputLower[$colLower];
                 $dataToSet[$col] = (is_array($val) || is_object($val)) ? json_encode($val) : $val;
