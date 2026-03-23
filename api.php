@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v120) - DEBUG MAESTRO
+ * GESTOR_MAS - API Bridge (v121) - ESTABILIDAD TOTAL
  */
 ob_start();
 error_reporting(E_ALL);
@@ -44,12 +44,7 @@ try {
     $suffix = in_array($adminId, $j_users) ? '_j' : '_n';
 
     if ($action === 'test') {
-        sendJson([
-            "status" => "online", 
-            "v" => 120, 
-            "admin_id" => $adminId, 
-            "suffix" => $suffix
-        ]);
+        sendJson(["status" => "online", "v" => 121, "admin_id" => $adminId, "suffix" => $suffix]);
     }
 
     if ($action === 'login') {
@@ -80,36 +75,53 @@ try {
                 $qCols = $pdo->query("DESCRIBE `$tName` ");
                 $cols = $qCols->fetchAll(PDO::FETCH_COLUMN);
                 
-                // Conteo total para debug
-                $totalFisico = $pdo->query("SELECT COUNT(*) FROM `$tName`")->fetchColumn();
-                
                 $sql = "SELECT * FROM `$tName` WHERE 1=1";
                 $params = [];
-                if (in_array('admin_id', $cols)) { 
-                    // Usamos LIKE para ser más flexibles con IDs que puedan venir como int o string
-                    $sql .= " AND admin_id LIKE ?"; 
-                    $params[] = $adminId; 
-                }
+                if (in_array('admin_id', $cols)) { $sql .= " AND admin_id = ?"; $params[] = $adminId; }
                 
                 $idField = in_array('id', $cols) ? 'id' : (in_array('presupuesto_id', $cols) ? 'presupuesto_id' : '');
                 if ($idField) $sql .= " ORDER BY `$idField` DESC";
                 
                 $stmt = $pdo->prepare($sql); 
                 $stmt->execute($params);
-                $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
-
-                $res[$key] = [
-                    "data" => $rows,
-                    "debug" => [
-                        "tabla" => $tName,
-                        "total_en_tabla" => (int)$totalFisico,
-                        "encontrados_para_usuario" => count($rows),
-                        "admin_id" => $adminId
-                    ]
-                ];
+                $res[$key] = ["data" => $stmt->fetchAll(PDO::FETCH_ASSOC) ?: []];
             } catch (Exception $e) { $res[$key] = ["data" => [], "error" => $e->getMessage()]; }
         }
         sendJson($res);
+    }
+
+    if ($action === 'update_prices') {
+        $articleIds = $input['articleIds'] ?? [];
+        $target = $input['target'] ?? 'costo';
+        $method = $input['method'] ?? 'porcentaje';
+        $value = floatval($input['value'] ?? 0);
+        $type = $input['type'] ?? 'aumento';
+
+        if (empty($articleIds)) sendJson(["error" => "No hay artículos seleccionados"], 400);
+
+        $tableName = 'articulo' . $suffix;
+        $placeholders = implode(',', array_fill(0, count($articleIds), '?'));
+        
+        if ($method === 'porcentaje') {
+            $factor = ($type === 'aumento') ? (1 + $value / 100) : (1 - $value / 100);
+            if ($target === 'costo') {
+                $sql = "UPDATE `$tableName` SET costo = costo * ?, precio_venta = costo * ? * (1 + porcentaje / 100) WHERE id IN ($placeholders) AND admin_id = ?";
+                $params = array_merge([$factor, $factor], $articleIds, [$adminId]);
+            } else if ($target === 'precio_venta') {
+                $sql = "UPDATE `$tableName` SET precio_venta = precio_venta * ? WHERE id IN ($placeholders) AND admin_id = ?";
+                $params = array_merge([$factor], $articleIds, [$adminId]);
+            } else {
+                $sql = "UPDATE `$tableName` SET costo = costo * ?, precio_venta = precio_venta * ? WHERE id IN ($placeholders) AND admin_id = ?";
+                $params = array_merge([$factor, $factor], $articleIds, [$adminId]);
+            }
+        } else {
+            // Fijo (solo costo)
+            $sql = "UPDATE `$tableName` SET costo = ?, precio_venta = ? * (1 + porcentaje / 100) WHERE id IN ($placeholders) AND admin_id = ?";
+            $params = array_merge([$value, $value], $articleIds, [$adminId]);
+        }
+
+        $pdo->prepare($sql)->execute($params);
+        sendJson(["status" => "success"]);
     }
 
     if (!empty($baseTable)) {
@@ -127,7 +139,6 @@ try {
 
         $qCols = $pdo->query("DESCRIBE `$tableName` ");
         $validCols = $qCols->fetchAll(PDO::FETCH_COLUMN);
-        
         $idField = in_array('id', $validCols) ? 'id' : (in_array('presupuesto_id', $validCols) ? 'presupuesto_id' : 'admin_id');
 
         if ($action === 'save') {
@@ -140,14 +151,13 @@ try {
                 if ($cl === 'created_at') continue;
                 if ($cl === 'admin_id') { $data[$col] = $adminId; continue; }
 
+                // Mapeo especial para pedidos automáticos desde ventas
                 if ($baseName === 'pedidos') {
-                    if ($cl === 'proveedor' && isset($inputNormalized['cliente'])) {
-                        $data[$col] = $inputNormalized['cliente'];
-                        continue;
+                    if ($cl === 'proveedor' && isset($inputNormalized['cliente']) && !isset($inputNormalized['proveedor'])) {
+                        $data[$col] = $inputNormalized['cliente']; continue;
                     }
-                    if ($cl === 'proveedor_id' && isset($inputNormalized['cliente_id'])) {
-                        $data[$col] = $inputNormalized['cliente_id'];
-                        continue;
+                    if ($cl === 'proveedor_id' && isset($inputNormalized['cliente_id']) && !isset($inputNormalized['proveedor_id'])) {
+                        $data[$col] = $inputNormalized['cliente_id']; continue;
                     }
                 }
                 
