@@ -22,7 +22,7 @@ import PriceUpdatePanel from './components/PriceUpdatePanel';
 import BottomNav from './components/BottomNav';
 import DetallePedidoCell from './components/DetallePedidoCell';
 import { ViewState } from './types';
-import { Menu, RefreshCw, Loader2, LogOut, Printer, TrendingUp, DollarSign } from 'lucide-react';
+import { Menu, RefreshCw, Loader2, LogOut, Printer, TrendingUp, DollarSign, AlertTriangle } from 'lucide-react';
 import { generateSalesPDF } from './lib/salesPdfGenerator';
 
 const API_URL = './api.php';
@@ -116,14 +116,26 @@ const App: React.FC = () => {
     if (!session || !session.admin_id) return;
     setIsSyncing(true);
     try {
+      console.log("Sincronizando para Admin ID:", session.admin_id);
       const res = await fetch(`${API_URL}?action=sync_all&admin_id=${session.admin_id}`);
       const result = await res.json();
+      
       const mappedData: any = {};
       Object.keys(result).forEach(key => {
-        mappedData[key] = result[key].data || [];
+        const item = result[key];
+        if (item.debug) {
+          if (item.debug.total_en_tabla > 0 && item.debug.encontrados_para_usuario === 0) {
+            console.warn(`ALERTA [${key}]: La tabla tiene ${item.debug.total_en_tabla} registros pero NINGUNO coincide con el admin_id ${session.admin_id}.`);
+          }
+        }
+        mappedData[key] = item.data || [];
       });
       setData(mappedData);
-    } catch (e: any) { console.error("Sync error:", e); } finally { setIsSyncing(false); }
+    } catch (e: any) { 
+      console.error("Sync error:", e); 
+    } finally { 
+      setIsSyncing(false); 
+    }
   }, [session]);
 
   useEffect(() => {
@@ -153,7 +165,6 @@ const App: React.FC = () => {
       const result = await res.json();
       if (result.error) throw new Error(`Error: ${result.error}`);
       
-      // DOBLE GUARDADO: Si es una Venta, crear/actualizar Pedido
       if (table === 'presupuestos' && payload.tipo === 'Venta') {
         const presupuestoId = result.last_id || payload.presupuesto_id;
         const existingOrder = data.orders.find((o: any) => Number(o.presupuesto_id) === Number(presupuestoId));

@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v119) - SMART TRANSLATOR
+ * GESTOR_MAS - API Bridge (v120) - DEBUG MAESTRO
  */
 ob_start();
 error_reporting(E_ALL);
@@ -33,21 +33,22 @@ try {
     require_once 'db_connect.php';
     if (!isset($pdo)) throw new Exception("Conexión no disponible.");
 
-    $adminId = (string)$providedAdminId;
+    $adminId = trim((string)$providedAdminId);
     
     if (empty($adminId) && !in_array($action, ['login', 'test', 'get_administradores', 'signup'])) {
         throw new Exception("Sesión inválida: admin_id no proporcionado.");
     }
 
+    // Mapeo de usuarios con sufijo _j
     $j_users = ['0ca6373096fdcc9b858b2edc942e0284', '1', '573652235', 'c2e0ab9bcd978e1560f67ec35772851dd880'];
     $suffix = in_array($adminId, $j_users) ? '_j' : '_n';
 
     if ($action === 'test') {
         sendJson([
             "status" => "online", 
-            "v" => 119, 
-            "detected_admin_id" => $adminId ?: 'NONE', 
-            "active_suffix" => $suffix
+            "v" => 120, 
+            "admin_id" => $adminId, 
+            "suffix" => $suffix
         ]);
     }
 
@@ -79,11 +80,15 @@ try {
                 $qCols = $pdo->query("DESCRIBE `$tName` ");
                 $cols = $qCols->fetchAll(PDO::FETCH_COLUMN);
                 
+                // Conteo total para debug
+                $totalFisico = $pdo->query("SELECT COUNT(*) FROM `$tName`")->fetchColumn();
+                
                 $sql = "SELECT * FROM `$tName` WHERE 1=1";
                 $params = [];
                 if (in_array('admin_id', $cols)) { 
-                    $sql .= " AND CAST(admin_id AS CHAR) = ?"; 
-                    $params[] = (string)$adminId; 
+                    // Usamos LIKE para ser más flexibles con IDs que puedan venir como int o string
+                    $sql .= " AND admin_id LIKE ?"; 
+                    $params[] = $adminId; 
                 }
                 
                 $idField = in_array('id', $cols) ? 'id' : (in_array('presupuesto_id', $cols) ? 'presupuesto_id' : '');
@@ -91,9 +96,16 @@ try {
                 
                 $stmt = $pdo->prepare($sql); 
                 $stmt->execute($params);
+                $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+
                 $res[$key] = [
-                    "data" => $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [],
-                    "debug" => ["tabla" => $tName, "admin_id" => $adminId]
+                    "data" => $rows,
+                    "debug" => [
+                        "tabla" => $tName,
+                        "total_en_tabla" => (int)$totalFisico,
+                        "encontrados_para_usuario" => count($rows),
+                        "admin_id" => $adminId
+                    ]
                 ];
             } catch (Exception $e) { $res[$key] = ["data" => [], "error" => $e->getMessage()]; }
         }
