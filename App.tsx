@@ -100,23 +100,53 @@ const App: React.FC = () => {
 
   useEffect(() => { if (session?.admin_id) syncData(); }, [session, syncData]);
 
-  const totalVentasDia = useMemo(() => {
-    return data.budgets
-      .filter((b: any) => String(b.fecha || '').split(' ')[0] === selectedVentaDate && b.estado !== 'Anulado')
-      .reduce((acc: number, curr: any) => acc + (Number(curr.total) || 0), 0);
-  }, [data.budgets, selectedVentaDate]);
+  // Función auxiliar para limpiar artículos de un presupuesto en los pedidos
+  const cleanupOrdersFromBudget = async (budgetId: any, specificDate: string | null = null) => {
+    if (!session?.admin_id) return;
+    
+    // Buscamos pedidos que contengan ítems de este presupuesto
+    const ordersToProcess = data.orders.filter((o: any) => {
+      let items = [];
+      try { items = typeof o.items === 'string' ? JSON.parse(o.items) : (Array.isArray(o.items) ? o.items : []); } catch(e) {}
+      const hasItems = items.some((it: any) => Number(it.origin_presupuesto_id) === Number(budgetId));
+      const matchesDate = specificDate ? o.fecha === specificDate : true;
+      return hasItems && matchesDate;
+    });
 
-  const totalPedidosDia = useMemo(() => {
-    return data.orders
-      .filter((o: any) => String(o.fecha || '').split(' ')[0] === selectedOrderDate && o.estado !== 'Anulado')
-      .reduce((acc: number, curr: any) => acc + (Number(curr.total) || 0), 0);
-  }, [data.orders, selectedOrderDate]);
+    for (const order of ordersToProcess) {
+      let items = [];
+      try { items = typeof order.items === 'string' ? JSON.parse(order.items) : (Array.isArray(order.items) ? order.items : []); } catch(e) {}
+      
+      const remainingItems = items.filter((it: any) => Number(it.origin_presupuesto_id) !== Number(budgetId));
+      
+      if (remainingItems.length === 0) {
+        // Si no quedan ítems, borramos el pedido
+        await safeFetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
+      } else {
+        // Si quedan ítems de otros presupuestos, actualizamos el pedido
+        const newTotal = remainingItems.reduce((sum: number, i: any) => sum + (Number(i.totalLinea) || 0), 0);
+        await safeFetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...order, items: remainingItems, total: newTotal })
+        });
+      }
+    }
+  };
 
   const handleSave = async (table: string, payload: any) => {
     if (!session?.admin_id) return;
     setIsSyncing(true);
     try {
-      // 1. Guardar en la tabla principal (presupuestos, artículos, etc.)
+      // Si es edición de presupuesto, verificamos si cambió la fecha para limpiar la fecha anterior
+      if ((table === 'presupuestos' || table === 'presupuesto') && payload.id) {
+        const oldBudget = data.budgets.find((b: any) => Number(b.presupuesto_id || b.id) === Number(payload.id));
+        if (oldBudget && oldBudget.fecha !== payload.fecha) {
+          await cleanupOrdersFromBudget(payload.id, oldBudget.fecha);
+        }
+      }
+
+      // 1. Guardar en la tabla principal
       const result = await safeFetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, { 
         method: 'POST', 
         headers: { 'Content-Type': 'application/json' }, 
@@ -125,27 +155,26 @@ const App: React.FC = () => {
       
       if (result.error) throw new Error(result.error);
 
-      // 2. Lógica de duplicación automática agrupada por Proveedor con CONSOLIDACIÓN
+      // 2. Lógica de duplicación/consolidación automática
       if ((table === 'presupuestos' || table === 'presupuesto') && 
           (payload.tipo === 'Venta' || payload.tipo === 'Presupuesto')) {
         
         const pId = result.last_id || payload.presupuesto_id || payload.id;
         const targetDate = payload.fecha || getArgentinaDate();
         
-        // --- PASO 1: Agrupar artículos del presupuesto actual por Proveedor ---
+        // Agrupar artículos por Proveedor
         const itemsByProvider = payload.items.reduce((acc: any, item: any) => {
           const nombreProv = item.proveedor || "Sin Proveedor";
           if (!acc[nombreProv]) acc[nombreProv] = [];
-          // Añadimos metadato para saber de qué presupuesto viene este ítem
           acc[nombreProv].push({ ...item, origin_presupuesto_id: pId });
           return acc;
         }, {});
 
-        // --- PASO 2: Procesar cada proveedor ---
+        // Procesar cada proveedor
         for (const nombreProv in itemsByProvider) {
           const newItemsFromThisBudget = itemsByProvider[nombreProv];
 
-          // BUSCAR SI YA EXISTE UN PEDIDO PARA ESTE PROVEEDOR EN ESTA FECHA (Consolidación diaria)
+          // Buscar pedido existente para este proveedor en la fecha destino
           const existingOrder = (data.orders || []).find((o: any) => 
             o.proveedor === nombreProv && o.fecha === targetDate
           );
@@ -162,7 +191,7 @@ const App: React.FC = () => {
                 : (Array.isArray(existingOrder.items) ? existingOrder.items : []);
             } catch(e) { currentOrderItems = []; }
 
-            // FUSIONAR: Quitamos los que ya estaban de este presupuesto (para actualizar) y dejamos los de otros presupuestos
+            // FUSIONAR: Quitamos los que ya estaban de este presupuesto y dejamos los de otros
             const itemsFromOtherSources = currentOrderItems.filter((it: any) => 
               Number(it.origin_presupuesto_id) !== Number(pId)
             );
@@ -172,19 +201,18 @@ const App: React.FC = () => {
             finalItems = newItemsFromThisBudget;
           }
 
-          // Recalcular total del pedido consolidado
           const totalConsolidado = finalItems.reduce((sum: number, i: any) => 
             sum + (Number(i.totalLinea) || 0), 0);
 
           const pedidoData = {
-            id: orderId, // Si existe, la API hará UPDATE
+            id: orderId,
             admin_id: session.admin_id,
             proveedor: nombreProv,       
             cliente: nombreProv,         
             items: finalItems,       
             total: totalConsolidado,
             fecha: targetDate,
-            presupuesto_id: pId, // Mantenemos referencia al último presupuesto que lo tocó
+            presupuesto_id: pId,
             estado: payload.estado === 'Cobrado' ? 'Pagado' : 'A Pagar',
             direccion: newItemsFromThisBudget[0].proveedor_direccion || "",
             telefono: newItemsFromThisBudget[0].proveedor_telefono || ""
@@ -195,8 +223,6 @@ const App: React.FC = () => {
             headers: { 'Content-Type': 'application/json' }, 
             body: JSON.stringify(pedidoData)
           });
-
-          console.log(`✓ Pedido ${orderId ? 'consolidado' : 'creado'} para ${nombreProv}. Total ítems: ${finalItems.length}`);
         }
       }
 
@@ -217,6 +243,11 @@ const App: React.FC = () => {
     
     setIsSyncing(true);
     try {
+      // Si borramos un presupuesto, primero limpiamos los pedidos asociados
+      if (table === 'presupuestos' || table === 'presupuesto') {
+        await cleanupOrdersFromBudget(id);
+      }
+
       const result = await safeFetch(`${API_URL}?action=delete&table=${table}&id=${id}&admin_id=${session.admin_id}`);
       if (result.error) throw new Error(result.error);
       addToast("Eliminado correctamente");
@@ -232,6 +263,18 @@ const App: React.FC = () => {
 
   if (isAuthChecking) return <div className="h-screen w-full flex items-center justify-center bg-[#F3CF7A]"><Loader2 className="animate-spin text-emerald-700" size={64} /></div>;
   if (!session) return <LoginForm onLoginSuccess={(u) => { sessionStorage.setItem('gestor_mas_session', JSON.stringify(u)); setSession(u); }} />;
+
+  const totalVentasDia = useMemo(() => {
+    return data.budgets
+      .filter((b: any) => String(b.fecha || '').split(' ')[0] === selectedVentaDate && b.estado !== 'Anulado')
+      .reduce((acc: number, curr: any) => acc + (Number(curr.total) || 0), 0);
+  }, [data.budgets, selectedVentaDate]);
+
+  const totalPedidosDia = useMemo(() => {
+    return data.orders
+      .filter((o: any) => String(o.fecha || '').split(' ')[0] === selectedOrderDate && o.estado !== 'Anulado')
+      .reduce((acc: number, curr: any) => acc + (Number(curr.total) || 0), 0);
+  }, [data.orders, selectedOrderDate]);
 
   return (
     <div className="h-screen w-full flex bg-[#F3CF7A] overflow-hidden">
