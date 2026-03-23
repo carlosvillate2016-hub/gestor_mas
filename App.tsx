@@ -125,8 +125,17 @@ const App: React.FC = () => {
       
       if (result.error) throw new Error(result.error);
 
+      // --- DEPURACIÓN CRÍTICA ---
+      console.log("Tabla enviada:", table);
+      console.log("Tipo de comprobante:", payload.tipo);
+
       // 2. Lógica de duplicación automática: Si es una Venta -> Crear Pedido
-      if (table === 'presupuestos' && payload.tipo === 'Venta') {
+      // Ajustamos la condición para que sea más flexible (singular/plural y mayúsculas/minúsculas)
+      if ((table === 'presupuestos' || table === 'presupuesto') && 
+          (payload.tipo === 'Venta' || payload.tipo === 'venta')) {
+        
+        console.log("Intentando duplicar pedido...");
+        
         const pId = result.last_id || payload.presupuesto_id || payload.id;
         
         // Buscamos si ya existe para actualizarlo o crear uno nuevo
@@ -142,22 +151,29 @@ const App: React.FC = () => {
           localidad: String(payload.cliente_localidad || ''),
           telefono: String(payload.cliente_tel || ''),
           fecha: payload.fecha || getArgentinaDate(),
-          total: parseFloat(payload.total) || 0, // Aseguramos que sea número
-          estado: 'A Pagar',
-          items: JSON.stringify(payload.items || []), // Forzamos el JSON aquí
+          total: parseFloat(payload.total) || 0,
+          estado: payload.estado === 'Cobrado' ? 'Pagado' : 'A Pagar',
+          items: JSON.stringify(payload.items || []),
           presupuesto_id: pId
         };
 
-        await safeFetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' }, 
-          body: JSON.stringify(pedidoData)
-        });
+        // Usamos un try/catch interno para que si falla el pedido, nos avise sin romper la venta
+        try {
+          const resPedido = await safeFetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' }, 
+            body: JSON.stringify(pedidoData)
+          });
+          console.log("Respuesta del servidor para pedido:", resPedido);
+        } catch (errPedido) {
+          console.error("Error específico al crear pedido:", errPedido);
+          addToast("Venta guardada, pero falló el pedido automático", "error");
+        }
       }
 
       setIsCreating(false); 
       setEditingItem(null);
-      addToast("Guardado correctamente");
+      addToast("Operación finalizada");
       await syncData(); 
     } catch (e: any) { 
       addToast(e.message, "error"); 
