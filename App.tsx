@@ -127,57 +127,48 @@ const App: React.FC = () => {
 
       // 2. Lógica de duplicación automática agrupada por Proveedor
       if ((table === 'presupuestos' || table === 'presupuesto') && 
-          (payload.tipo === 'Venta' || payload.tipo === 'venta' || payload.tipo === 'Presupuesto' || payload.tipo === 'presupuesto')) {
+          (payload.tipo === 'Venta' || payload.tipo === 'Presupuesto')) {
         
-        console.log("Iniciando generación de pedidos por proveedor para:", payload.tipo);
-        const pId = result.last_id || payload.presupuesto_id || payload.id;
+        const pId = result.last_id || payload.presupuesto_id;
         
-        // Agrupar artículos por Proveedor
-        const pedidosPorProveedor = new Map();
+        // --- PASO 1: Agrupar artículos por el campo 'proveedor' ---
+        const pedidosPorProveedor = payload.items.reduce((acc: any, item: any) => {
+          const nombreProv = item.proveedor || "Sin Proveedor";
+          if (!acc[nombreProv]) acc[nombreProv] = [];
+          acc[nombreProv].push(item);
+          return acc;
+        }, {});
 
-        (payload.items || []).forEach((item: any) => {
-          const provNombre = item.proveedor || "Sin Proveedor";
-          if (!pedidosPorProveedor.has(provNombre)) {
-            pedidosPorProveedor.set(provNombre, []);
-          }
-          pedidosPorProveedor.get(provNombre).push(item);
-        });
+        // --- PASO 2: Iterar sobre cada grupo y enviar una petición individual ---
+        for (const nombreProv in pedidosPorProveedor) {
+          const listaArticulos = pedidosPorProveedor[nombreProv];
+          
+          // Calculamos el total solo de este sub-grupo de artículos
+          // Usamos totalLinea que es el campo real en este proyecto
+          const totalProv = listaArticulos.reduce((sum: number, i: any) => 
+            sum + (Number(i.totalLinea) || 0), 0);
 
-        // Procesar cada proveedor encontrado en la venta
-        for (const [proveedor, articulos] of pedidosPorProveedor.entries()) {
-          // Calculamos el total solo para los artículos de este proveedor
-          const totalProveedor = articulos.reduce((acc: number, item: any) => 
-            acc + (Number(item.totalLinea) || 0), 0);
-
-          // Buscamos si ya existe un pedido para este presupuesto Y este proveedor para actualizarlo
-          const existing = (data.orders || []).find((o: any) => 
-            Number(o.presupuesto_id) === Number(pId) && o.proveedor === proveedor
-          );
-
-          const pedidoPayload = {
-            id: existing ? existing.id : null,
+          const pedidoData = {
             admin_id: session.admin_id,
-            cliente: proveedor, // Mantenemos cliente como proveedor para compatibilidad visual
-            proveedor: proveedor,
-            items: articulos,
-            total: totalProveedor,
+            proveedor: nombreProv,       // Se guardará en la columna 'proveedor' de pedidos_j/n
+            cliente: nombreProv,         // Compatibilidad visual
+            items: listaArticulos,       // ENVIAMOS SOLO LOS ARTÍCULOS DE ESTE PROVEEDOR
+            total: totalProv,
             fecha: payload.fecha || getArgentinaDate(),
             presupuesto_id: pId,
             estado: payload.estado === 'Cobrado' ? 'Pagado' : 'A Pagar',
-            direccion: articulos[0].proveedor_direccion || payload.direccion || "",
-            telefono: articulos[0].proveedor_telefono || payload.cliente_tel || ""
+            direccion: listaArticulos[0].proveedor_direccion || "",
+            telefono: listaArticulos[0].proveedor_telefono || ""
           };
 
-          try {
-            await safeFetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' }, 
-              body: JSON.stringify(pedidoPayload)
-            });
-            console.log(`Pedido procesado para el proveedor: ${proveedor}`);
-          } catch (errPedido) {
-            console.error(`Error al crear pedido para ${proveedor}:`, errPedido);
-          }
+          // --- PASO 3: Ejecutar el guardado ---
+          await safeFetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' }, 
+            body: JSON.stringify(pedidoData)
+          });
+
+          console.log(`✓ Pedido creado para ${nombreProv} (${listaArticulos.length} artículos)`);
         }
       }
 
