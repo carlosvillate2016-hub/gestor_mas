@@ -129,7 +129,7 @@ const App: React.FC = () => {
       if ((table === 'presupuestos' || table === 'presupuesto') && 
           (payload.tipo === 'Venta' || payload.tipo === 'Presupuesto')) {
         
-        const pId = result.last_id || payload.presupuesto_id;
+        const pId = result.last_id || payload.presupuesto_id || payload.id;
         
         // --- PASO 1: Agrupar artículos por el campo 'proveedor' ---
         const pedidosPorProveedor = payload.items.reduce((acc: any, item: any) => {
@@ -144,17 +144,23 @@ const App: React.FC = () => {
           const listaArticulos = pedidosPorProveedor[nombreProv];
           
           // Calculamos el total solo de este sub-grupo de artículos
-          // Usamos totalLinea que es el campo real en este proyecto
           const totalProv = listaArticulos.reduce((sum: number, i: any) => 
             sum + (Number(i.totalLinea) || 0), 0);
 
+          // BUSCAR SI YA EXISTE UN PEDIDO PARA ESTE PRESUPUESTO Y PROVEEDOR
+          // Esto es clave para que al cambiar la fecha se actualice el pedido existente
+          const existingOrder = (data.orders || []).find((o: any) => 
+            Number(o.presupuesto_id) === Number(pId) && o.proveedor === nombreProv
+          );
+
           const pedidoData = {
+            id: existingOrder ? existingOrder.id : null, // Si existe, enviamos el ID para que la API haga UPDATE
             admin_id: session.admin_id,
-            proveedor: nombreProv,       // Se guardará en la columna 'proveedor' de pedidos_j/n
-            cliente: nombreProv,         // Compatibilidad visual
-            items: listaArticulos,       // ENVIAMOS SOLO LOS ARTÍCULOS DE ESTE PROVEEDOR
+            proveedor: nombreProv,       
+            cliente: nombreProv,         
+            items: listaArticulos,       
             total: totalProv,
-            fecha: payload.fecha || getArgentinaDate(),
+            fecha: payload.fecha || getArgentinaDate(), // Sincronizamos la fecha del presupuesto
             presupuesto_id: pId,
             estado: payload.estado === 'Cobrado' ? 'Pagado' : 'A Pagar',
             direccion: listaArticulos[0].proveedor_direccion || "",
@@ -168,7 +174,7 @@ const App: React.FC = () => {
             body: JSON.stringify(pedidoData)
           });
 
-          console.log(`✓ Pedido creado para ${nombreProv} (${listaArticulos.length} artículos)`);
+          console.log(`✓ Pedido ${existingOrder ? 'actualizado' : 'creado'} para ${nombreProv} (${listaArticulos.length} artículos)`);
         }
       }
 
