@@ -1,6 +1,6 @@
 <?php
 /**
- * db_connect.php - Configuración de Base de Datos Optimizada para Hostinger
+ * db_connect.php - Configuración de Base de Datos Optimizada
  */
 
 $host = 'bisque-anteater-998469.hostingersite.com';
@@ -14,20 +14,20 @@ $options = [
     PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     PDO::ATTR_EMULATE_PREPARES   => false,
-    PDO::ATTR_TIMEOUT            => 5, // Timeout corto para evitar colgar el servidor
+    PDO::ATTR_TIMEOUT            => 5,
 ];
 
 try {
-    // Intentamos conectar. En Hostinger 'localhost' es casi siempre la opción correcta para scripts internos.
     $dsn = "mysql:host=localhost;dbname=$db;charset=$charset;port=$port";
     $pdo = new PDO($dsn, $user, $pass, $options);
+    // Aseguramos el modo de excepción explícitamente
+    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 } catch (PDOException $e) {
     try {
-        // Fallback al host remoto si localhost falla
         $dsn = "mysql:host=$host;dbname=$db;charset=$charset;port=$port";
         $pdo = new PDO($dsn, $user, $pass, $options);
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
     } catch (PDOException $e2) {
-        // No imprimimos el error directamente aquí para evitar romper el JSON de la API
         $database_connection_error = $e2->getMessage();
     }
 }

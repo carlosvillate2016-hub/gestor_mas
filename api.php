@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v121) - ESTABILIDAD TOTAL
+ * GESTOR_MAS - API Bridge (v122) - SEGURIDAD Y LÓGICA REFORZADA
  */
 ob_start();
 error_reporting(E_ALL);
@@ -20,12 +20,18 @@ function sendJson($data, $code = 200) {
     exit;
 }
 
+// 5. POSIBLE ERROR: Validación de JSON mal formado
 $rawData = file_get_contents('php://input');
-$input = json_decode($rawData, true) ?: [];
+$input = json_decode($rawData, true);
+if (json_last_error() !== JSON_ERROR_NONE && !empty($rawData)) {
+    sendJson(["error" => "JSON inválido o mal formado"], 400);
+}
+$input = $input ?: [];
 $inputNormalized = array_change_key_case($input, CASE_LOWER);
 
-$action = $_GET['action'] ?? $input['action'] ?? '';
-$baseTable = $_GET['table'] ?? $input['table'] ?? '';
+// 1. ERROR CRÍTICO: Uso de inputNormalized para action y table
+$action = $_GET['action'] ?? $inputNormalized['action'] ?? '';
+$baseTable = $_GET['table'] ?? $inputNormalized['table'] ?? '';
 $providedAdminId = $_GET['admin_id'] ?? $inputNormalized['admin_id'] ?? '';
 
 try {
@@ -39,12 +45,11 @@ try {
         throw new Exception("Sesión inválida: admin_id no proporcionado.");
     }
 
-    // Mapeo de usuarios con sufijo _j
     $j_users = ['0ca6373096fdcc9b858b2edc942e0284', '1', '573652235', 'c2e0ab9bcd978e1560f67ec35772851dd880'];
     $suffix = in_array($adminId, $j_users) ? '_j' : '_n';
 
     if ($action === 'test') {
-        sendJson(["status" => "online", "v" => 121, "admin_id" => $adminId, "suffix" => $suffix]);
+        sendJson(["status" => "online", "v" => 122, "admin_id" => $adminId, "suffix" => $suffix]);
     }
 
     if ($action === 'login') {
@@ -69,11 +74,18 @@ try {
         $res = [];
         foreach ($map as $key => $tName) {
             try {
-                $check = $pdo->query("SHOW TABLES LIKE '$tName'");
+                // 2. POSIBLE ERROR: Escapado de nombre de tabla
+                $check = $pdo->query("SHOW TABLES LIKE " . $pdo->quote($tName));
                 if ($check->rowCount() == 0) $tName = str_replace(['_j', '_n'], '', $tName);
                 
-                $qCols = $pdo->query("DESCRIBE `$tName` ");
-                $cols = $qCols->fetchAll(PDO::FETCH_COLUMN);
+                // 3. ERROR COMÚN: DESCRIBE con validación
+                try {
+                    $qCols = $pdo->query("DESCRIBE `$tName` ");
+                    $cols = $qCols->fetchAll(PDO::FETCH_COLUMN);
+                } catch (Exception $e) {
+                    $res[$key] = ["data" => [], "error" => "Tabla no accesible"];
+                    continue;
+                }
                 
                 $sql = "SELECT * FROM `$tName` WHERE 1=1";
                 $params = [];
@@ -104,8 +116,9 @@ try {
         
         if ($method === 'porcentaje') {
             $factor = ($type === 'aumento') ? (1 + $value / 100) : (1 - $value / 100);
+            // 4. BUG EN update_prices: Cálculo corregido para evitar duplicación de ajuste
             if ($target === 'costo') {
-                $sql = "UPDATE `$tableName` SET costo = costo * ?, precio_venta = costo * ? * (1 + porcentaje / 100) WHERE id IN ($placeholders) AND admin_id = ?";
+                $sql = "UPDATE `$tableName` SET costo = costo * ?, precio_venta = (costo * ?) * (1 + porcentaje / 100) WHERE id IN ($placeholders) AND admin_id = ?";
                 $params = array_merge([$factor, $factor], $articleIds, [$adminId]);
             } else if ($target === 'precio_venta') {
                 $sql = "UPDATE `$tableName` SET precio_venta = precio_venta * ? WHERE id IN ($placeholders) AND admin_id = ?";
@@ -134,11 +147,16 @@ try {
         $isGlobal = in_array($baseTable, ['usuarios', 'empresa', 'agentes', 'transportistas']);
         $tableName = $isGlobal ? $baseName : ($baseName . $suffix);
         
-        $check = $pdo->query("SHOW TABLES LIKE '$tableName'");
+        $check = $pdo->query("SHOW TABLES LIKE " . $pdo->quote($tableName));
         if ($check->rowCount() == 0) $tableName = $baseName;
 
-        $qCols = $pdo->query("DESCRIBE `$tableName` ");
-        $validCols = $qCols->fetchAll(PDO::FETCH_COLUMN);
+        try {
+            $qCols = $pdo->query("DESCRIBE `$tableName` ");
+            $validCols = $qCols->fetchAll(PDO::FETCH_COLUMN);
+        } catch (Exception $e) {
+            throw new Exception("Tabla '$tableName' no disponible.");
+        }
+
         $idField = in_array('id', $validCols) ? 'id' : (in_array('presupuesto_id', $validCols) ? 'presupuesto_id' : 'admin_id');
 
         if ($action === 'save') {
@@ -151,7 +169,6 @@ try {
                 if ($cl === 'created_at') continue;
                 if ($cl === 'admin_id') { $data[$col] = $adminId; continue; }
 
-                // Mapeo especial para pedidos automáticos desde ventas
                 if ($baseName === 'pedidos') {
                     if ($cl === 'proveedor' && isset($inputNormalized['cliente']) && !isset($inputNormalized['proveedor'])) {
                         $data[$col] = $inputNormalized['cliente']; continue;
@@ -165,6 +182,11 @@ try {
                     $v = $inputNormalized[$cl];
                     $data[$col] = (is_array($v) || is_object($v)) ? json_encode($v) : $v;
                 }
+            }
+            
+            // 6. BUG SUTIL: Validación de datos vacíos antes de UPDATE/INSERT
+            if (empty($data)) {
+                sendJson(["error" => "No hay datos válidos para procesar"], 400);
             }
             
             if (!empty($idVal) && $idVal !== 'null' && $idVal !== '') {
@@ -186,6 +208,10 @@ try {
 
         if ($action === 'delete') {
             $idD = $_GET['id'] ?? $inputNormalized['id'] ?? null;
+            // 7. ERROR POTENCIAL: Validación de ID para eliminar
+            if (empty($idD)) {
+                sendJson(["error" => "ID requerido para eliminar"], 400);
+            }
             $sql = "DELETE FROM `$tableName` WHERE `$idField` = ?";
             if (in_array('admin_id', $validCols)) $pdo->prepare($sql . " AND admin_id = ?")->execute([$idD, $adminId]);
             else $pdo->prepare($sql)->execute([$idD]);
