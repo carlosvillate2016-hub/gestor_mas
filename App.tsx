@@ -1,4 +1,3 @@
-Pedido, asegurando que se envíen todos los campos requeridos por la tabla pedidos_j.">
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Sidebar from './components/Sidebar';
 import Dashboard from './components/Dashboard';
@@ -150,7 +149,6 @@ const App: React.FC = () => {
       const result = await res.json();
       if (result.error) throw new Error(`Error: ${result.error}`);
       
-      // LÓGICA DE VINCULACIÓN: Si es una VENTA, creamos/actualizamos el registro en PEDIDOS (Logística)
       if (table === 'presupuestos' && payload.tipo === 'Venta') {
         const presupuestoId = result.last_id || payload.presupuesto_id;
         const existingOrder = data.orders.find((o: any) => Number(o.presupuesto_id) === Number(presupuestoId));
@@ -166,7 +164,7 @@ const App: React.FC = () => {
           fecha: payload.fecha,
           total: payload.total,
           estado: payload.estado === 'Cobrado' ? 'Pagado' : 'A Pagar',
-          items: payload.items, // La API v115 se encarga del json_encode si es necesario
+          items: preparedPayload.items,
           presupuesto_id: presupuestoId
         };
 
@@ -179,7 +177,7 @@ const App: React.FC = () => {
         });
         const resultPedido = await resPedido.json();
         if (resultPedido.error) console.error("Error al vincular pedido:", resultPedido.error);
-        else console.log("Pedido vinculado con éxito en tabla:", resultPedido.debug_table);
+        else console.log("Pedido vinculado con éxito:", resultPedido);
       }
 
       setIsCreating(false); 
