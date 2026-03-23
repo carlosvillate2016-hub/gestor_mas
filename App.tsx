@@ -115,12 +115,29 @@ const App: React.FC = () => {
   const syncData = useCallback(async () => {
     if (!session || !session.admin_id) return;
     setIsSyncing(true);
+    
+    // PRUEBA DE FUEGO: ¿Qué ID estamos enviando?
     console.log("GESTOR_MAS Sync - Enviando Admin ID:", session.admin_id);
+    
     try {
       const res = await fetch(`${API_URL}?action=sync_all&admin_id=${session.admin_id}`);
       const result = await res.json();
-      console.log("GESTOR_MAS Sync - Respuesta recibida:", result);
-      setData(result);
+      
+      console.log("GESTOR_MAS Sync - Respuesta Cruda:", result);
+      
+      const mappedData: any = {};
+      Object.keys(result).forEach(key => {
+        if (result[key].debug) {
+          console.log(`DEBUG [${key}]:`, result[key].debug);
+        }
+        mappedData[key] = result[key].data || [];
+      });
+
+      if (mappedData.orders && mappedData.orders.length === 0) {
+        console.warn("La tabla pedidos volvió vacía. Revisa el log de DEBUG arriba.");
+      }
+
+      setData(mappedData);
     } catch (e: any) { 
       console.error("Sync error:", e); 
     } finally { 

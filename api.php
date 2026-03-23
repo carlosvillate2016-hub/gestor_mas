@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v116) - SYNC_ALL OPTIMIZED
+ * GESTOR_MAS - API Bridge (v117) - DIAGNÓSTICO LETAL
  */
 ob_start();
 error_reporting(E_ALL);
@@ -45,7 +45,7 @@ try {
     if ($action === 'test') {
         sendJson([
             "status" => "online", 
-            "v" => 116, 
+            "v" => 117, 
             "detected_admin_id" => $adminId ?: 'NONE', 
             "active_suffix" => $suffix
         ]);
@@ -69,6 +69,7 @@ try {
             'articles' => 'articulo' . $suffix, 'budgets' => 'presupuesto' . $suffix, 
             'orders' => 'pedidos' . $suffix, 'users' => 'usuarios', 'empresa' => 'empresa'
         ];
+        
         $res = [];
         foreach ($map as $key => $tName) {
             try {
@@ -77,6 +78,9 @@ try {
                 
                 $qCols = $pdo->query("DESCRIBE `$tName` ");
                 $cols = $qCols->fetchAll(PDO::FETCH_COLUMN);
+                
+                // TEST DE FUERZA BRUTA: ¿Hay ALGO en la tabla?
+                $countTotal = $pdo->query("SELECT COUNT(*) FROM `$tName`")->fetchColumn();
                 
                 $sql = "SELECT * FROM `$tName` WHERE 1=1";
                 $params = [];
@@ -93,8 +97,20 @@ try {
                 
                 $stmt = $pdo->prepare($sql); 
                 $stmt->execute($params);
-                $res[$key] = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
-            } catch (Exception $e) { $res[$key] = []; }
+                $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+
+                $res[$key] = [
+                    "data" => $rows,
+                    "debug" => [
+                        "tabla" => $tName,
+                        "total_fisico" => (int)$countTotal,
+                        "encontrados_con_id" => count($rows),
+                        "admin_id_buscado" => $adminId
+                    ]
+                ];
+            } catch (Exception $e) { 
+                $res[$key] = ["data" => [], "error" => $e->getMessage()]; 
+            }
         }
         sendJson($res);
     }
