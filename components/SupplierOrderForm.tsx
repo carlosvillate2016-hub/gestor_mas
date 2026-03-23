@@ -39,6 +39,25 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const isLocked = useMemo(() => ['Pagado', 'Saldo Pasado'].includes(initialData?.estado || ''), [initialData]);
   const artMap = useMemo(() => new Map<string, any>(articles.map((a: any) => [String(a.id), a])), [articles]);
 
+  // --- FUNCIÓN PARA ELIMINAR DUPLICADOS Y SUMAR CANTIDADES ---
+  const consolidateItems = (list: any[]) => {
+    const map = new Map();
+    list.forEach(it => {
+      const key = it.descripcion.trim().toUpperCase();
+      if (map.has(key)) {
+        const existing = map.get(key);
+        existing.cantidad = Number(existing.cantidad) + Number(it.cantidad);
+        const b1 = it.bultos === '' ? 0 : Number(it.bultos);
+        const b2 = existing.bultos === '' ? 0 : Number(existing.bultos);
+        existing.bultos = (b1 + b2) || '';
+        existing.total_costo = Math.round(existing.cantidad * existing.costo_unitario * 100) / 100;
+      } else {
+        map.set(key, { ...it });
+      }
+    });
+    return Array.from(map.values());
+  };
+
   const filteredProviders = useMemo(() => {
     const term = providerSearch.toLowerCase().trim();
     if (!term) return providers.slice(0, 10);
@@ -75,7 +94,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         loadedItems = typeof initialData.items === 'string' ? JSON.parse(initialData.items) : (Array.isArray(initialData.items) ? initialData.items : []);
       } catch(e) { loadedItems = []; }
 
-      setItems(loadedItems.map((it: any) => ({
+      const mapped = loadedItems.map((it: any) => ({
         ...it,
         articleId: it.articleId || it.id || null,
         costo_unitario: Number(it.costo_unitario || it.precioUnitario || 0),
@@ -84,7 +103,9 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         bultos: it.bultos === 0 ? '' : (it.bultos || ''),
         categoria: it.categoria || 'S/C',
         isManual: it.isManual || false
-      })));
+      }));
+      
+      setItems(consolidateItems(mapped));
     }
   }, [initialData]);
 
@@ -117,31 +138,13 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   };
 
   const handleSortByCategory = () => {
-    // LISTA LITERAL Y ESTRICTA DE CATEGORÍAS
+    // JERARQUÍA LITERAL DE CATEGORÍAS (23 GRUPOS)
     const categoryOrder = [
-      "CAMISETAS",
-      "CAMISETAS CIUDAD",
-      "BOSAS DE TELA",
-      "BANDAS ELASTICAS",
-      "ARRANQUES CHICOS",
-      "ARRANQUES GRUESOS",
-      "ARRANQUES FINOS",
-      "PAPELES",
-      "LAMINAS",
-      "FILM",
-      "ETIQUETA BALANZA",
-      "TICKET",
-      "RESIDUOS",
-      "CONSORCIO",
-      "FREEZER Y HOENO",
-      "ROLLOS OGAREÑOS",
-      "EXPANDIDO",
-      "ETIQUETA DE MOTEX",
-      "CINTAS",
-      "DESCARTABLE",
-      "GUANTES",
-      "POLIPROPILENO",
-      "RESMAS"
+      "CAMISETA", "CAMISETAS CIUDAD", "BOLSA", "BANDA", "ARRANQUE CHICO", 
+      "ARRANQUE GRUESO", "ARRANQUE FINO", "PAPEL", "LAMINA", "FILM", 
+      "BALANZA", "TICKET", "RESIDUO", "CONSORCIO", "FREEZER", 
+      "ROLLO", "EXPANDIDO", "MOTEX", "CINTA", "DESCARTABLE", 
+      "GUANTE", "POLIPROPILENO", "RESMA"
     ];
 
     const getPriorityScore = (item: any) => {
@@ -149,28 +152,28 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const cat = (item.categoria || '').toUpperCase();
       const qty = Number(item.cantidad) || 0;
 
-      // 1. REGLA ABSOLUTA AL FINAL: UNIDADES NEGATIVAS
-      if (qty < 0) return 1000;
-
-      // 2. REGLA DEVOLUCION (DEBAJO DE ENTREGA)
-      if (desc.includes('DEVOLUCION')) return 900;
-
-      // 3. REGLA ENTREGA / TRANSFERENCIA (AL FINAL DEL CUERPO)
-      if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 800;
-
-      // 4. REGLA INICIAL: SALDO / ANTERIOR (SIEMPRE PRIMERO)
+      // 1. REGLA INICIAL: SALDO / ANTERIOR (SIEMPRE PRIMERO)
       if (desc.includes('SALDO') || desc.includes('ANTERIOR')) return 0;
+
+      // 2. REGLA ABSOLUTA AL FINAL: UNIDADES NEGATIVAS
+      if (qty < 0) return 10000;
+
+      // 3. REGLA DEVOLUCION (DEBAJO DE ENTREGA)
+      if (desc.includes('DEVOLUCION')) return 9000;
+
+      // 4. REGLA ENTREGA / TRANSFERENCIA (AL FINAL DEL CUERPO)
+      if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 8000;
 
       // 5. CUERPO: LAS 23 CATEGORÍAS EN ORDEN ESPECÍFICO
       for (let i = 0; i < categoryOrder.length; i++) {
         const term = categoryOrder[i];
-        if (cat === term || desc.includes(term)) {
+        if (cat.includes(term) || desc.includes(term)) {
           return 100 + i;
         }
       }
 
       // 6. RESTO (Artículos sin categoría definida)
-      return 500;
+      return 5000;
     };
 
     const sortedItems = [...items].sort((a, b) => {
@@ -205,44 +208,22 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
     if (selectedArtId === 'manual_blank') {
       const newItem = { articleId: null, descripcion: 'NUEVO ÍTEM MANUAL...', cantidad: 1, bultos: '', costo_unitario: 0, total_costo: 0, categoria: 'MANUAL', isManual: true };
-      setItems([...items, newItem]);
+      setItems(prev => consolidateItems([...prev, newItem]));
     } else {
       const art = artMap.get(selectedArtId);
       if (!art) return;
-
-      // --- LÓGICA DE NO DUPLICADOS REFORZADA ---
-      const existingIdx = items.findIndex(it => 
-        (it.articleId && String(it.articleId) === String(selectedArtId)) ||
-        (it.descripcion.trim().toUpperCase() === art.descripcion.trim().toUpperCase())
-      );
-      
-      if (existingIdx > -1) {
-        // SI YA EXISTE: SUMAR CANTIDADES AL EXISTENTE
-        const newItems = [...items];
-        const it = { ...newItems[existingIdx] };
-        const ub = Number(art.unidad_bulto || 1);
-        
-        it.cantidad = Number(it.cantidad) + ub;
-        it.bultos = (it.bultos === '' ? 0 : Number(it.bultos)) + 1;
-        it.total_costo = Math.round(it.cantidad * it.costo_unitario * 100) / 100;
-        
-        newItems[existingIdx] = it;
-        setItems(newItems);
-      } else {
-        // SI NO EXISTE: AGREGAR COMO NUEVO
-        const ub = Number(art.unidad_bulto || 1);
-        const newItem = { 
-          articleId: art.id, 
-          descripcion: art.descripcion, 
-          cantidad: ub, 
-          bultos: 1, 
-          costo_unitario: Number(art.costo || 0), 
-          total_costo: Math.round(ub * Number(art.costo || 0) * 100) / 100, 
-          categoria: (art.categoria || 'S/C').toUpperCase(), 
-          isManual: false 
-        };
-        setItems([...items, newItem]);
-      }
+      const ub = Number(art.unidad_bulto || 1);
+      const newItem = { 
+        articleId: art.id, 
+        descripcion: art.descripcion, 
+        cantidad: ub, 
+        bultos: 1, 
+        costo_unitario: Number(art.costo || 0), 
+        total_costo: Math.round(ub * Number(art.costo || 0) * 100) / 100, 
+        categoria: (art.categoria || 'S/C').toUpperCase(), 
+        isManual: false 
+      };
+      setItems(prev => consolidateItems([...prev, newItem]));
     }
     setSelectedArtId('');
   };
