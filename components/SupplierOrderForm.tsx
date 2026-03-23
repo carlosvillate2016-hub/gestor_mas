@@ -115,7 +115,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   };
 
   const handleSortByCategory = () => {
-    // Lista de categorías con el orden estricto solicitado
+    // Lista literal estricta proporcionada
     const categoryOrder = [
       "CAMISETAS",
       "CAMISETAS CIUDAD",
@@ -150,35 +150,38 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const cat = (item.categoria || '').toUpperCase();
       const qty = Number(item.cantidad) || 0;
 
-      // 1. SALDO / ANTERIOR (AL PRINCIPIO - PRIORIDAD 0)
+      // 1. PRIMERAS FILAS: SALDO, ANTERIOR (Prioridad 0)
       if (desc.includes('SALDO') || desc.includes('ANTERIOR')) return 0;
 
-      // CASOS DEL FINAL (PRIORIDAD ALTA PARA QUE VAYAN AL FINAL)
-      if (qty < 0) return 1000; // ULTIMO LUGAR: UNIDADES NEGATIVAS
-      if (desc.includes('DEVOLUCION')) return 999; // PENULTIMO: DEVOLUCION
-      if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 998; // ANTEPENULTIMO: ENTREGA
+      // CASOS DEL FINAL (Los puntajes más altos van al final)
+      // a. Unidades negativas (Prioridad Máxima de Fondo = 200)
+      if (qty < 0) return 200;
+      // b. Devolución (Prioridad 199)
+      if (desc.includes('DEVOLUCION')) return 199;
+      // c. Entrega, Transferencia (Prioridad 198)
+      if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 198;
 
-      // 2. CATEGORIAS ESPECIFICAS (PRIORIDAD SEGUN EL INDICE DE LA LISTA)
+      // 2. CATEGORÍAS ESPECÍFICAS (Puntajes entre 10 y 40)
       const catIdx = categoryOrder.indexOf(cat);
-      if (catIdx !== -1) return catIdx + 1; // Prioridad 1 a 26
+      if (catIdx !== -1) return 10 + catIdx;
 
-      // 3. RESTO DE CATEGORIAS NO LISTADAS
-      return 500;
+      // 3. RESTO (Sin categoría o no listadas - Puntaje 100)
+      return 100;
     };
 
-    const sorted = [...items].sort((a, b) => {
-      const prioA = getPriorityScore(a);
-      const prioB = getPriorityScore(b);
+    const sortedItems = [...items].sort((a, b) => {
+      const scoreA = getPriorityScore(a);
+      const scoreB = getPriorityScore(b);
 
-      if (prioA !== prioB) return prioA - prioB;
+      if (scoreA !== scoreB) return scoreA - scoreB;
 
-      // Si están en la misma categoría o grupo, orden alfabético de descripción (Menor a Mayor)
+      // Si tienen el mismo puntaje (misma categoría o grupo), ordenamos por descripción (MENOR A MAYOR)
       const descA = (a.descripcion || '').toUpperCase();
       const descB = (b.descripcion || '').toUpperCase();
       return descA.localeCompare(descB, 'es', { sensitivity: 'base' });
     });
 
-    setItems(sorted);
+    setItems(sortedItems);
   };
 
   const handleDragStart = (idx: number) => setDraggedIndex(idx);
