@@ -56,6 +56,19 @@ const App: React.FC = () => {
   const [selectedBudgetIds, setSelectedBudgetIds] = useState<any[]>([]);
   const [selectedOrderIds, setSelectedOrderIds] = useState<any[]>([]);
 
+  // CÁLCULOS MEMOIZADOS (Deben ir antes de los returns tempranos)
+  const totalVentasDia = useMemo(() => {
+    return (data.budgets || [])
+      .filter((b: any) => String(b.fecha || '').split(' ')[0] === selectedVentaDate && b.estado !== 'Anulado')
+      .reduce((acc: number, curr: any) => acc + (Number(curr.total) || 0), 0);
+  }, [data.budgets, selectedVentaDate]);
+
+  const totalPedidosDia = useMemo(() => {
+    return (data.orders || [])
+      .filter((o: any) => String(o.fecha || '').split(' ')[0] === selectedOrderDate && o.estado !== 'Anulado')
+      .reduce((acc: number, curr: any) => acc + (Number(curr.total) || 0), 0);
+  }, [data.orders, selectedOrderDate]);
+
   const addToast = (message: string, type: 'success' | 'error' = 'success') => {
     const id = Date.now();
     setToasts(prev => [...prev, { id, message, type }]);
@@ -70,7 +83,7 @@ const App: React.FC = () => {
         return JSON.parse(text);
       } catch (e) {
         console.error("Server returned non-JSON:", text);
-        throw new Error("El servidor no respondió correctamente. Revise la conexión.");
+        throw new Error("El servidor no respondió correctamente.");
       }
     } catch (e: any) {
       throw e;
@@ -165,7 +178,6 @@ const App: React.FC = () => {
             o.proveedor === nombreProv && o.fecha === targetDate
           );
 
-          // BUSCAR DATOS DEL PROVEEDOR PARA CARGAR DIRECCIÓN Y TELÉFONO
           const provObj = data.providers.find((p: any) => 
             (p.razon_social || "").trim().toUpperCase() === nombreProv.trim().toUpperCase()
           );
@@ -202,7 +214,6 @@ const App: React.FC = () => {
             fecha: targetDate,
             presupuesto_id: pId,
             estado: payload.estado === 'Cobrado' ? 'Pagado' : 'A Pagar',
-            // ASIGNAMOS DATOS DEL PROVEEDOR ENCONTRADO
             proveedor_direccion: provObj?.direccion || "",
             proveedor_telefono: provObj?.telefono || "",
             proveedor_localidad: provObj?.localidad || "",
@@ -249,20 +260,9 @@ const App: React.FC = () => {
 
   const handleLogout = () => { sessionStorage.removeItem('gestor_mas_session'); setSession(null); };
 
+  // RETORNOS TEMPRANOS (Después de todos los Hooks)
   if (isAuthChecking) return <div className="h-screen w-full flex items-center justify-center bg-[#F3CF7A]"><Loader2 className="animate-spin text-emerald-700" size={64} /></div>;
   if (!session) return <LoginForm onLoginSuccess={(u) => { sessionStorage.setItem('gestor_mas_session', JSON.stringify(u)); setSession(u); }} />;
-
-  const totalVentasDia = useMemo(() => {
-    return data.budgets
-      .filter((b: any) => String(b.fecha || '').split(' ')[0] === selectedVentaDate && b.estado !== 'Anulado')
-      .reduce((acc: number, curr: any) => acc + (Number(curr.total) || 0), 0);
-  }, [data.budgets, selectedVentaDate]);
-
-  const totalPedidosDia = useMemo(() => {
-    return data.orders
-      .filter((o: any) => String(o.fecha || '').split(' ')[0] === selectedOrderDate && o.estado !== 'Anulado')
-      .reduce((acc: number, curr: any) => acc + (Number(curr.total) || 0), 0);
-  }, [data.orders, selectedOrderDate]);
 
   return (
     <div className="h-screen w-full flex bg-[#F3CF7A] overflow-hidden">
