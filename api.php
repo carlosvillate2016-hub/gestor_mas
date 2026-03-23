@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v111) - ENHANCED DEBUG & ADMIN_ID INTEGRITY
+ * GESTOR_MAS - API Bridge (v112) - STRICT ADMIN_ID INTEGRITY
  */
 ob_start();
 error_reporting(E_ALL);
@@ -34,18 +34,21 @@ try {
     if (!isset($pdo)) throw new Exception("Conexión no disponible.");
 
     $adminId = (string)$providedAdminId;
-    if (empty($adminId) || $adminId === 'undefined') {
-        $adminId = '0ca6373096fdcc9b858b2edc942e0284'; 
+    
+    // Si no hay admin_id y no es login/test, es un error crítico
+    if (empty($adminId) && !in_array($action, ['login', 'test', 'get_administradores', 'signup'])) {
+        throw new Exception("Sesión inválida: admin_id no proporcionado.");
     }
 
+    // Lógica de Sufijos (El Cerebro)
     $j_users = ['0ca6373096fdcc9b858b2edc942e0284', '1', '573652235', 'c2e0ab9bcd978e1560f67ec35772851dd880'];
     $suffix = in_array($adminId, $j_users) ? '_j' : '_n';
 
     if ($action === 'test') {
         sendJson([
             "status" => "online", 
-            "v" => 111, 
-            "detected_admin_id" => $adminId, 
+            "v" => 112, 
+            "detected_admin_id" => $adminId ?: 'NONE', 
             "active_suffix" => $suffix
         ]);
     }
@@ -73,47 +76,28 @@ try {
             try {
                 $check = $pdo->query("SHOW TABLES LIKE '$tName'");
                 if ($check->rowCount() == 0) $tName = str_replace(['_j', '_n'], '', $tName);
+                
                 $qCols = $pdo->query("DESCRIBE `$tName` ");
                 $cols = $qCols->fetchAll(PDO::FETCH_COLUMN);
+                
                 $sql = "SELECT * FROM `$tName` WHERE 1=1";
                 $params = [];
-                if (in_array('admin_id', $cols)) { $sql .= " AND admin_id = ?"; $params[] = $adminId; }
+                
+                // Filtro estricto por admin_id si la columna existe
+                if (in_array('admin_id', $cols)) { 
+                    $sql .= " AND admin_id = ?"; 
+                    $params[] = $adminId; 
+                }
+                
                 $idF = in_array('id', $cols) ? 'id' : (in_array('presupuesto_id', $cols) ? 'presupuesto_id' : null);
                 if ($idF) $sql .= " ORDER BY `$idF` DESC";
-                $stmt = $pdo->prepare($sql); $stmt->execute($params);
+                
+                $stmt = $pdo->prepare($sql); 
+                $stmt->execute($params);
                 $res[$key] = $stmt->fetchAll() ?: [];
             } catch (Exception $e) { $res[$key] = []; }
         }
         sendJson($res);
-    }
-
-    if ($action === 'update_prices') {
-        $articleIds = $input['articleIds'] ?? [];
-        $target = $input['target'] ?? 'costo';
-        $method = $input['method'] ?? 'porcentaje';
-        $type = $input['type'] ?? 'aumento';
-        $val = floatval($input['value'] ?? 0);
-        $tableName = 'articulo' . $suffix;
-
-        if (empty($articleIds)) sendJson(["error" => "No se seleccionaron artículos"], 400);
-
-        $idsString = implode(',', array_map('intval', $articleIds));
-        
-        if ($method === 'porcentaje') {
-            $factor = ($type === 'aumento') ? (1 + $val/100) : (1 - $val/100);
-            if ($target === 'costo') {
-                $sql = "UPDATE `$tableName` SET costo = costo * $factor, precio_venta = ROUND((costo * $factor) * (1 + porcentaje/100), 0) WHERE id IN ($idsString) AND admin_id = '$adminId'";
-            } else if ($target === 'precio_venta') {
-                $sql = "UPDATE `$tableName` SET precio_venta = ROUND(precio_venta * $factor, 0), porcentaje = ((ROUND(precio_venta * $factor, 0) / NULLIF(costo, 0)) - 1) * 100 WHERE id IN ($idsString) AND admin_id = '$adminId'";
-            } else {
-                $sql = "UPDATE `$tableName` SET costo = costo * $factor, precio_venta = ROUND(precio_venta * $factor, 0) WHERE id IN ($idsString) AND admin_id = '$adminId'";
-            }
-        } else {
-            $sql = "UPDATE `$tableName` SET costo = $val, precio_venta = ROUND($val * (1 + porcentaje/100), 0) WHERE id IN ($idsString) AND admin_id = '$adminId'";
-        }
-
-        $pdo->exec($sql);
-        sendJson(["status" => "success"]);
     }
 
     if (!empty($baseTable)) {
