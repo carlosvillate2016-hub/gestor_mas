@@ -1,4 +1,4 @@
-23 Categorías -> Entregas -> Devoluciones -> Negativos) ignorando el orden alfabético de la foto y priorizando el modelo escrito.">
+23 Categorías -> Entregas -> Devoluciones -> Negativos.">
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { 
   X, Trash2, ShoppingCart, Save, Loader2, ListFilter, GripVertical, Package, Wallet, ArrowRight, CheckCircle2, DollarSign, Search
@@ -138,31 +138,30 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   };
 
   const handleSortByCategory = () => {
-    // JERARQUÍA ESTRICTA SEGÚN TU MODELO ESCRITO
     const categoryOrder = [
-      "CAMISETA",           // 1. CAMISETAS
-      "CAMISETAS CIUDAD",    // 2. CAMISETAS CIUDAD
-      "BOLSA",              // 3. BOSAS DE TELA (Buscamos BOLSA para mayor precisión)
-      "BANDA",              // 4. BANDAS ELASTICAS
-      "ARRANQUE CHICO",     // 5. ARRANQUES CHICOS
-      "ARRANQUE GRUESO",    // 6. ARRANQUES GRUESOS
-      "ARRANQUE FINO",      // 7. ARRANQUES FINOS
-      "PAPEL",              // 8. PAPELES
-      "LAMINA",             // 9. LAMINAS
-      "FILM",               // 10. FILM
-      "BALANZA",            // 11. ETIQUETA BALANZA
-      "TICKET",             // 12. TICKET
-      "RESIDUO",            // 13. RESIDUOS
-      "CONSORCIO",          // 14. CONSORCIO
-      "FREEZER",            // 15. FREEZER Y HORNO
-      "ROLLO",              // 16. ROLLOS OGAREÑOS
-      "EXPANDIDO",          // 17. EXPANDIDO
-      "MOTEX",              // 18. ETIQUETA DE MOTEX
-      "CINTA",              // 19. CINTAS
-      "DESCARTABLE",        // 20. DESCARTABLE
-      "GUANTE",             // 21. GUANTES
-      "POLIPROPILENO",      // 22. POLIPROPILENO
-      "RESMA"               // 23. RESMAS
+      "CAMISETAS",
+      "CAMISETAS CIUDAD",
+      "BOSAS DE TELA",
+      "BANDAS ELASTICAS",
+      "ARRANQUES CHICOS",
+      "ARRANQUES GRUESOS",
+      "ARRANQUES FINOS",
+      "PAPELES",
+      "LAMINAS",
+      "FILM",
+      "ETIQUETA BALANZA",
+      "TICKET",
+      "RESIDUOS",
+      "CONSORCIO",
+      "FREEZER Y HORNO",
+      "ROLLOS OGAREÑOS",
+      "EXPANDIDO",
+      "ETIQUETA DE MOTEX",
+      "CINTAS",
+      "DESCARTABLE",
+      "GUANTES",
+      "POLIPROPILENO",
+      "RESMAS"
     ];
 
     const getPriorityScore = (item: any) => {
@@ -170,38 +169,24 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const cat = (item.categoria || '').toUpperCase();
       const qty = Number(item.cantidad) || 0;
 
-      // --- 1. INICIO (RESERVAR PRIMERAS FILAS) ---
       if (desc.includes('SALDO') || desc.includes('ANTERIOR')) return 0;
-
-      // --- 2. FINAL ABSOLUTO (UNIDADES NEGATIVAS) ---
       if (qty < 0) return 10000;
-
-      // --- 3. FINAL 2 (DEVOLUCION) ---
       if (desc.includes('DEVOLUCION')) return 9000;
-
-      // --- 4. FINAL 1 (ENTREGA / TRANSFERENCIA) ---
       if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 8000;
 
-      // --- 5. CUERPO (LAS 23 CATEGORÍAS EN ORDEN ESPECÍFICO) ---
       for (let i = 0; i < categoryOrder.length; i++) {
         const term = categoryOrder[i];
-        // Buscamos el término tanto en la categoría como en la descripción
         if (cat.includes(term) || desc.includes(term)) {
           return 100 + i;
         }
       }
-
-      // --- 6. RESTO (Artículos que no entran en ninguna regla) ---
       return 5000;
     };
 
     const sortedItems = [...items].sort((a, b) => {
       const scoreA = getPriorityScore(a);
       const scoreB = getPriorityScore(b);
-
       if (scoreA !== scoreB) return scoreA - scoreB;
-
-      // DENTRO DE LA MISMA CATEGORÍA: ORDENADO DE MENOR A MAYOR (A-Z)
       const descA = (a.descripcion || '').toUpperCase();
       const descB = (b.descripcion || '').toUpperCase();
       return descA.localeCompare(descB, 'es', { sensitivity: 'base' });
