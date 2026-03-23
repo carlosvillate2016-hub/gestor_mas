@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v135) - REINFORCED ADMIN_ID & EXPLICIT MAPPING
+ * GESTOR_MAS - API Bridge (v136) - REINFORCED ADMIN_ID & MAPPING PRIORITY
  */
 ob_start();
 error_reporting(E_ALL);
@@ -45,7 +45,7 @@ try {
     // --- ACCIONES PÚBLICAS ---
 
     if ($action === 'test') {
-        sendJson(["status" => "online", "v" => 135]);
+        sendJson(["status" => "online", "v" => 136]);
     }
 
     if ($action === 'get_administradores') {
@@ -145,19 +145,21 @@ try {
         $isUpdate = ($idVal !== null && $idVal !== '' && $idVal !== 'null' && $idVal !== 'undefined');
 
         $dataToSet = [];
-        
+        $inputLower = array_change_key_case($input, CASE_LOWER);
+
         foreach ($validCols as $col) {
             $colLower = strtolower($col);
-            if ($colLower === strtolower($idField)) continue;
-            if ($colLower === 'created_at' || $colLower === 'updated_at') continue;
             
-            // Forzar admin_id de la sesión
+            // 1. Saltamos IDs y fechas automáticas
+            if ($colLower === strtolower($idField) || $colLower === 'created_at' || $colLower === 'updated_at') continue;
+
+            // 2. FORZAMOS el admin_id de la sesión
             if ($colLower === 'admin_id') {
-                $dataToSet[$col] = $adminId;
+                $dataToSet[$col] = $adminId; 
                 continue;
             }
 
-            // Mapeo especial para pedidos (Venta -> Pedido)
+            // 3. Mapeo especial para la tabla Pedidos
             if ($baseName === 'pedidos') {
                 if ($colLower === 'proveedor' && isset($input['cliente'])) { $dataToSet[$col] = $input['cliente']; continue; }
                 if ($colLower === 'proveedor_id' && isset($input['cliente_id'])) { $dataToSet[$col] = $input['cliente_id']; continue; }
@@ -166,12 +168,9 @@ try {
                 if ($colLower === 'proveedor_telefono' && isset($input['telefono'])) { $dataToSet[$col] = $input['telefono']; continue; }
             }
 
-            // Mapeo estándar
-            if (array_key_exists($col, $input)) {
-                $val = $input[$col];
-                $dataToSet[$col] = (is_array($val) || is_object($val)) ? json_encode($val) : $val;
-            } else if (array_key_exists($colLower, $input)) {
-                $val = $input[$colLower];
+            // 4. Si el campo viene en el JSON, lo usamos
+            if (array_key_exists($colLower, $inputLower)) {
+                $val = $inputLower[$colLower];
                 $dataToSet[$col] = (is_array($val) || is_object($val)) ? json_encode($val) : $val;
             }
         }

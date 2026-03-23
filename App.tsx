@@ -132,8 +132,9 @@ const App: React.FC = () => {
         // Buscamos si ya existe un pedido vinculado a este presupuesto
         const existing = (data.orders || []).find((o: any) => Number(o.presupuesto_id) === Number(pId));
         
-        const pedidoParaEnviar = {
-          admin_id: session.admin_id, // <--- CRUCIAL: Incluirlo aquí
+        // Preparamos el objeto EXACTAMENTE como el API espera recibirlo
+        const pedidoParaTablaJ = {
+          admin_id: session.admin_id, // <--- OBLIGATORIO para evitar el error MySQL
           id: existing ? existing.id : null,
           cliente: payload.nombre_comercial || payload.cliente,
           cliente_id: payload.cliente_id,
@@ -147,12 +148,12 @@ const App: React.FC = () => {
           presupuesto_id: pId
         };
 
-        console.log("Enviando duplicación a pedidos:", pedidoParaEnviar);
+        console.log("Enviando duplicación a pedidos:", pedidoParaTablaJ);
 
         const resPedido = await safeFetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' }, 
-          body: JSON.stringify(pedidoParaEnviar)
+          body: JSON.stringify(pedidoParaTablaJ)
         });
         
         if (resPedido.error) console.error("Error al duplicar en pedidos:", resPedido.error);
