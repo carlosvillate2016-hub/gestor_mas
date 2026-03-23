@@ -117,7 +117,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   };
 
   const handleSortByCategory = () => {
-    // ORDEN DE CATEGORÍAS SOLICITADO (EXACTO)
+    // ORDEN DE CATEGORÍAS LITERAL SOLICITADO
     const categoryOrder = [
       "CAMISETAS",
       "CAMISETAS CIUDAD",
@@ -149,24 +149,25 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const cat = (item.categoria || '').toUpperCase();
       const qty = Number(item.cantidad) || 0;
 
-      // 1. AL PRINCIPIO: SALDO, ANTERIOR (Prioridad 0)
+      // 1. SIEMPRE AL PRINCIPIO: SALDO, ANTERIOR
       if (desc.includes('SALDO') || desc.includes('ANTERIOR')) return 0;
 
-      // 2. AL FINAL: NEGATIVOS, DEVOLUCION, ENTREGA, TRANSFERENCIA
-      if (qty < 0) return 1000; // Unidades negativas al final de todo
-      if (desc.includes('DEVOLUCION')) return 999;
-      if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 998;
+      // REGLAS DE FINAL (Puntajes altos para que bajen)
+      if (qty < 0) return 1000; // Artículos con unidades negativas al final de todo
+      if (desc.includes('DEVOLUCION')) return 990; // Devolución debajo de Entrega
+      if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 980; // Entrega/Transferencia al final del cuerpo
 
-      // 3. CUERPO: CATEGORÍAS ESPECÍFICAS (Prioridad 10 a 33)
-      // Buscamos la categoría en el orden definido (usamos el índice para el puntaje)
+      // 2. CUERPO: CATEGORÍAS EN ORDEN ESPECÍFICO
+      // Buscamos coincidencia exacta en categoría o parcial en descripción
       for (let i = 0; i < categoryOrder.length; i++) {
         const term = categoryOrder[i];
-        if (cat.includes(term) || desc.includes(term)) {
+        // Priorizamos coincidencia de categoría exacta para evitar falsos positivos
+        if (cat === term || desc.includes(term)) {
           return 10 + i;
         }
       }
 
-      // 4. RESTO: Artículos sin categoría o no listados (Puntaje intermedio)
+      // 3. RESTO: Artículos no clasificados
       return 500;
     };
 
@@ -176,7 +177,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
       if (scoreA !== scoreB) return scoreA - scoreB;
 
-      // Si tienen el mismo puntaje (misma categoría), ordenamos de A a Z por descripción
+      // Si tienen el mismo puntaje (misma categoría), ordenamos de A a Z (menor a mayor)
       const descA = (a.descripcion || '').toUpperCase();
       const descB = (b.descripcion || '').toUpperCase();
       return descA.localeCompare(descB, 'es', { sensitivity: 'base' });
