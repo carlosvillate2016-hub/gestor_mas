@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v134) - REINFORCED ADMIN_ID & MAPPING
+ * GESTOR_MAS - API Bridge (v135) - REINFORCED ADMIN_ID & EXPLICIT MAPPING
  */
 ob_start();
 error_reporting(E_ALL);
@@ -45,7 +45,7 @@ try {
     // --- ACCIONES PÚBLICAS ---
 
     if ($action === 'test') {
-        sendJson(["status" => "online", "v" => 134]);
+        sendJson(["status" => "online", "v" => 135]);
     }
 
     if ($action === 'get_administradores') {
@@ -145,24 +145,7 @@ try {
         $isUpdate = ($idVal !== null && $idVal !== '' && $idVal !== 'null' && $idVal !== 'undefined');
 
         $dataToSet = [];
-        $inputLower = array_change_key_case($input, CASE_LOWER);
-
-        // Mapeo especial para pedidos cuando viene de una duplicación de ventas
-        if ($baseName === 'pedidos') {
-            $mapping = [
-                'cliente' => 'proveedor',
-                'cliente_id' => 'proveedor_id',
-                'direccion' => 'proveedor_direccion',
-                'localidad' => 'proveedor_localidad',
-                'telefono' => 'proveedor_telefono'
-            ];
-            foreach ($mapping as $from => $to) {
-                if (isset($inputLower[$from]) && !isset($inputLower[$to])) {
-                    $inputLower[$to] = $inputLower[$from];
-                }
-            }
-        }
-
+        
         foreach ($validCols as $col) {
             $colLower = strtolower($col);
             if ($colLower === strtolower($idField)) continue;
@@ -174,8 +157,21 @@ try {
                 continue;
             }
 
-            if (array_key_exists($colLower, $inputLower)) {
-                $val = $inputLower[$colLower];
+            // Mapeo especial para pedidos (Venta -> Pedido)
+            if ($baseName === 'pedidos') {
+                if ($colLower === 'proveedor' && isset($input['cliente'])) { $dataToSet[$col] = $input['cliente']; continue; }
+                if ($colLower === 'proveedor_id' && isset($input['cliente_id'])) { $dataToSet[$col] = $input['cliente_id']; continue; }
+                if ($colLower === 'proveedor_direccion' && isset($input['direccion'])) { $dataToSet[$col] = $input['direccion']; continue; }
+                if ($colLower === 'proveedor_localidad' && isset($input['localidad'])) { $dataToSet[$col] = $input['localidad']; continue; }
+                if ($colLower === 'proveedor_telefono' && isset($input['telefono'])) { $dataToSet[$col] = $input['telefono']; continue; }
+            }
+
+            // Mapeo estándar
+            if (array_key_exists($col, $input)) {
+                $val = $input[$col];
+                $dataToSet[$col] = (is_array($val) || is_object($val)) ? json_encode($val) : $val;
+            } else if (array_key_exists($colLower, $input)) {
+                $val = $input[$colLower];
                 $dataToSet[$col] = (is_array($val) || is_object($val)) ? json_encode($val) : $val;
             }
         }

@@ -132,7 +132,7 @@ const App: React.FC = () => {
         // Buscamos si ya existe un pedido vinculado a este presupuesto
         const existing = (data.orders || []).find((o: any) => Number(o.presupuesto_id) === Number(pId));
         
-        const pedidoData = {
+        const pedidoParaEnviar = {
           admin_id: session.admin_id, // <--- CRUCIAL: Incluirlo aquí
           id: existing ? existing.id : null,
           cliente: payload.nombre_comercial || payload.cliente,
@@ -147,12 +147,12 @@ const App: React.FC = () => {
           presupuesto_id: pId
         };
 
-        console.log("Enviando duplicación a pedidos:", pedidoData);
+        console.log("Enviando duplicación a pedidos:", pedidoParaEnviar);
 
         const resPedido = await safeFetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' }, 
-          body: JSON.stringify(pedidoData)
+          body: JSON.stringify(pedidoParaEnviar)
         });
         
         if (resPedido.error) console.error("Error al duplicar en pedidos:", resPedido.error);
