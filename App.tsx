@@ -20,6 +20,7 @@ import CajaView from './components/CajaView';
 import ClientFollowUpView from './components/ClientFollowUpView';
 import PriceUpdatePanel from './components/PriceUpdatePanel';
 import BottomNav from './components/BottomNav';
+import DetallePedidoCell from './components/DetallePedidoCell';
 import { ViewState } from './types';
 import { Menu, RefreshCw, Loader2, LogOut, Printer, TrendingUp, DollarSign } from 'lucide-react';
 import { generateSalesPDF } from './lib/salesPdfGenerator';
@@ -290,7 +291,7 @@ const App: React.FC = () => {
                 {currentView === ViewState.PEDIDOS && (
                   <GenericTable 
                     title="Pedidos Compra" 
-                    columns={['Nombre', 'Dirección', 'Total', 'Fecha', 'Estado']} 
+                    columns={['Nombre', 'Dirección', 'Total', 'Fecha', 'Estado', 'Productos']} 
                     data={data.orders.filter((o: any) => String(o.fecha || '').split(' ')[0] === selectedOrderDate)} 
                     onEdit={setEditingItem} 
                     onDelete={(it) => openDeleteConfirm('pedidos', it.id, it.proveedor)} 
@@ -303,6 +304,10 @@ const App: React.FC = () => {
                     onSelectionChange={setSelectedOrderIds} 
                     currentPage={currentPage} 
                     onPageChange={setCurrentPage} 
+                    renderCell={(item, col) => {
+                      if (col === 'Productos') return <DetallePedidoCell items={item.items} />;
+                      return undefined;
+                    }}
                     beforeDateContent={
                       <div className="hidden md:flex items-center gap-2 bg-black/20 px-4 py-2.5 rounded-xl border border-white/10 shadow-inner">
                         <DollarSign size={14} className="text-emerald-400" />
