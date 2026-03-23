@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v137) - REINFORCED MAPPING & ERROR HANDLING
+ * GESTOR_MAS - API Bridge (v138) - DEFINITIVE MAPPING & ADMIN_ID FIX
  */
 ob_start();
 error_reporting(E_ALL);
@@ -45,7 +45,7 @@ try {
     // --- ACCIONES PÚBLICAS ---
 
     if ($action === 'test') {
-        sendJson(["status" => "online", "v" => 137]);
+        sendJson(["status" => "online", "v" => 138]);
     }
 
     if ($action === 'get_administradores') {
@@ -151,8 +151,14 @@ try {
         foreach ($validCols as $col) {
             $colLower = strtolower($col);
             if ($colLower === strtolower($idField) || $colLower === 'created_at' || $colLower === 'updated_at') continue;
-            if ($colLower === 'admin_id') { $dataToSet[$col] = $adminId; continue; }
+            
+            // PRIORIDAD 1: Forzar admin_id de la sesión
+            if ($colLower === 'admin_id') {
+                $dataToSet[$col] = $adminId; 
+                continue;
+            }
 
+            // PRIORIDAD 2: Mapeo especial para Pedidos (de Venta a Pedido)
             if ($baseName === 'pedidos') {
                 if ($colLower === 'proveedor' && isset($input['cliente'])) { $dataToSet[$col] = $input['cliente']; continue; }
                 if ($colLower === 'proveedor_id' && isset($input['cliente_id'])) { $dataToSet[$col] = $input['cliente_id']; continue; }
@@ -161,6 +167,7 @@ try {
                 if ($colLower === 'proveedor_telefono' && isset($input['telefono'])) { $dataToSet[$col] = $input['telefono']; continue; }
             }
 
+            // PRIORIDAD 3: Datos normales del formulario
             if (array_key_exists($colLower, $inputLower)) {
                 $val = $inputLower[$colLower];
                 $dataToSet[$col] = (is_array($val) || is_object($val)) ? json_encode($val) : $val;

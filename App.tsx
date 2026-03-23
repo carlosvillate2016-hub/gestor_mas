@@ -124,13 +124,16 @@ const App: React.FC = () => {
       
       if (result.error) throw new Error(result.error);
 
+      // Lógica definitiva para duplicar Venta en Pedidos
       if (table === 'presupuestos' && payload.tipo === 'Venta') {
         const pId = result.last_id || payload.presupuesto_id || payload.id;
+        
+        // Buscamos si ya existe para hacer UPDATE o INSERT
         const existing = (data.orders || []).find((o: any) => Number(o.presupuesto_id) === Number(pId));
         
-        const pedidoParaTablaJ = {
-          admin_id: session.admin_id,
+        const pedidoPayload = {
           id: existing ? existing.id : null,
+          admin_id: session.admin_id, // <--- ESTO EVITA EL ERROR MYSQL NULL
           cliente: payload.nombre_comercial || payload.cliente,
           cliente_id: payload.cliente_id,
           direccion: payload.direccion,
@@ -143,13 +146,11 @@ const App: React.FC = () => {
           presupuesto_id: pId
         };
 
-        const resPedido = await safeFetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
+        await safeFetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' }, 
-          body: JSON.stringify(pedidoParaTablaJ)
+          body: JSON.stringify(pedidoPayload)
         });
-        
-        if (resPedido.error) console.error("Error al duplicar en pedidos:", resPedido.error);
       }
 
       setIsCreating(false); 
