@@ -126,20 +126,20 @@ const App: React.FC = () => {
       if (result.error) throw new Error(result.error);
 
       // 2. Lógica de duplicación: Si es un presupuesto tipo Venta, crear/actualizar Pedido
-      // IMPORTANTE: Asegúrate que 'presupuestos' y 'pedidos' coincidan con lo que espera tu api.php
       if (table === 'presupuestos' && payload.tipo === 'Venta') {
         const pId = result.last_id || payload.presupuesto_id || payload.id;
         
-        // Buscamos si ya existe un pedido vinculado a este presupuesto para actualizarlo o crear uno nuevo
+        // Buscamos si ya existe un pedido vinculado a este presupuesto
         const existing = (data.orders || []).find((o: any) => Number(o.presupuesto_id) === Number(pId));
         
+        // Mapeo exacto a las columnas de la base de datos para 'pedidos'
         const pedidoPayload = {
-          id: existing ? existing.id : null, // Si existe, enviamos ID para UPDATE, si no null para INSERT
-          cliente: payload.nombre_comercial || payload.cliente,
-          cliente_id: payload.cliente_id,
-          direccion: payload.direccion,
-          localidad: payload.cliente_localidad,
-          telefono: payload.cliente_tel,
+          id: existing ? existing.id : null,
+          proveedor: payload.nombre_comercial || payload.cliente, // Nombre del cliente en la columna proveedor
+          proveedor_id: payload.cliente_id,
+          proveedor_direccion: payload.direccion,
+          proveedor_localidad: payload.cliente_localidad,
+          proveedor_telefono: payload.cliente_tel,
           fecha: payload.fecha || getArgentinaDate(),
           total: payload.total,
           estado: payload.estado === 'Cobrado' ? 'Pagado' : 'A Pagar',
@@ -147,7 +147,7 @@ const App: React.FC = () => {
           presupuesto_id: pId
         };
 
-        console.log("Enviando duplicación a pedidos:", pedidoPayload);
+        console.log("Enviando duplicación a pedidos con columnas exactas:", pedidoPayload);
 
         const resPedido = await safeFetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
           method: 'POST',
@@ -155,13 +155,13 @@ const App: React.FC = () => {
           body: JSON.stringify(pedidoPayload)
         });
         
-        if (resPedido.error) console.error("Error al duplicar en pedidos_j:", resPedido.error);
+        if (resPedido.error) console.error("Error al duplicar en pedidos:", resPedido.error);
       }
 
       setIsCreating(false); 
       setEditingItem(null);
       addToast("Guardado correctamente");
-      await syncData(); // Refrescar tablas
+      await syncData(); 
     } catch (e: any) { 
       addToast(e.message, "error"); 
     } finally { 

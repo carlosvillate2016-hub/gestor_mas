@@ -91,8 +91,8 @@ const GenericTable: React.FC<GenericTableProps> = ({
       'estado': row.estado,
       'numero': row.numero || row.presupuesto_id,
       'cliente': row.cliente || row.nombre_comercial || row.razon_social,
-      'telefono': row.cliente_tel || row.telefono,
-      'localidad': row.cliente_localidad || row.localidad,
+      'telefono': row.proveedor_telefono || row.cliente_tel || row.telefono,
+      'localidad': row.proveedor_localidad || row.cliente_localidad || row.localidad,
       'direccion': row.proveedor_direccion || row.direccion || row.direccion_entrega,
       'zona': row.zona,
       'comision': row.comision,
@@ -119,7 +119,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
         const searchFields = [
           row.descripcion, row.categoria, row.razon_social, row.nombre_comercial, 
           row.nombre, row.cliente, row.direccion, row.proveedor_direccion, 
-          row.localidad, row.empresa
+          row.localidad, row.empresa, row.proveedor
         ];
         return searchFields.some(field => {
           if (!field) return false;

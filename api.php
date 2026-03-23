@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v132) - SALE TO ORDER MAPPING FIX
+ * GESTOR_MAS - API Bridge (v133) - EXACT COLUMN MAPPING
  */
 ob_start();
 error_reporting(E_ALL);
@@ -45,7 +45,7 @@ try {
     // --- ACCIONES PÚBLICAS ---
 
     if ($action === 'test') {
-        sendJson(["status" => "online", "v" => 132]);
+        sendJson(["status" => "online", "v" => 133]);
     }
 
     if ($action === 'get_administradores') {
@@ -157,15 +157,7 @@ try {
                 continue;
             }
 
-            // Mapeo extendido para pedidos (cuando vienen de una venta)
-            if ($baseName === 'pedidos') {
-                if ($colLower === 'proveedor' && isset($input['cliente'])) { $dataToSet[$col] = $input['cliente']; continue; }
-                if ($colLower === 'proveedor_id' && isset($input['cliente_id'])) { $dataToSet[$col] = $input['cliente_id']; continue; }
-                if ($colLower === 'proveedor_direccion' && isset($input['direccion'])) { $dataToSet[$col] = $input['direccion']; continue; }
-                if ($colLower === 'proveedor_localidad' && isset($input['localidad'])) { $dataToSet[$col] = $input['localidad']; continue; }
-                if ($colLower === 'proveedor_telefono' && isset($input['telefono'])) { $dataToSet[$col] = $input['telefono']; continue; }
-            }
-
+            // Mapeo de seguridad: Si la columna existe en el input (directa o mapeada), la usamos
             if (array_key_exists($colLower, $inputLower)) {
                 $val = $inputLower[$colLower];
                 $dataToSet[$col] = (is_array($val) || is_object($val)) ? json_encode($val) : $val;
