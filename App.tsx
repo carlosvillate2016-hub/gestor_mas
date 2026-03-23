@@ -201,6 +201,7 @@ const App: React.FC = () => {
                     data={data.budgets.filter((b: any) => String(b.fecha || '').split(' ')[0] === selectedVentaDate)} 
                     onAdd={() => setIsCreating(true)} 
                     onEdit={setEditingItem} 
+                    onDelete={(it) => { if(confirm("¿Eliminar este comprobante?")) handleSave('presupuestos_delete', {id: it.presupuesto_id || it.id}) }}
                     enableDateFilter={true} 
                     selectedDate={selectedVentaDate} 
                     onDateChange={setSelectedVentaDate} 
@@ -225,6 +226,7 @@ const App: React.FC = () => {
                     columns={['Nombre', 'Dirección', 'Total', 'Fecha', 'Estado']} 
                     data={data.orders.filter((o: any) => String(o.fecha || '').split(' ')[0] === selectedOrderDate)} 
                     onEdit={setEditingItem} 
+                    onDelete={(it) => { if(confirm("¿Eliminar este pedido?")) handleSave('pedidos_delete', {id: it.id}) }}
                     enableDateFilter={true} 
                     selectedDate={selectedOrderDate} 
                     onDateChange={setSelectedOrderDate} 

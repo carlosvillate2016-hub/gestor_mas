@@ -228,9 +228,6 @@ const GenericTable: React.FC<GenericTableProps> = ({
           {paginatedData.map((row, idx) => {
             const rowId = getRowId(row, idx);
             const isSelected = selectedIds?.includes(rowId);
-            const status = String(row.estado || '').toUpperCase();
-            const isFinalized = status === 'PAGADO' || status === 'COBRADO';
-            const isForwarded = status === 'SALDO PASADO';
             return (
               <div key={rowId} className={`bg-white p-6 rounded-[2.5rem] shadow-xl border-2 transition-all ${isSelected ? 'border-emerald-500 bg-emerald-50/20' : 'border-black/5'}`}>
                 <div className="flex justify-between items-start mb-5 pb-4 border-b border-slate-50">
@@ -239,21 +236,8 @@ const GenericTable: React.FC<GenericTableProps> = ({
                     <h3 className="font-black text-slate-800 uppercase text-sm leading-tight truncate">{findValueByColumnName(row, columns[0])}</h3>
                   </div>
                   <div className="flex gap-2 shrink-0 ml-2">
-                    {isForwarded ? (
-                      <div className="px-4 py-2 bg-rose-600 text-white rounded-2xl flex items-center gap-2 shadow-lg animate-m3-fade-in border border-rose-500">
-                        <span className="text-[10px] font-black uppercase tracking-widest">A BTA SIGUIENTE</span>
-                      </div>
-                    ) : isFinalized ? (
-                      <div className="px-4 py-2 bg-emerald-600 text-white rounded-2xl flex items-center gap-2 shadow-lg animate-m3-fade-in">
-                        <CheckCircle2 size={14} />
-                        <span className="text-[10px] font-black uppercase tracking-widest">FINALIZADO</span>
-                      </div>
-                    ) : (
-                      <>
-                        {onEdit && <button onClick={() => onEdit(row)} className="p-3.5 bg-blue-50 text-blue-600 rounded-2xl shadow-sm"><Edit size={20}/></button>}
-                        {onDelete && <button onClick={() => onDelete(row)} className="p-3.5 bg-rose-50 text-rose-600 rounded-2xl shadow-sm"><Trash2 size={20}/></button>}
-                      </>
-                    )}
+                    {onEdit && <button onClick={() => onEdit(row)} className="p-3.5 bg-blue-50 text-blue-600 rounded-2xl shadow-sm"><Edit size={20}/></button>}
+                    {onDelete && <button onClick={() => onDelete(row)} className="p-3.5 bg-rose-50 text-rose-600 rounded-2xl shadow-sm"><Trash2 size={20}/></button>}
                   </div>
                 </div>
                 <div className="grid grid-cols-1 gap-3">
@@ -287,9 +271,6 @@ const GenericTable: React.FC<GenericTableProps> = ({
               {paginatedData.map((row, rowIdx) => {
                 const rowId = getRowId(row, rowIdx);
                 const isSelected = selectedIds?.includes(rowId);
-                const status = String(row.estado || '').toUpperCase();
-                const isFinalized = status === 'PAGADO' || status === 'COBRADO';
-                const isForwarded = status === 'SALDO PASADO';
                 return (
                   <tr key={rowId} className={`hover:bg-slate-50/50 transition-colors ${isSelected ? 'bg-emerald-50/30' : ''}`}>
                     <td className="px-6 py-5 text-center">
@@ -305,21 +286,8 @@ const GenericTable: React.FC<GenericTableProps> = ({
                     })}
                     <td className="px-6 py-5 text-right">
                       <div className="flex justify-end gap-2">
-                        {isForwarded ? (
-                          <div className="px-6 py-2 bg-rose-600 text-white rounded-[2rem] flex items-center gap-2 shadow-lg animate-m3-fade-in border border-rose-500">
-                            <span className="text-[10px] font-black uppercase tracking-widest">A BTA SIGUIENTE</span>
-                          </div>
-                        ) : isFinalized ? (
-                          <div className="px-6 py-2 bg-emerald-600 text-white rounded-[2rem] flex items-center gap-2 shadow-lg animate-m3-fade-in border border-emerald-500">
-                            <CheckCircle2 size={16} />
-                            <span className="text-[10px] font-black uppercase tracking-widest">FINALIZADO</span>
-                          </div>
-                        ) : (
-                          <>
-                            {onEdit && <button onClick={() => onEdit(row)} className="p-2 text-blue-500 hover:bg-blue-50 rounded-lg transition-all"><Edit size={16}/></button>}
-                            {onDelete && <button onClick={() => onDelete(row)} className="p-2 text-rose-500 hover:bg-rose-50 rounded-lg transition-all"><Trash2 size={16}/></button>}
-                          </>
-                        )}
+                        {onEdit && <button onClick={() => onEdit(row)} className="p-2 text-blue-500 hover:bg-blue-50 rounded-lg transition-all"><Edit size={16}/></button>}
+                        {onDelete && <button onClick={() => onDelete(row)} className="p-2 text-rose-500 hover:bg-rose-50 rounded-lg transition-all"><Trash2 size={16}/></button>}
                       </div>
                     </td>
                   </tr>
