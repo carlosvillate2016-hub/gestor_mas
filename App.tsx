@@ -100,11 +100,8 @@ const App: React.FC = () => {
 
   useEffect(() => { if (session?.admin_id) syncData(); }, [session, syncData]);
 
-  // Función auxiliar para limpiar artículos de un presupuesto en los pedidos
   const cleanupOrdersFromBudget = async (budgetId: any, specificDate: string | null = null) => {
     if (!session?.admin_id) return;
-    
-    // Buscamos pedidos que contengan ítems de este presupuesto
     const ordersToProcess = data.orders.filter((o: any) => {
       let items = [];
       try { items = typeof o.items === 'string' ? JSON.parse(o.items) : (Array.isArray(o.items) ? o.items : []); } catch(e) {}
@@ -116,14 +113,10 @@ const App: React.FC = () => {
     for (const order of ordersToProcess) {
       let items = [];
       try { items = typeof order.items === 'string' ? JSON.parse(order.items) : (Array.isArray(order.items) ? order.items : []); } catch(e) {}
-      
       const remainingItems = items.filter((it: any) => Number(it.origin_presupuesto_id) !== Number(budgetId));
-      
       if (remainingItems.length === 0) {
-        // Si no quedan ítems, borramos el pedido
         await safeFetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
       } else {
-        // Si quedan ítems de otros presupuestos, actualizamos el pedido
         const newTotal = remainingItems.reduce((sum: number, i: any) => sum + (Number(i.totalLinea) || 0), 0);
         await safeFetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
           method: 'POST',
@@ -138,7 +131,6 @@ const App: React.FC = () => {
     if (!session?.admin_id) return;
     setIsSyncing(true);
     try {
-      // Si es edición de presupuesto, verificamos si cambió la fecha para limpiar la fecha anterior
       if ((table === 'presupuestos' || table === 'presupuesto') && payload.id) {
         const oldBudget = data.budgets.find((b: any) => Number(b.presupuesto_id || b.id) === Number(payload.id));
         if (oldBudget && oldBudget.fecha !== payload.fecha) {
@@ -146,7 +138,6 @@ const App: React.FC = () => {
         }
       }
 
-      // 1. Guardar en la tabla principal
       const result = await safeFetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, { 
         method: 'POST', 
         headers: { 'Content-Type': 'application/json' }, 
@@ -155,14 +146,12 @@ const App: React.FC = () => {
       
       if (result.error) throw new Error(result.error);
 
-      // 2. Lógica de duplicación/consolidación automática
       if ((table === 'presupuestos' || table === 'presupuesto') && 
           (payload.tipo === 'Venta' || payload.tipo === 'Presupuesto')) {
         
         const pId = result.last_id || payload.presupuesto_id || payload.id;
         const targetDate = payload.fecha || getArgentinaDate();
         
-        // Agrupar artículos por Proveedor
         const itemsByProvider = payload.items.reduce((acc: any, item: any) => {
           const nombreProv = item.proveedor || "Sin Proveedor";
           if (!acc[nombreProv]) acc[nombreProv] = [];
@@ -170,13 +159,15 @@ const App: React.FC = () => {
           return acc;
         }, {});
 
-        // Procesar cada proveedor
         for (const nombreProv in itemsByProvider) {
           const newItemsFromThisBudget = itemsByProvider[nombreProv];
-
-          // Buscar pedido existente para este proveedor en la fecha destino
           const existingOrder = (data.orders || []).find((o: any) => 
             o.proveedor === nombreProv && o.fecha === targetDate
+          );
+
+          // BUSCAR DATOS DEL PROVEEDOR PARA CARGAR DIRECCIÓN Y TELÉFONO
+          const provObj = data.providers.find((p: any) => 
+            (p.razon_social || "").trim().toUpperCase() === nombreProv.trim().toUpperCase()
           );
 
           let finalItems = [];
@@ -190,12 +181,9 @@ const App: React.FC = () => {
                 ? JSON.parse(existingOrder.items) 
                 : (Array.isArray(existingOrder.items) ? existingOrder.items : []);
             } catch(e) { currentOrderItems = []; }
-
-            // FUSIONAR: Quitamos los que ya estaban de este presupuesto y dejamos los de otros
             const itemsFromOtherSources = currentOrderItems.filter((it: any) => 
               Number(it.origin_presupuesto_id) !== Number(pId)
             );
-
             finalItems = [...itemsFromOtherSources, ...newItemsFromThisBudget];
           } else {
             finalItems = newItemsFromThisBudget;
@@ -214,8 +202,11 @@ const App: React.FC = () => {
             fecha: targetDate,
             presupuesto_id: pId,
             estado: payload.estado === 'Cobrado' ? 'Pagado' : 'A Pagar',
-            direccion: newItemsFromThisBudget[0].proveedor_direccion || "",
-            telefono: newItemsFromThisBudget[0].proveedor_telefono || ""
+            // ASIGNAMOS DATOS DEL PROVEEDOR ENCONTRADO
+            proveedor_direccion: provObj?.direccion || "",
+            proveedor_telefono: provObj?.telefono || "",
+            proveedor_localidad: provObj?.localidad || "",
+            proveedor_id: provObj?.id || null
           };
 
           await safeFetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
@@ -240,14 +231,11 @@ const App: React.FC = () => {
   const handleDelete = async (table: string, id: any) => {
     if (!session?.admin_id || !id) return;
     if (!confirm("¿Está seguro de eliminar este registro?")) return;
-    
     setIsSyncing(true);
     try {
-      // Si borramos un presupuesto, primero limpiamos los pedidos asociados
       if (table === 'presupuestos' || table === 'presupuesto') {
         await cleanupOrdersFromBudget(id);
       }
-
       const result = await safeFetch(`${API_URL}?action=delete&table=${table}&id=${id}&admin_id=${session.admin_id}`);
       if (result.error) throw new Error(result.error);
       addToast("Eliminado correctamente");
