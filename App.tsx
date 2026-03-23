@@ -20,13 +20,12 @@ import CajaView from './components/CajaView';
 import ClientFollowUpView from './components/ClientFollowUpView';
 import PriceUpdatePanel from './components/PriceUpdatePanel';
 import BottomNav from './components/BottomNav';
-import DetallePedidoCell from './components/DetallePedidoCell';
 import { ViewState } from './types';
 import { Menu, RefreshCw, Loader2, LogOut, Printer, TrendingUp, DollarSign, AlertTriangle } from 'lucide-react';
 import { generateSalesPDF } from './lib/salesPdfGenerator';
 
 const API_URL = './api.php';
-const INACTIVITY_LIMIT = 5 * 60 * 1000;
+const INACTIVITY_LIMIT = 15 * 60 * 1000; // Aumentado a 15 min para mejor UX
 
 const getArgentinaDate = () => {
   return new Intl.DateTimeFormat('sv-SE', { 
@@ -95,13 +94,13 @@ const App: React.FC = () => {
   });
 
   const totalVentasDia = useMemo(() => {
-    return data.budgets
+    return (data.budgets || [])
       .filter((b: any) => String(b.fecha || '').split(' ')[0] === selectedVentaDate && b.estado !== 'Anulado')
       .reduce((acc: number, b: any) => acc + (Number(b.total) || 0), 0);
   }, [data.budgets, selectedVentaDate]);
 
   const totalPedidosDia = useMemo(() => {
-    return data.orders
+    return (data.orders || [])
       .filter((o: any) => String(o.fecha || '').split(' ')[0] === selectedOrderDate && o.estado !== 'Anulado')
       .reduce((acc: number, o: any) => acc + (Number(o.total) || 0), 0);
   }, [data.orders, selectedOrderDate]);
@@ -126,6 +125,7 @@ const App: React.FC = () => {
       setData(mappedData);
     } catch (e: any) { 
       console.error("Sync error:", e); 
+      addToast("Error al sincronizar datos", "error");
     } finally { 
       setIsSyncing(false); 
     }
@@ -144,23 +144,26 @@ const App: React.FC = () => {
     setIsSyncing(true);
     try {
       const preparedPayload = { ...payload, admin_id: session.admin_id };
-      const itemsJson = preparedPayload.items && Array.isArray(preparedPayload.items) 
-        ? JSON.stringify(preparedPayload.items) 
-        : preparedPayload.items;
       
-      preparedPayload.items = itemsJson;
+      // Asegurar que los items sean JSON string para la base de datos
+      if (preparedPayload.items && Array.isArray(preparedPayload.items)) {
+        preparedPayload.items = JSON.stringify(preparedPayload.items);
+      }
 
       const res = await fetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, { 
         method: 'POST', 
         headers: { 'Content-Type': 'application/json' }, 
         body: JSON.stringify(preparedPayload) 
       });
+      
       const result = await res.json();
       if (result.error) throw new Error(`Error: ${result.error}`);
       
+      // Lógica especial: Si es una Venta, crear/actualizar automáticamente el Pedido de Compra
       if (table === 'presupuestos' && payload.tipo === 'Venta') {
         const presupuestoId = result.last_id || payload.presupuesto_id;
-        const existingOrder = data.orders.find((o: any) => Number(o.presupuesto_id) === Number(presupuestoId));
+        const ordersList = data.orders || [];
+        const existingOrder = ordersList.find((o: any) => Number(o.presupuesto_id) === Number(presupuestoId));
 
         const pedidoPayload = {
           id: existingOrder ? existingOrder.id : null,
@@ -173,7 +176,7 @@ const App: React.FC = () => {
           fecha: payload.fecha || getArgentinaDate(),
           total: payload.total,
           estado: payload.estado === 'Cobrado' ? 'Pagado' : 'A Pagar',
-          items: itemsJson,
+          items: preparedPayload.items, // Ya es string JSON
           presupuesto_id: presupuestoId
         };
 
