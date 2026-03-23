@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v130) - LOGIN & SAVE STABILITY FIX
+ * GESTOR_MAS - API Bridge (v131) - LOGIN & PERSISTENCE FIX
  */
 ob_start();
 error_reporting(E_ALL);
@@ -42,10 +42,10 @@ try {
     require_once 'db_connect.php';
     if (!isset($pdo)) throw new Exception("Error de conexión a la base de datos.");
 
-    // --- ACCIONES PÚBLICAS (LOGIN / SIGNUP) ---
+    // --- ACCIONES PÚBLICAS ---
 
     if ($action === 'test') {
-        sendJson(["status" => "online", "v" => 130]);
+        sendJson(["status" => "online", "v" => 131]);
     }
 
     if ($action === 'get_administradores') {
@@ -56,18 +56,27 @@ try {
     if ($action === 'login') {
         $email = trim($input['email'] ?? '');
         $pass = trim($input['password'] ?? '');
-        if (empty($email) || empty($pass)) sendJson(["error" => "Email y contraseña son requeridos"], 400);
+        
+        if (empty($email) || empty($pass)) {
+            sendJson(["error" => "Email y contraseña son requeridos"], 400);
+        }
 
-        $stmt = $pdo->prepare("SELECT * FROM usuarios WHERE (email = ? OR username = ?) AND password = ?");
-        $stmt->execute([$email, $email, $pass]);
+        // Buscamos por email o username
+        $stmt = $pdo->prepare("SELECT * FROM usuarios WHERE email = ? OR username = ? LIMIT 1");
+        $stmt->execute([$email, $email]);
         $user = $stmt->fetch();
         
         if ($user) {
-            unset($user['password']);
-            sendJson($user);
-        } else {
-            sendJson(["error" => "Credenciales incorrectas."], 401);
+            // Verificación flexible: texto plano o hash
+            $isValid = ($pass === $user['password']) || (password_verify($pass, $user['password']));
+            
+            if ($isValid) {
+                unset($user['password']);
+                sendJson($user);
+            }
         }
+        
+        sendJson(["error" => "Credenciales incorrectas."], 401);
     }
 
     if ($action === 'signup') {
@@ -90,7 +99,7 @@ try {
         sendJson(["status" => "success", "admin_id" => $adminId]);
     }
 
-    // --- ACCIONES PRIVADAS (REQUIEREN ADMIN_ID) ---
+    // --- ACCIONES PRIVADAS ---
 
     $adminId = trim((string)$providedAdminId);
     if (empty($adminId)) throw new Exception("Sesión no válida.");
@@ -122,45 +131,6 @@ try {
         sendJson($res);
     }
 
-    if ($action === 'update_prices') {
-        $ids = $input['articleIds'] ?? $input['articleids'] ?? [];
-        $target = $input['target'] ?? 'costo';
-        $method = $input['method'] ?? 'porcentaje';
-        $type = $input['type'] ?? 'aumento';
-        $value = floatval($input['value'] ?? 0);
-        $tableName = 'articulo' . $suffix;
-
-        foreach ($ids as $id) {
-            $stmt = $pdo->prepare("SELECT costo, precio_venta, porcentaje FROM `$tableName` WHERE id = ? AND admin_id = ?");
-            $stmt->execute([$id, $adminId]);
-            $art = $stmt->fetch();
-            if (!$art) continue;
-
-            $newCosto = floatval($art['costo']);
-            $newVenta = floatval($art['precio_venta']);
-            $margin = floatval($art['porcentaje']);
-
-            if ($method === 'porcentaje') {
-                $factor = ($type === 'aumento') ? (1 + $value / 100) : (1 - $value / 100);
-                if ($target === 'costo') {
-                    $newCosto *= $factor;
-                    $newVenta = $newCosto * (1 + $margin / 100);
-                } else if ($target === 'precio_venta') {
-                    $newVenta *= $factor;
-                } else {
-                    $newCosto *= $factor;
-                    $newVenta *= $factor;
-                }
-            } else {
-                $newCosto = $value;
-                $newVenta = round($newCosto * (1 + $margin / 100));
-            }
-            $upd = $pdo->prepare("UPDATE `$tableName` SET costo = ?, precio_venta = ? WHERE id = ? AND admin_id = ?");
-            $upd->execute([$newCosto, $newVenta, $id, $adminId]);
-        }
-        sendJson(["status" => "success"]);
-    }
-
     if ($action === 'save') {
         $nameMap = [
             'articulos'=>'articulo', 'presupuestos'=>'presupuesto', 'pedidos'=>'pedidos', 
@@ -176,9 +146,12 @@ try {
         $idField = in_array('id', $validCols) ? 'id' : (in_array('presupuesto_id', $validCols) ? 'presupuesto_id' : 'admin_id');
 
         $idVal = $input[$idField] ?? $input['id'] ?? null;
-        $isUpdate = (!empty($idVal) && $idVal !== 'null' && $idVal !== 'undefined');
+        // Verificación estricta de ID para UPDATE
+        $isUpdate = ($idVal !== null && $idVal !== '' && $idVal !== 'null' && $idVal !== 'undefined');
 
         $dataToSet = [];
+        $inputLower = array_change_key_case($input, CASE_LOWER);
+
         foreach ($validCols as $col) {
             $colLower = strtolower($col);
             if ($colLower === strtolower($idField)) continue;
@@ -195,8 +168,8 @@ try {
                 if ($colLower === 'proveedor_id' && isset($input['cliente_id'])) { $dataToSet[$col] = $input['cliente_id']; continue; }
             }
 
-            if (array_key_exists($colLower, array_change_key_case($input, CASE_LOWER))) {
-                $val = array_change_key_case($input, CASE_LOWER)[$colLower];
+            if (array_key_exists($colLower, $inputLower)) {
+                $val = $inputLower[$colLower];
                 $dataToSet[$col] = (is_array($val) || is_object($val)) ? json_encode($val) : $val;
             }
         }
