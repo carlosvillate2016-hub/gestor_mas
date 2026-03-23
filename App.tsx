@@ -125,48 +125,59 @@ const App: React.FC = () => {
       
       if (result.error) throw new Error(result.error);
 
-      // --- DEPURACIÓN CRÍTICA ---
-      console.log("Tabla enviada:", table);
-      console.log("Tipo de comprobante:", payload.tipo);
-
-      // 2. Lógica de duplicación automática: Si es una Venta o Presupuesto -> Crear Pedido
+      // 2. Lógica de duplicación automática agrupada por Proveedor
       if ((table === 'presupuestos' || table === 'presupuesto') && 
           (payload.tipo === 'Venta' || payload.tipo === 'venta' || payload.tipo === 'Presupuesto' || payload.tipo === 'presupuesto')) {
         
-        console.log("Intentando duplicar pedido para:", payload.tipo);
-        
+        console.log("Iniciando generación de pedidos por proveedor para:", payload.tipo);
         const pId = result.last_id || payload.presupuesto_id || payload.id;
         
-        // Buscamos si ya existe para actualizarlo o crear uno nuevo
-        const existing = (data.orders || []).find((o: any) => Number(o.presupuesto_id) === Number(pId));
-        
-        // Creamos un objeto ultra-limpio para evitar errores de MySQL
-        const pedidoData = {
-          id: existing ? existing.id : null,
-          admin_id: session.admin_id,
-          cliente: String(payload.nombre_comercial || payload.cliente || 'Cliente Genérico'),
-          cliente_id: payload.cliente_id || 0,
-          direccion: String(payload.direccion || ''),
-          localidad: String(payload.cliente_localidad || ''),
-          telefono: String(payload.cliente_tel || ''),
-          fecha: payload.fecha || getArgentinaDate(),
-          total: payload.total, // El API limpiará comas si existen
-          estado: payload.estado === 'Cobrado' ? 'Pagado' : 'A Pagar',
-          items: payload.items, // Enviamos el array, el API hará el json_encode
-          presupuesto_id: pId
-        };
+        // Agrupar artículos por Proveedor
+        const pedidosPorProveedor = new Map();
 
-        // Usamos un try/catch interno para que si falla el pedido, nos avise sin romper la venta
-        try {
-          const resPedido = await safeFetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' }, 
-            body: JSON.stringify(pedidoData)
-          });
-          console.log("Respuesta del servidor para pedido:", resPedido);
-        } catch (errPedido) {
-          console.error("Error específico al crear pedido:", errPedido);
-          addToast("Venta guardada, pero falló el pedido automático", "error");
+        (payload.items || []).forEach((item: any) => {
+          const provNombre = item.proveedor || "Sin Proveedor";
+          if (!pedidosPorProveedor.has(provNombre)) {
+            pedidosPorProveedor.set(provNombre, []);
+          }
+          pedidosPorProveedor.get(provNombre).push(item);
+        });
+
+        // Procesar cada proveedor encontrado en la venta
+        for (const [proveedor, articulos] of pedidosPorProveedor.entries()) {
+          // Calculamos el total solo para los artículos de este proveedor
+          const totalProveedor = articulos.reduce((acc: number, item: any) => 
+            acc + (Number(item.totalLinea) || 0), 0);
+
+          // Buscamos si ya existe un pedido para este presupuesto Y este proveedor para actualizarlo
+          const existing = (data.orders || []).find((o: any) => 
+            Number(o.presupuesto_id) === Number(pId) && o.proveedor === proveedor
+          );
+
+          const pedidoPayload = {
+            id: existing ? existing.id : null,
+            admin_id: session.admin_id,
+            cliente: proveedor, // Mantenemos cliente como proveedor para compatibilidad visual
+            proveedor: proveedor,
+            items: articulos,
+            total: totalProveedor,
+            fecha: payload.fecha || getArgentinaDate(),
+            presupuesto_id: pId,
+            estado: payload.estado === 'Cobrado' ? 'Pagado' : 'A Pagar',
+            direccion: articulos[0].proveedor_direccion || payload.direccion || "",
+            telefono: articulos[0].proveedor_telefono || payload.cliente_tel || ""
+          };
+
+          try {
+            await safeFetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' }, 
+              body: JSON.stringify(pedidoPayload)
+            });
+            console.log(`Pedido procesado para el proveedor: ${proveedor}`);
+          } catch (errPedido) {
+            console.error(`Error al crear pedido para ${proveedor}:`, errPedido);
+          }
         }
       }
 

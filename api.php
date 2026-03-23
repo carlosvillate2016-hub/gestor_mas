@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v141) - ENHANCED MAPPING & DATA CLEANING
+ * GESTOR_MAS - API Bridge (v142) - ENHANCED MAPPING & DATA CLEANING
  */
 ob_start();
 error_reporting(E_ALL);
@@ -45,7 +45,7 @@ try {
     // --- ACCIONES PÚBLICAS ---
 
     if ($action === 'test') {
-        sendJson(["status" => "online", "v" => 141]);
+        sendJson(["status" => "online", "v" => 142]);
     }
 
     if ($action === 'get_administradores') {
@@ -162,7 +162,17 @@ try {
 
             // REGLA 2: Mapeo de Venta -> Pedido (Nombres de columnas proveedor_xxx)
             if ($baseName === 'pedidos') {
-                if ($colLower === 'proveedor' && isset($input['cliente'])) { $dataToSet[$col] = $input['cliente']; continue; }
+                // Prioridad 1: Si enviamos 'proveedor' directamente (nuevo código)
+                if ($colLower === 'proveedor' && isset($input['proveedor'])) { 
+                    $dataToSet[$col] = $input['proveedor']; 
+                    continue; 
+                }
+                // Prioridad 2: Si no hay proveedor pero hay cliente (viejo código)
+                if ($colLower === 'proveedor' && isset($input['cliente'])) { 
+                    $dataToSet[$col] = $input['cliente']; 
+                    continue; 
+                }
+
                 if ($colLower === 'proveedor_id' && isset($input['cliente_id'])) { $dataToSet[$col] = $input['cliente_id']; continue; }
                 if ($colLower === 'proveedor_direccion' && isset($input['direccion'])) { $dataToSet[$col] = $input['direccion']; continue; }
                 if ($colLower === 'proveedor_localidad' && isset($input['localidad'])) { $dataToSet[$col] = $input['localidad']; continue; }
