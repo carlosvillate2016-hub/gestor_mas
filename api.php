@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v113) - ROBUST SAVE & DYNAMIC MAPPING
+ * GESTOR_MAS - API Bridge (v115) - PEDIDOS_J SPECIALIZED SAVE
  */
 ob_start();
 error_reporting(E_ALL);
@@ -45,7 +45,7 @@ try {
     if ($action === 'test') {
         sendJson([
             "status" => "online", 
-            "v" => 113, 
+            "v" => 115, 
             "detected_admin_id" => $adminId ?: 'NONE', 
             "active_suffix" => $suffix
         ]);
@@ -117,18 +117,28 @@ try {
         if ($action === 'save') {
             $idVal = $inputNormalized[$idField] ?? $inputNormalized['id'] ?? null;
             $data = [];
+            
             foreach ($validCols as $col) {
                 $cl = strtolower($col);
-                if ($cl === strtolower($idField) && (!$idVal || $idVal === 'null' || $idVal === '')) continue;
-                if ($cl === 'created_at' || $cl === 'updated_at') continue;
-                if ($cl === 'admin_id') { $data[$col] = $adminId; continue; }
+                if ($cl === strtolower($idField) && (empty($idVal) || $idVal === 'null' || $idVal === '')) continue;
+                if ($cl === 'created_at') continue;
+                
+                if ($cl === 'admin_id') { 
+                    $data[$col] = $adminId; 
+                    continue; 
+                }
+                
                 if (array_key_exists($cl, $inputNormalized)) {
                     $v = $inputNormalized[$cl];
-                    $data[$col] = (is_array($v) || is_object($v)) ? json_encode($v) : $v;
+                    if ($cl === 'items') {
+                        $data[$col] = is_string($v) ? $v : json_encode($v);
+                    } else {
+                        $data[$col] = (is_array($v) || is_object($v)) ? json_encode($v) : $v;
+                    }
                 }
             }
             
-            if ($idVal && $idVal !== 'null' && $idVal !== '') {
+            if (!empty($idVal) && $idVal !== 'null' && $idVal !== '') {
                 $sets = []; $p = [];
                 foreach ($data as $c => $v) { $sets[] = "`$c` = ?"; $p[] = $v; }
                 $p[] = $idVal;
@@ -137,13 +147,12 @@ try {
                 $pdo->prepare($sql)->execute($p);
                 $finalId = $idVal;
             } else {
-                if (in_array('admin_id', $validCols)) $data['admin_id'] = $adminId;
                 $cols = array_keys($data);
                 $sql = "INSERT INTO `$tableName` (`" . implode("`, `", $cols) . "`) VALUES (" . implode(",", array_fill(0, count($cols), "?")) . ")";
                 $pdo->prepare($sql)->execute(array_values($data));
                 $finalId = $pdo->lastInsertId();
             }
-            sendJson(["status" => "success", "last_id" => $finalId]);
+            sendJson(["status" => "success", "last_id" => $finalId, "debug_table" => $tableName]);
         }
 
         if ($action === 'delete') {

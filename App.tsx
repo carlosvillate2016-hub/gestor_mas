@@ -1,4 +1,4 @@
-Pedido y mejora en el manejo de errores para detectar fallos en la inserción de pedidos.">
+Pedido, asegurando que se envíen todos los campos requeridos por la tabla pedidos_j.">
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Sidebar from './components/Sidebar';
 import Dashboard from './components/Dashboard';
@@ -166,7 +166,7 @@ const App: React.FC = () => {
           fecha: payload.fecha,
           total: payload.total,
           estado: payload.estado === 'Cobrado' ? 'Pagado' : 'A Pagar',
-          items: preparedPayload.items,
+          items: payload.items, // La API v115 se encarga del json_encode si es necesario
           presupuesto_id: presupuestoId
         };
 
@@ -179,7 +179,7 @@ const App: React.FC = () => {
         });
         const resultPedido = await resPedido.json();
         if (resultPedido.error) console.error("Error al vincular pedido:", resultPedido.error);
-        else console.log("Pedido vinculado con éxito:", resultPedido);
+        else console.log("Pedido vinculado con éxito en tabla:", resultPedido.debug_table);
       }
 
       setIsCreating(false); 
