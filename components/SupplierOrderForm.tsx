@@ -117,25 +117,31 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   };
 
   const handleSortByCategory = () => {
-    // ORDEN SOLICITADO: camisetas, bolsa tela, rollos chico, rollos gruesos, rollos finos, laminas, papeles, film pvc, ticket, residuos, consorcio
+    // ORDEN DE CATEGORÍAS SOLICITADO (EXACTO)
     const categoryOrder = [
       "CAMISETAS",
-      "BOLSA TELA",
-      "BOLSAS DE TELA",
-      "ROLLOS CHICO",
+      "CAMISETAS CIUDAD",
+      "BOSAS DE TELA",
+      "BANDAS ELASTICAS",
       "ARRANQUES CHICOS",
-      "ROLLOS GRUESOS",
       "ARRANQUES GRUESOS",
-      "ROLLOS FINOS",
       "ARRANQUES FINOS",
-      "LAMINAS",
       "PAPELES",
-      "PAPEL",
-      "FILM PVC",
+      "LAMINAS",
       "FILM",
+      "ETIQUETA BALANZA",
       "TICKET",
       "RESIDUOS",
-      "CONSORCIO"
+      "CONSORCIO",
+      "FREEZER Y HOENO",
+      "ROLLOS OGAREÑOS",
+      "EXPANDIDO",
+      "ETIQUETA DE MOTEX",
+      "CINTAS",
+      "DESCARTABLE",
+      "GUANTES",
+      "POLIPROPILENO",
+      "RESMAS"
     ];
 
     const getPriorityScore = (item: any) => {
@@ -143,16 +149,16 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const cat = (item.categoria || '').toUpperCase();
       const qty = Number(item.cantidad) || 0;
 
-      // 1. PRIMERAS FILAS: SALDO, ANTERIOR (Prioridad 0)
+      // 1. AL PRINCIPIO: SALDO, ANTERIOR (Prioridad 0)
       if (desc.includes('SALDO') || desc.includes('ANTERIOR')) return 0;
 
-      // CASOS DEL FINAL (Los puntajes más altos van al final)
-      if (qty < 0) return 500; // Unidades negativas al final de todo
-      if (desc.includes('DEVOLUCION')) return 499;
-      if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 498;
+      // 2. AL FINAL: NEGATIVOS, DEVOLUCION, ENTREGA, TRANSFERENCIA
+      if (qty < 0) return 1000; // Unidades negativas al final de todo
+      if (desc.includes('DEVOLUCION')) return 999;
+      if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 998;
 
-      // 2. CATEGORÍAS ESPECÍFICAS (Puntajes según la lista solicitada)
-      // Buscamos coincidencia en la descripción o categoría para los términos clave
+      // 3. CUERPO: CATEGORÍAS ESPECÍFICAS (Prioridad 10 a 33)
+      // Buscamos la categoría en el orden definido (usamos el índice para el puntaje)
       for (let i = 0; i < categoryOrder.length; i++) {
         const term = categoryOrder[i];
         if (cat.includes(term) || desc.includes(term)) {
@@ -160,8 +166,8 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         }
       }
 
-      // 3. RESTO (Sin categoría o no listadas - Puntaje intermedio)
-      return 200;
+      // 4. RESTO: Artículos sin categoría o no listados (Puntaje intermedio)
+      return 500;
     };
 
     const sortedItems = [...items].sort((a, b) => {
@@ -170,7 +176,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
       if (scoreA !== scoreB) return scoreA - scoreB;
 
-      // Si tienen el mismo puntaje, ordenamos por descripción de A a Z
+      // Si tienen el mismo puntaje (misma categoría), ordenamos de A a Z por descripción
       const descA = (a.descripcion || '').toUpperCase();
       const descB = (b.descripcion || '').toUpperCase();
       return descA.localeCompare(descB, 'es', { sensitivity: 'base' });
