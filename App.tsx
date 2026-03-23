@@ -125,56 +125,78 @@ const App: React.FC = () => {
       
       if (result.error) throw new Error(result.error);
 
-      // 2. Lógica de duplicación automática agrupada por Proveedor
+      // 2. Lógica de duplicación automática agrupada por Proveedor con CONSOLIDACIÓN
       if ((table === 'presupuestos' || table === 'presupuesto') && 
           (payload.tipo === 'Venta' || payload.tipo === 'Presupuesto')) {
         
         const pId = result.last_id || payload.presupuesto_id || payload.id;
+        const targetDate = payload.fecha || getArgentinaDate();
         
-        // --- PASO 1: Agrupar artículos por el campo 'proveedor' ---
-        const pedidosPorProveedor = payload.items.reduce((acc: any, item: any) => {
+        // --- PASO 1: Agrupar artículos del presupuesto actual por Proveedor ---
+        const itemsByProvider = payload.items.reduce((acc: any, item: any) => {
           const nombreProv = item.proveedor || "Sin Proveedor";
           if (!acc[nombreProv]) acc[nombreProv] = [];
-          acc[nombreProv].push(item);
+          // Añadimos metadato para saber de qué presupuesto viene este ítem
+          acc[nombreProv].push({ ...item, origin_presupuesto_id: pId });
           return acc;
         }, {});
 
-        // --- PASO 2: Iterar sobre cada grupo y enviar una petición individual ---
-        for (const nombreProv in pedidosPorProveedor) {
-          const listaArticulos = pedidosPorProveedor[nombreProv];
-          
-          // Calculamos el total solo de este sub-grupo de artículos
-          const totalProv = listaArticulos.reduce((sum: number, i: any) => 
-            sum + (Number(i.totalLinea) || 0), 0);
+        // --- PASO 2: Procesar cada proveedor ---
+        for (const nombreProv in itemsByProvider) {
+          const newItemsFromThisBudget = itemsByProvider[nombreProv];
 
-          // BUSCAR SI YA EXISTE UN PEDIDO PARA ESTE PRESUPUESTO Y PROVEEDOR
-          // Esto es clave para que al cambiar la fecha se actualice el pedido existente
+          // BUSCAR SI YA EXISTE UN PEDIDO PARA ESTE PROVEEDOR EN ESTA FECHA (Consolidación diaria)
           const existingOrder = (data.orders || []).find((o: any) => 
-            Number(o.presupuesto_id) === Number(pId) && o.proveedor === nombreProv
+            o.proveedor === nombreProv && o.fecha === targetDate
           );
 
+          let finalItems = [];
+          let orderId = null;
+
+          if (existingOrder) {
+            orderId = existingOrder.id;
+            let currentOrderItems = [];
+            try {
+              currentOrderItems = typeof existingOrder.items === 'string' 
+                ? JSON.parse(existingOrder.items) 
+                : (Array.isArray(existingOrder.items) ? existingOrder.items : []);
+            } catch(e) { currentOrderItems = []; }
+
+            // FUSIONAR: Quitamos los que ya estaban de este presupuesto (para actualizar) y dejamos los de otros presupuestos
+            const itemsFromOtherSources = currentOrderItems.filter((it: any) => 
+              Number(it.origin_presupuesto_id) !== Number(pId)
+            );
+
+            finalItems = [...itemsFromOtherSources, ...newItemsFromThisBudget];
+          } else {
+            finalItems = newItemsFromThisBudget;
+          }
+
+          // Recalcular total del pedido consolidado
+          const totalConsolidado = finalItems.reduce((sum: number, i: any) => 
+            sum + (Number(i.totalLinea) || 0), 0);
+
           const pedidoData = {
-            id: existingOrder ? existingOrder.id : null, // Si existe, enviamos el ID para que la API haga UPDATE
+            id: orderId, // Si existe, la API hará UPDATE
             admin_id: session.admin_id,
             proveedor: nombreProv,       
             cliente: nombreProv,         
-            items: listaArticulos,       
-            total: totalProv,
-            fecha: payload.fecha || getArgentinaDate(), // Sincronizamos la fecha del presupuesto
-            presupuesto_id: pId,
+            items: finalItems,       
+            total: totalConsolidado,
+            fecha: targetDate,
+            presupuesto_id: pId, // Mantenemos referencia al último presupuesto que lo tocó
             estado: payload.estado === 'Cobrado' ? 'Pagado' : 'A Pagar',
-            direccion: listaArticulos[0].proveedor_direccion || "",
-            telefono: listaArticulos[0].proveedor_telefono || ""
+            direccion: newItemsFromThisBudget[0].proveedor_direccion || "",
+            telefono: newItemsFromThisBudget[0].proveedor_telefono || ""
           };
 
-          // --- PASO 3: Ejecutar el guardado ---
           await safeFetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' }, 
             body: JSON.stringify(pedidoData)
           });
 
-          console.log(`✓ Pedido ${existingOrder ? 'actualizado' : 'creado'} para ${nombreProv} (${listaArticulos.length} artículos)`);
+          console.log(`✓ Pedido ${orderId ? 'consolidado' : 'creado'} para ${nombreProv}. Total ítems: ${finalItems.length}`);
         }
       }
 
