@@ -116,6 +116,7 @@ const App: React.FC = () => {
     if (!session?.admin_id) return;
     setIsSyncing(true);
     try {
+      // 1. Guardado principal
       const result = await safeFetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, { 
         method: 'POST', 
         headers: { 'Content-Type': 'application/json' }, 
@@ -124,32 +125,42 @@ const App: React.FC = () => {
       
       if (result.error) throw new Error(result.error);
 
+      // 2. Lógica de duplicación: Si es un presupuesto tipo Venta, crear/actualizar Pedido
       if (table === 'presupuestos' && payload.tipo === 'Venta') {
-        const pId = result.last_id || payload.presupuesto_id;
+        const pId = result.last_id || payload.presupuesto_id || payload.id;
+        
+        // Buscamos si ya existe un pedido vinculado a este presupuesto para actualizarlo o crear uno nuevo
         const existing = (data.orders || []).find((o: any) => Number(o.presupuesto_id) === Number(pId));
         
-        await safeFetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
+        const pedidoPayload = {
+          id: existing ? existing.id : null, // Si existe, enviamos ID para UPDATE, si no null para INSERT
+          cliente: payload.nombre_comercial || payload.cliente,
+          cliente_id: payload.cliente_id,
+          direccion: payload.direccion,
+          localidad: payload.cliente_localidad,
+          telefono: payload.cliente_tel,
+          fecha: payload.fecha || getArgentinaDate(),
+          total: payload.total,
+          estado: payload.estado === 'Cobrado' ? 'Pagado' : 'A Pagar',
+          items: payload.items,
+          presupuesto_id: pId
+        };
+
+        console.log("Enviando duplicación a pedidos:", pedidoPayload);
+
+        const resPedido = await safeFetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' }, 
-          body: JSON.stringify({
-            id: existing ? existing.id : null,
-            cliente: payload.nombre_comercial || payload.cliente,
-            cliente_id: payload.cliente_id,
-            direccion: payload.direccion,
-            localidad: payload.cliente_localidad,
-            telefono: payload.cliente_tel,
-            fecha: payload.fecha || getArgentinaDate(),
-            total: payload.total,
-            estado: payload.estado === 'Cobrado' ? 'Pagado' : 'A Pagar',
-            items: payload.items,
-            presupuesto_id: pId
-          })
+          body: JSON.stringify(pedidoPayload)
         });
+        
+        if (resPedido.error) console.error("Error al duplicar en pedidos:", resPedido.error);
       }
 
-      setIsCreating(false); setEditingItem(null);
+      setIsCreating(false); 
+      setEditingItem(null);
       addToast("Guardado correctamente");
-      await syncData();
+      await syncData(); // Refrescar tablas
     } catch (e: any) { 
       addToast(e.message, "error"); 
     } finally { 
