@@ -117,7 +117,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   };
 
   const handleSortByCategory = () => {
-    // ORDEN DE CATEGORÍAS LITERAL SOLICITADO
+    // ORDEN DE CATEGORÍAS LITERAL SOLICITADO (SIN OMITIR NADA)
     const categoryOrder = [
       "CAMISETAS",
       "CAMISETAS CIUDAD",
@@ -149,26 +149,24 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const cat = (item.categoria || '').toUpperCase();
       const qty = Number(item.cantidad) || 0;
 
-      // 1. SIEMPRE AL PRINCIPIO: SALDO, ANTERIOR
+      // 1. SIEMPRE AL PRINCIPIO: SALDO, ANTERIOR (Puntaje 0)
       if (desc.includes('SALDO') || desc.includes('ANTERIOR')) return 0;
 
-      // REGLAS DE FINAL (Puntajes altos para que bajen)
-      if (qty < 0) return 1000; // Artículos con unidades negativas al final de todo
-      if (desc.includes('DEVOLUCION')) return 990; // Devolución debajo de Entrega
-      if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 980; // Entrega/Transferencia al final del cuerpo
+      // 2. SIEMPRE AL FINAL: ENTREGA/TRANSFERENCIA, DEVOLUCION, NEGATIVOS (Puntajes altos)
+      if (qty < 0) return 10000; // Al final de todo
+      if (desc.includes('DEVOLUCION')) return 9000; // Debajo de Entrega
+      if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 8000; // Al final del cuerpo
 
-      // 2. CUERPO: CATEGORÍAS EN ORDEN ESPECÍFICO
-      // Buscamos coincidencia exacta en categoría o parcial en descripción
+      // 3. CUERPO: CATEGORÍAS EN ORDEN ESPECÍFICO (Puntaje 100 + índice)
       for (let i = 0; i < categoryOrder.length; i++) {
         const term = categoryOrder[i];
-        // Priorizamos coincidencia de categoría exacta para evitar falsos positivos
         if (cat === term || desc.includes(term)) {
-          return 10 + i;
+          return 100 + i;
         }
       }
 
-      // 3. RESTO: Artículos no clasificados
-      return 500;
+      // 4. RESTO: Artículos no clasificados (Puntaje intermedio)
+      return 5000;
     };
 
     const sortedItems = [...items].sort((a, b) => {
