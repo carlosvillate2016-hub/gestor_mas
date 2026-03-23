@@ -117,7 +117,6 @@ const App: React.FC = () => {
     try {
       const res = await fetch(`${API_URL}?action=sync_all&admin_id=${session.admin_id}`);
       const result = await res.json();
-      console.log("GESTOR_MAS Sync Data:", result); // Log para depuración
       setData(result);
     } catch (e: any) { console.error("Sync error:", e); } finally { setIsSyncing(false); }
   }, [session]);
@@ -283,8 +282,6 @@ const App: React.FC = () => {
                     title="Pedidos Compra" 
                     columns={['Nombre', 'Direccion', 'Total', 'Fecha', 'Estado']} 
                     data={data.orders.filter((o: any) => String(o.fecha || '').split(' ')[0] === selectedOrderDate)} 
-                    onAdd={() => setIsCreating(true)}
-                    addButtonLabel="Nuevo Pedido"
                     onEdit={setEditingItem} 
                     onDelete={(it) => openDeleteConfirm('pedidos', it.id, it.proveedor)} 
                     enableDateFilter={true} 
