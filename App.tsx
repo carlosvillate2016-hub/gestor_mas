@@ -23,6 +23,7 @@ import BottomNav from './components/BottomNav';
 import { ViewState } from './types';
 import { Menu, RefreshCw, Loader2, LogOut, Printer, TrendingUp, DollarSign } from 'lucide-react';
 import { generateSalesPDF } from './lib/salesPdfGenerator';
+import { generateOrderPDF } from './lib/pdfGenerator';
 
 const API_URL = './api.php';
 
@@ -56,7 +57,6 @@ const App: React.FC = () => {
   const [selectedBudgetIds, setSelectedBudgetIds] = useState<any[]>([]);
   const [selectedOrderIds, setSelectedOrderIds] = useState<any[]>([]);
 
-  // CÁLCULOS MEMOIZADOS (Deben ir antes de los returns tempranos)
   const totalVentasDia = useMemo(() => {
     return (data.budgets || [])
       .filter((b: any) => String(b.fecha || '').split(' ')[0] === selectedVentaDate && b.estado !== 'Anulado')
@@ -260,7 +260,6 @@ const App: React.FC = () => {
 
   const handleLogout = () => { sessionStorage.removeItem('gestor_mas_session'); setSession(null); };
 
-  // RETORNOS TEMPRANOS (Después de todos los Hooks)
   if (isAuthChecking) return <div className="h-screen w-full flex items-center justify-center bg-[#F3CF7A]"><Loader2 className="animate-spin text-emerald-700" size={64} /></div>;
   if (!session) return <LoginForm onLoginSuccess={(u) => { sessionStorage.setItem('gestor_mas_session', JSON.stringify(u)); setSession(u); }} />;
 
@@ -319,7 +318,7 @@ const App: React.FC = () => {
                         <span className="text-[10px] font-black">$ {formatCurrency(totalVentasDia)}</span>
                       </div>
                     }
-                    afterAddContent={selectedBudgetIds.length > 0 && (<button onClick={() => { const selectedSales = data.budgets.filter((b: any) => selectedBudgetIds.includes(b.presupuesto_id || b.id)); generateSalesPDF(selectedSales, { companyData: data.empresa?.[0], printOnly: true }); }} className="h-11 px-4 bg-blue-600 text-white rounded-xl flex items-center justify-center gap-2 shadow-xl font-black text-[10px] uppercase"><Printer size={18} /><span>Imprimir ({selectedBudgetIds.length})</span></button>)} 
+                    afterAddContent={selectedBudgetIds.length > 0 && (<button onClick={() => { const selectedSales = data.budgets.filter((b: any) => selectedBudgetIds.includes(b.presupuesto_id || b.id)); generateSalesPDF(selectedSales, { companyData: data.empresa?.[0], printOnly: true }); }} className="h-11 px-4 bg-blue-600 text-white rounded-xl flex items-center justify-center gap-2 shadow-xl font-black text-[10px] uppercase active:scale-95 transition-all"><Printer size={18} /><span>Imprimir ({selectedBudgetIds.length})</span></button>)} 
                   />
                 )}
                 {currentView === ViewState.PEDIDOS && (
@@ -344,6 +343,7 @@ const App: React.FC = () => {
                         <span className="text-[10px] font-black">$ {formatCurrency(totalPedidosDia)}</span>
                       </div>
                     }
+                    afterAddContent={selectedOrderIds.length > 0 && (<button onClick={() => { const selectedOrders = data.orders.filter((o: any) => selectedOrderIds.includes(o.id)); generateOrderPDF(selectedOrders, { companyData: data.empresa?.[0], printOnly: true }); }} className="h-11 px-4 bg-blue-600 text-white rounded-xl flex items-center justify-center gap-2 shadow-xl font-black text-[10px] uppercase active:scale-95 transition-all"><Printer size={18} /><span>Imprimir ({selectedOrderIds.length})</span></button>)}
                   />
                 )}
                 {currentView === ViewState.CLIENTES_MANTENIMIENTO && <GenericTable title="Cartera de Clientes" columns={['Nombre Comercial', 'Dirección', 'Teléfono', 'Localidad', 'Fecha']} data={data.clients} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('clientes', it.id)} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}
