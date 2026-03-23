@@ -132,25 +132,26 @@ const App: React.FC = () => {
         // Buscamos si ya existe para actualizarlo o crear uno nuevo
         const existing = (data.orders || []).find((o: any) => Number(o.presupuesto_id) === Number(pId));
         
-        const pedidoPayload = {
+        // Creamos un objeto ultra-limpio para evitar errores de MySQL
+        const pedidoData = {
           id: existing ? existing.id : null,
-          admin_id: session.admin_id, // <--- EVITA EL ERROR DE MYSQL NULL
-          cliente: payload.nombre_comercial || payload.cliente, // PHP lo mapeará a 'proveedor'
-          cliente_id: payload.cliente_id,                       // PHP lo mapeará a 'proveedor_id'
-          direccion: payload.direccion,                         // PHP lo mapeará a 'proveedor_direccion'
-          localidad: payload.cliente_localidad,                 // PHP lo mapeará a 'proveedor_localidad'
-          telefono: payload.cliente_tel,                         // PHP lo mapeará a 'proveedor_telefono'
+          admin_id: session.admin_id,
+          cliente: String(payload.nombre_comercial || payload.cliente || 'Cliente Genérico'),
+          cliente_id: payload.cliente_id || 0,
+          direccion: String(payload.direccion || ''),
+          localidad: String(payload.cliente_localidad || ''),
+          telefono: String(payload.cliente_tel || ''),
           fecha: payload.fecha || getArgentinaDate(),
-          total: payload.total,
-          estado: payload.estado === 'Cobrado' ? 'Pagado' : 'A Pagar',
-          items: payload.items,
+          total: parseFloat(payload.total) || 0, // Aseguramos que sea número
+          estado: 'A Pagar',
+          items: JSON.stringify(payload.items || []), // Forzamos el JSON aquí
           presupuesto_id: pId
         };
 
         await safeFetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' }, 
-          body: JSON.stringify(pedidoPayload)
+          body: JSON.stringify(pedidoData)
         });
       }
 
