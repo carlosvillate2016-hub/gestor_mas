@@ -1,4 +1,3 @@
-23 Categorías -> Entregas -> Devoluciones -> Negativos.">
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { 
   X, Trash2, ShoppingCart, Save, Loader2, ListFilter, GripVertical, Package, Wallet, ArrowRight, CheckCircle2, DollarSign, Search
@@ -169,24 +168,36 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const cat = (item.categoria || '').toUpperCase();
       const qty = Number(item.cantidad) || 0;
 
+      // 1. RESERVAR PRIMERAS FILAS: SALDO / ANTERIOR
       if (desc.includes('SALDO') || desc.includes('ANTERIOR')) return 0;
+
+      // 2. FINAL ABSOLUTO: UNIDADES NEGATIVAS
       if (qty < 0) return 10000;
+
+      // 3. FINAL 2: DEVOLUCION
       if (desc.includes('DEVOLUCION')) return 9000;
+
+      // 4. FINAL 1: ENTREGA / TRANSFERENCIA
       if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 8000;
 
+      // 5. CUERPO: LAS 23 CATEGORÍAS EN ORDEN ESPECÍFICO
       for (let i = 0; i < categoryOrder.length; i++) {
         const term = categoryOrder[i];
         if (cat.includes(term) || desc.includes(term)) {
           return 100 + i;
         }
       }
+
+      // 6. RESTO
       return 5000;
     };
 
     const sortedItems = [...items].sort((a, b) => {
       const scoreA = getPriorityScore(a);
       const scoreB = getPriorityScore(b);
+
       if (scoreA !== scoreB) return scoreA - scoreB;
+
       const descA = (a.descripcion || '').toUpperCase();
       const descB = (b.descripcion || '').toUpperCase();
       return descA.localeCompare(descB, 'es', { sensitivity: 'base' });
