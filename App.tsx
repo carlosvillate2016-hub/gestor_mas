@@ -132,14 +132,14 @@ const App: React.FC = () => {
         // Buscamos si ya existe un pedido vinculado a este presupuesto
         const existing = (data.orders || []).find((o: any) => Number(o.presupuesto_id) === Number(pId));
         
-        // Mapeo exacto a las columnas de la base de datos para 'pedidos'
-        const pedidoPayload = {
+        const pedidoData = {
+          admin_id: session.admin_id, // <--- CRUCIAL: Incluirlo aquí
           id: existing ? existing.id : null,
-          proveedor: payload.nombre_comercial || payload.cliente, // Nombre del cliente en la columna proveedor
-          proveedor_id: payload.cliente_id,
-          proveedor_direccion: payload.direccion,
-          proveedor_localidad: payload.cliente_localidad,
-          proveedor_telefono: payload.cliente_tel,
+          cliente: payload.nombre_comercial || payload.cliente,
+          cliente_id: payload.cliente_id,
+          direccion: payload.direccion,
+          localidad: payload.cliente_localidad,
+          telefono: payload.cliente_tel,
           fecha: payload.fecha || getArgentinaDate(),
           total: payload.total,
           estado: payload.estado === 'Cobrado' ? 'Pagado' : 'A Pagar',
@@ -147,12 +147,12 @@ const App: React.FC = () => {
           presupuesto_id: pId
         };
 
-        console.log("Enviando duplicación a pedidos con columnas exactas:", pedidoPayload);
+        console.log("Enviando duplicación a pedidos:", pedidoData);
 
         const resPedido = await safeFetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' }, 
-          body: JSON.stringify(pedidoPayload)
+          body: JSON.stringify(pedidoData)
         });
         
         if (resPedido.error) console.error("Error al duplicar en pedidos:", resPedido.error);

@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v133) - EXACT COLUMN MAPPING
+ * GESTOR_MAS - API Bridge (v134) - REINFORCED ADMIN_ID & MAPPING
  */
 ob_start();
 error_reporting(E_ALL);
@@ -45,7 +45,7 @@ try {
     // --- ACCIONES PÚBLICAS ---
 
     if ($action === 'test') {
-        sendJson(["status" => "online", "v" => 133]);
+        sendJson(["status" => "online", "v" => 134]);
     }
 
     if ($action === 'get_administradores') {
@@ -147,17 +147,33 @@ try {
         $dataToSet = [];
         $inputLower = array_change_key_case($input, CASE_LOWER);
 
+        // Mapeo especial para pedidos cuando viene de una duplicación de ventas
+        if ($baseName === 'pedidos') {
+            $mapping = [
+                'cliente' => 'proveedor',
+                'cliente_id' => 'proveedor_id',
+                'direccion' => 'proveedor_direccion',
+                'localidad' => 'proveedor_localidad',
+                'telefono' => 'proveedor_telefono'
+            ];
+            foreach ($mapping as $from => $to) {
+                if (isset($inputLower[$from]) && !isset($inputLower[$to])) {
+                    $inputLower[$to] = $inputLower[$from];
+                }
+            }
+        }
+
         foreach ($validCols as $col) {
             $colLower = strtolower($col);
             if ($colLower === strtolower($idField)) continue;
             if ($colLower === 'created_at' || $colLower === 'updated_at') continue;
             
+            // Forzar admin_id de la sesión
             if ($colLower === 'admin_id') {
                 $dataToSet[$col] = $adminId;
                 continue;
             }
 
-            // Mapeo de seguridad: Si la columna existe en el input (directa o mapeada), la usamos
             if (array_key_exists($colLower, $inputLower)) {
                 $val = $inputLower[$colLower];
                 $dataToSet[$col] = (is_array($val) || is_object($val)) ? json_encode($val) : $val;
