@@ -115,12 +115,45 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   };
 
   const handleSortByCategory = () => {
+    const categoryOrder = [
+      "CAMISETAS", "CAMISETAS CIUDAD", "BOLSAS DE TELA", "BANDAS ELASTICAS",
+      "ARRANQUES CHICOS", "ARRANQUES GRUESOS", "ARRANQUES FINOS", "PAPELES",
+      "LAMINAS", "FILM", "ETIQUETA BALANZA", "TICKET", "RESIDUOS",
+      "CONSORCIO", "FREEZER Y HORNO", "ROLLOS HOGAREÑOS", "EXPANDIDO",
+      "ETIQUETA DE MOTEX", "CINTAS", "DESCARTABLE", "GUANTES",
+      "POLIPROPILENO", "RESMAS"
+    ];
+
+    const getPriority = (item: any) => {
+      const desc = (item.descripcion || '').toUpperCase();
+      const cat = (item.categoria || '').toUpperCase();
+      const qty = Number(item.cantidad) || 0;
+
+      // 1. SALDO / ANTERIOR (MÁXIMA PRIORIDAD - INICIO)
+      if (desc.includes('SALDO') || desc.includes('ANTERIOR')) return -1;
+
+      // 2. CASOS ESPECIALES AL FINAL
+      if (qty < 0) return 1000; // Último lugar: Negativos
+      if (desc.includes('DEVOLUCION')) return 999; // Penúltimo
+      if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 998; // Antepenúltimo
+
+      // 3. ORDEN POR CATEGORÍA ESPECÍFICA
+      const index = categoryOrder.indexOf(cat);
+      return index !== -1 ? index : 500; // 500 para categorías no listadas
+    };
+
     const sorted = [...items].sort((a, b) => {
-      const catA = (a.categoria || 'S/C').toUpperCase();
-      const catB = (b.categoria || 'S/C').toUpperCase();
-      if (catA === catB) return (a.descripcion || '').localeCompare(b.descripcion || '');
-      return catA.localeCompare(catB);
+      const prioA = getPriority(a);
+      const prioB = getPriority(b);
+
+      if (prioA !== prioB) return prioA - prioB;
+
+      // Si tienen la misma prioridad, ordenar por descripción alfabéticamente
+      const descA = (a.descripcion || '').toUpperCase();
+      const descB = (b.descripcion || '').toUpperCase();
+      return descA.localeCompare(descB, 'es', { sensitivity: 'base' });
     });
+
     setItems(sorted);
   };
 
@@ -152,8 +185,8 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         bultos: 1, 
         costo_unitario: Number(art.costo || 0), 
         total_costo: Math.round(ub * Number(art.costo || 0) * 100) / 100, 
-        categoria: art.categoria || 'S/C', 
-        isManual: false // <--- CORREGIDO: Si viene del catálogo, NO es manual
+        categoria: (art.categoria || 'S/C').toUpperCase(), 
+        isManual: false 
       };
     }
     setItems([...items, newItem]);
@@ -239,7 +272,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
                       <span className="text-[9px] font-bold text-slate-400 uppercase">{p.localidad || 'S/D'}</span>
                     </button>
                   ))}
-                  {filteredProviders.length === 0 && <div className="p-4 text-center text-[10px] font-black text-slate-400 uppercase">Sin resultados</div>}
                 </div>
               )}
             </div>
@@ -269,8 +301,9 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
               </div>
               <div className="md:col-span-4 flex gap-2">
                 <button onClick={handleAddItem} disabled={!selectedArtId || isLocked} className="flex-1 py-4 bg-slate-900 text-emerald-400 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-xl active:scale-95 transition-all">Añadir</button>
-                <button onClick={handleSortByCategory} disabled={items.length < 2 || isLocked} className="px-5 py-4 bg-white/10 hover:bg-white/20 text-white rounded-xl active:scale-95 transition-all border border-white/20" title="Ordenar por Categoría">
+                <button onClick={handleSortByCategory} disabled={items.length < 2 || isLocked} className="px-5 py-4 bg-white/10 hover:bg-white/20 text-white rounded-xl active:scale-95 transition-all border border-white/20 flex items-center justify-center gap-2" title="Ordenar por Categoría">
                    <ListFilter size={20} />
+                   <span className="text-[10px] font-black uppercase hidden sm:block">Ordenar</span>
                 </button>
               </div>
             </div>
@@ -298,12 +331,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
                 <button onClick={() => setItems(items.filter((_, i) => i !== idx))} disabled={isLocked} className="p-3 text-rose-300 hover:text-rose-500 hover:bg-rose-50 rounded-2xl transition-all self-end lg:self-center"><Trash2 size={20} /></button>
               </div>
             ))}
-            {items.length === 0 && (
-              <div className="py-20 text-center opacity-20 flex flex-col items-center gap-4">
-                 <Package size={48} />
-                 <p className="text-[10px] font-black uppercase tracking-widest">La lista de pedido está vacía</p>
-              </div>
-            )}
           </div>
         </div>
 
