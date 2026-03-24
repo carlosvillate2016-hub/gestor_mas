@@ -26,6 +26,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   const [productSearch, setProductSearch] = useState('');
   const [showProductResults, setShowProductResults] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isDirty, setIsDirty] = useState(false); // Nuevo: control de cambios
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [showCobradoModal, setShowCobradoModal] = useState(false);
   
@@ -136,6 +137,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
         loadedItems = typeof initialData.items === 'string' ? JSON.parse(initialData.items) : (Array.isArray(initialData.items) ? initialData.items : []);
       } catch (e) { loadedItems = []; }
       setItems(loadedItems);
+      setIsDirty(false); // Asegurar que inicie como limpio al editar
     } else if (nextId) {
       setFormData(f => ({ 
         ...f, 
@@ -143,6 +145,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
         presupuesto_id: null,
         estado: 'Pendiente'
       }));
+      setIsDirty(false);
     }
   }, [initialData, nextId, today]);
 
@@ -173,13 +176,18 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     }));
     setClientSearch(c.direccion || c.razon_social);
     setShowClientResults(false);
+    setIsDirty(true);
   };
 
   const handleClientInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
     setClientSearch(val);
-    if (formData.cliente_id) setFormData(prev => ({ ...prev, direccion: val }));
-    else setShowClientResults(true);
+    if (formData.cliente_id) {
+      setFormData(prev => ({ ...prev, direccion: val }));
+      setIsDirty(true);
+    } else {
+      setShowClientResults(true);
+    }
   };
 
   const updateItemField = (idx: number, field: string, value: any) => {
@@ -201,6 +209,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     it.totalLinea = baseTotal * (1 - (Number(it.descuento) || 0) / 100);
     newItems[idx] = it;
     setItems(newItems);
+    setIsDirty(true);
   };
 
   const handleInsertItem = () => {
@@ -227,6 +236,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     setItems([...items, newItem]);
     setSelection({ id: '', bultos: '', qty: 1, price: 0, disc: 0 });
     setProductSearch('');
+    setIsDirty(true);
   };
 
   const handleDragStart = (idx: number) => setDraggedIndex(idx);
@@ -238,6 +248,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     newItems.splice(idx, 0, item);
     setDraggedIndex(idx);
     setItems(newItems);
+    setIsDirty(true);
   };
 
   const handleStatusChange = (newStatus: string) => {
@@ -246,6 +257,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       setShowCobradoModal(true);
     } else {
       setFormData({ ...formData, estado: newStatus });
+      setIsDirty(true);
     }
   };
 
@@ -292,10 +304,10 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
 
         <div className="p-4 lg:p-6 space-y-6 overflow-y-auto scrollbar-hide flex-1">
           <div className="bg-white p-4 rounded-xl shadow-sm grid grid-cols-2 lg:grid-cols-5 gap-4">
-             <div className="space-y-1"><label className="text-[10px] font-black text-slate-400 uppercase">Tipo</label><select value={formData.tipo} onChange={e => setFormData({...formData, tipo: e.target.value})} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-black text-[10px] outline-none"><option value="Presupuesto">Presupuesto</option><option value="Venta">Venta</option></select></div>
+             <div className="space-y-1"><label className="text-[10px] font-black text-slate-400 uppercase">Tipo</label><select value={formData.tipo} onChange={e => { setFormData({...formData, tipo: e.target.value}); setIsDirty(true); }} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-black text-[10px] outline-none"><option value="Presupuesto">Presupuesto</option><option value="Venta">Venta</option></select></div>
              <div className="space-y-1"><label className="text-[10px] font-black text-slate-400 uppercase">Número</label><div className="w-full px-3 py-2 bg-blue-50 text-blue-600 rounded-lg font-black text-[10px]">{formData.numero || 'AUTO'}</div></div>
-             <div className="space-y-1"><label className="text-[10px] font-black text-slate-400 uppercase">Fecha</label><input type="date" value={formData.fecha} onChange={e => setFormData({...formData, fecha: e.target.value})} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-black text-[10px]" /></div>
-             <div className="space-y-1"><label className="text-[10px] font-black text-slate-400 uppercase">Pago</label><select value={formData.condicion} onChange={e => setFormData({...formData, condicion: e.target.value})} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-black text-[10px]"><option value="Contado">Contado</option><option value="Transferencia">Transferencia</option><option value="Cta. Cte.">Cta. Cte.</option></select></div>
+             <div className="space-y-1"><label className="text-[10px] font-black text-slate-400 uppercase">Fecha</label><input type="date" value={formData.fecha} onChange={e => { setFormData({...formData, fecha: e.target.value}); setIsDirty(true); }} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-black text-[10px]" /></div>
+             <div className="space-y-1"><label className="text-[10px] font-black text-slate-400 uppercase">Pago</label><select value={formData.condicion} onChange={e => { setFormData({...formData, condicion: e.target.value}); setIsDirty(true); }} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-black text-[10px]"><option value="Contado">Contado</option><option value="Transferencia">Transferencia</option><option value="Cta. Cte.">Cta. Cte.</option></select></div>
              <div className="space-y-1">
                <label className="text-[10px] font-black text-slate-400 uppercase">Estado</label>
                <select 
@@ -405,7 +417,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                     </div>
                 </div>
                 
-                <button onClick={() => setItems(items.filter((_, i) => i !== idx))} disabled={isLocked} className="p-3 text-rose-300 hover:text-rose-500 hover:bg-rose-50 rounded-2xl self-end lg:self-center transition-all"><Trash2 size={20} /></button>
+                <button onClick={() => { setItems(items.filter((_, i) => i !== idx)); setIsDirty(true); }} disabled={isLocked} className="p-3 text-rose-300 hover:text-rose-500 hover:bg-rose-50 rounded-2xl self-end lg:self-center transition-all"><Trash2 size={20} /></button>
               </div>
             ))}
           </div>
@@ -421,7 +433,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                     <div>
                         <span className="text-[10px] font-black text-blue-600 uppercase mb-1 block">Desc. Global</span>
                         <div className="flex items-center gap-1">
-                            <input type="number" value={formData.descuento_global} onChange={e => setFormData({...formData, descuento_global: Number(e.target.value)})} className="w-14 bg-transparent font-black text-xl text-blue-700 outline-none" />
+                            <input type="number" value={formData.descuento_global} onChange={e => { setFormData({...formData, descuento_global: Number(e.target.value)}); setIsDirty(true); }} className="w-14 bg-transparent font-black text-xl text-blue-700 outline-none" />
                             <span className="font-black text-blue-700">%</span>
                         </div>
                     </div>
@@ -435,7 +447,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                <div className="flex gap-3 w-full md:w-auto">
                   <button 
                     onClick={handleSimpleSave} 
-                    disabled={items.length === 0 || isSaving} 
+                    disabled={items.length === 0 || isSaving || !isDirty} 
                     className="w-full md:px-16 py-6 bg-[#417646] text-white rounded-[2rem] font-black text-xs uppercase tracking-[0.2em] shadow-2xl active:scale-95 transition-all flex items-center justify-center gap-3 disabled:opacity-50"
                   >
                     {isSaving ? <Loader2 className="animate-spin" size={20} /> : <Save size={20} />}
