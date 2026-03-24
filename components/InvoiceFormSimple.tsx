@@ -252,9 +252,17 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     }
   };
 
-  const confirmCobrado = () => {
-    setFormData({ ...formData, estado: 'Cobrado' });
-    setShowCobradoModal(false);
+  const confirmCobrado = async () => {
+    setIsSaving(true);
+    try {
+      const updatedData = { ...formData, estado: 'Cobrado' };
+      await onSave({ ...updatedData, items, total: totalFinal });
+      setShowCobradoModal(false);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleSimpleSave = async () => {
@@ -452,9 +460,10 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                  <div className="flex gap-4 w-full">
                     <button 
                       onClick={confirmCobrado}
+                      disabled={isSaving}
                       className="flex-1 py-5 bg-emerald-600 text-white font-black rounded-2xl text-[10px] uppercase shadow-xl active:scale-95 flex items-center justify-center gap-2"
                     >
-                       COBRAR
+                       {isSaving ? <Loader2 className="animate-spin" size={16} /> : 'COBRAR'}
                     </button>
                     <button 
                       onClick={() => setShowCobradoModal(false)}
