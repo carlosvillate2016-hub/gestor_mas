@@ -161,7 +161,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
     }
     if (lowerCol === 'estado') {
       const colors: any = { 
-        'Pagado': 'bg-emerald-600 text-white',
+        'Pagado': 'bg-blue-600 text-white',
         'A Pagar': 'bg-orange-500 text-white',
         'Pago Parcial': 'bg-blue-100 text-blue-700',
         'Pendiente': 'bg-slate-100 text-slate-600',
@@ -236,8 +236,8 @@ const GenericTable: React.FC<GenericTableProps> = ({
             const rowId = getRowId(row, idx);
             const isSelected = selectedIds?.includes(rowId);
             const status = String(row.estado || '');
-            // REGLA DE BLOQUEO FINAL: Solo si es "Cobrado" (Ventas)
-            const isBlocked = status === 'Cobrado';
+            // REGLA DE BLOQUEO FINAL: Cobrado (Ventas), Pagado o Saldo Pasado (Compras)
+            const isBlocked = status === 'Cobrado' || status === 'Pagado' || status === 'Saldo Pasado';
 
             return (
               <div key={rowId} className={`bg-white p-6 rounded-[2.5rem] shadow-xl border-2 transition-all ${isSelected ? 'border-emerald-500 bg-emerald-50/20' : 'border-black/5'}`}>
@@ -292,7 +292,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
                 const rowId = getRowId(row, rowIdx);
                 const isSelected = selectedIds?.includes(rowId);
                 const status = String(row.estado || '');
-                const isBlocked = status === 'Cobrado';
+                const isBlocked = status === 'Cobrado' || status === 'Pagado' || status === 'Saldo Pasado';
 
                 return (
                   <tr key={rowId} className={`hover:bg-slate-50/50 transition-colors ${isSelected ? 'bg-emerald-50/30' : ''}`}>
@@ -328,11 +328,14 @@ const GenericTable: React.FC<GenericTableProps> = ({
           </table>
         </div>
       )}
-      <div className="flex justify-center items-center gap-6 py-4">
-        <button onClick={() => handlePageChange(Math.max(1, currentPage - 1))} className="p-4 bg-white rounded-2xl shadow-md text-emerald-700 active:scale-90 transition-all"><ChevronLeft size={20}/></button>
-        <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Página {currentPage} de {Math.ceil(filteredData.length / ROWS_PER_PAGE)}</span>
-        <button onClick={() => handlePageChange(Math.min(Math.ceil(filteredData.length / ROWS_PER_PAGE), currentPage + 1))} className="p-4 bg-white rounded-2xl shadow-md text-emerald-700 active:scale-90 transition-all"><ChevronRight size={20}/></button>
-      </div>
+      
+      {filteredData.length > ROWS_PER_PAGE && (
+        <div className="flex justify-center items-center gap-6 py-4">
+          <button onClick={() => handlePageChange(Math.max(1, currentPage - 1))} className="p-4 bg-white rounded-2xl shadow-md text-emerald-700 active:scale-90 transition-all"><ChevronLeft size={20}/></button>
+          <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Página {currentPage} de {Math.ceil(filteredData.length / ROWS_PER_PAGE)}</span>
+          <button onClick={() => handlePageChange(Math.min(Math.ceil(filteredData.length / ROWS_PER_PAGE), currentPage + 1))} className="p-4 bg-white rounded-2xl shadow-md text-emerald-700 active:scale-90 transition-all"><ChevronRight size={20}/></button>
+        </div>
+      )}
     </div>
   );
 };
