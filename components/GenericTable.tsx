@@ -82,7 +82,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
       'nombre': row.proveedor || row.nombre || row.razon_social || row.empresa,
       'nombrecomercial': row.nombre_comercial || row.razon_social || row.cliente,
       'fechadecreacion': row.created_at || row.fecha_creacion,
-      'fechademodificacion': row.updated_at || row.created_at,
+      'fechademodificacion': row.updated_at || row.created_at || row.fecha,
       'formadepago': row.condicion_pago || row.condicion,
       'detalle': row.descripcion || row.detalle,
       'costo': row.costo,
@@ -161,13 +161,13 @@ const GenericTable: React.FC<GenericTableProps> = ({
     }
     if (lowerCol === 'estado') {
       const colors: any = { 
-        'Pagado': 'bg-blue-600 text-white',
+        'Pagado': 'bg-emerald-600 text-white',
         'A Pagar': 'bg-orange-500 text-white',
         'Pago Parcial': 'bg-blue-100 text-blue-700',
-        'Pendiente': 'bg-slate-100 text-slate-600',
+        'Pendiente': 'bg-blue-600 text-white',
         'Anulado': 'bg-rose-100 text-rose-600',
-        'Cobrado': 'bg-blue-600 text-white',
-        'Firmado': 'bg-purple-100 text-purple-700',
+        'Cobrado': 'bg-emerald-600 text-white',
+        'Firmado': 'bg-purple-600 text-white',
         'Saldo Pasado': 'bg-rose-600 text-white'
       };
       
@@ -175,7 +175,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
       
       return (
         <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest ${colors[val] || 'bg-gray-100 text-gray-500'} flex items-center justify-center gap-1.5 min-w-[90px]`}>
-          {displayText}
+          {String(displayText).toUpperCase()}
         </span>
       );
     }
