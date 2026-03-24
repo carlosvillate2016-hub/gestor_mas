@@ -141,7 +141,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
         ...f, 
         numero: nextId.toString().padStart(6, '0'), 
         presupuesto_id: null,
-        estado: 'Pendiente' // FORZANDO ESTADO PENDIENTE PARA NUEVOS
+        estado: 'Pendiente'
       }));
     }
   }, [initialData, nextId, today]);
@@ -250,6 +250,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   };
 
   const confirmCobrado = async () => {
+    if (isSaving) return;
     setIsSaving(true);
     try {
       const updatedData = { ...formData, estado: 'Cobrado' };
@@ -258,19 +259,18 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       onCancel(); 
     } catch (e) {
       console.error(e);
-    } finally {
       setIsSaving(false);
     }
   };
 
   const handleSimpleSave = async () => {
+    if (isSaving || items.length === 0) return;
     setIsSaving(true);
     try {
       await onSave({ ...formData, items, total: totalFinal });
       onCancel(); 
     } catch (e) {
       console.error(e);
-    } finally {
       setIsSaving(false);
     }
   };
@@ -368,7 +368,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                 </div>
               ))}
             </div>
-            <button onClick={handleInsertItem} disabled={!selection.id || isLocked} className="w-full py-4 bg-slate-900/60 text-white rounded-xl font-black text-[10px] uppercase tracking-widest">INSERTAR EN LISTADO</button>
+            <button onClick={handleInsertItem} disabled={!selection.id || isLocked} className="w-full py-4 bg-slate-900/60 text-white rounded-xl font-black text-[10px] uppercase tracking-widest active:scale-95">INSERTAR EN LISTADO</button>
           </div>
 
           <div className="space-y-4 pb-32">
@@ -436,7 +436,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                   <button 
                     onClick={handleSimpleSave} 
                     disabled={items.length === 0 || isSaving} 
-                    className="w-full md:px-16 py-6 bg-[#417646] text-white rounded-[2rem] font-black text-xs uppercase tracking-[0.2em] shadow-2xl active:scale-95 transition-all flex items-center justify-center gap-3"
+                    className="w-full md:px-16 py-6 bg-[#417646] text-white rounded-[2rem] font-black text-xs uppercase tracking-[0.2em] shadow-2xl active:scale-95 transition-all flex items-center justify-center gap-3 disabled:opacity-50"
                   >
                     {isSaving ? <Loader2 className="animate-spin" size={20} /> : <Save size={20} />}
                     Confirmar Venta
@@ -446,7 +446,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
         </footer>
       </div>
 
-      {/* MODAL DE CONFIRMACIÓN COBRADO */}
       {showCobradoModal && (
         <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
            <div className="bg-white rounded-[3rem] shadow-2xl w-full max-w-sm overflow-hidden animate-m3-sheet border-4 border-emerald-600">

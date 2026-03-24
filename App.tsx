@@ -146,13 +146,15 @@ const App: React.FC = () => {
     if (!session?.admin_id) return;
     setIsSyncing(true);
     try {
-      if ((table === 'presupuestos' || table === 'presupuesto') && payload.id) {
-        const oldBudget = data.budgets.find((b: any) => Number(b.presupuesto_id || b.id) === Number(payload.id));
-        if (oldBudget && oldBudget.fecha !== payload.fecha) {
-          await cleanupOrdersFromBudget(payload.id, oldBudget.fecha);
-        }
+      // 1. Si es un presupuesto y tiene ID (es una edición), limpiamos los pedidos actuales antes de guardar
+      const isBudget = (table === 'presupuestos' || table === 'presupuesto');
+      const budgetId = payload.presupuesto_id || payload.id;
+      
+      if (isBudget && budgetId) {
+        await cleanupOrdersFromBudget(budgetId);
       }
 
+      // 2. Guardar el presupuesto (o cualquier otra entidad)
       const result = await safeFetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, { 
         method: 'POST', 
         headers: { 'Content-Type': 'application/json' }, 
@@ -161,12 +163,13 @@ const App: React.FC = () => {
       
       if (result.error) throw new Error(result.error);
 
-      if ((table === 'presupuestos' || table === 'presupuesto') && 
-          (payload.tipo === 'Venta' || payload.tipo === 'Presupuesto')) {
+      // 3. Si es presupuesto y NO está anulado, regeneramos los pedidos de compra
+      if (isBudget && payload.estado !== 'Anulado' && (payload.tipo === 'Venta' || payload.tipo === 'Presupuesto')) {
         
-        const pId = result.last_id || payload.presupuesto_id || payload.id;
+        const pId = result.last_id || budgetId;
         const targetDate = payload.fecha || getArgentinaDate();
         
+        // Agrupar items por proveedor
         const itemsByProvider = payload.items.reduce((acc: any, item: any) => {
           const nombreProv = item.proveedor || "Sin Proveedor";
           if (!acc[nombreProv]) acc[nombreProv] = [];
@@ -204,6 +207,7 @@ const App: React.FC = () => {
                 ? JSON.parse(existingOrder.items) 
                 : (Array.isArray(existingOrder.items) ? existingOrder.items : []);
             } catch(e) { currentOrderItems = []; }
+            // Filtrar cualquier item previo de este mismo presupuesto (doble seguridad)
             const itemsFromOtherSources = currentOrderItems.filter((it: any) => 
               Number(it.origin_presupuesto_id) !== Number(pId)
             );
@@ -212,6 +216,7 @@ const App: React.FC = () => {
             finalItems = newItemsFromThisBudget;
           }
 
+          // Consolidar items duplicados en el pedido
           const mergedItemsMap = new Map();
           finalItems.forEach(it => {
             const key = it.articleId ? `id_${it.articleId}` : `desc_${it.descripcion.trim().toUpperCase()}`;
