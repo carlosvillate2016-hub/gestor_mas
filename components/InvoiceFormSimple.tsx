@@ -1,3 +1,5 @@
+"use client";
+
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { 
   X, Trash2, Package, Search, MapPin, 
@@ -258,6 +260,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       const updatedData = { ...formData, estado: 'Cobrado' };
       await onSave({ ...updatedData, items, total: totalFinal });
       setShowCobradoModal(false);
+      onCancel(); // CERRAMOS EL FORMULARIO AUTOMÁTICAMENTE
     } catch (e) {
       console.error(e);
     } finally {
@@ -269,6 +272,9 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     setIsSaving(true);
     try {
       await onSave({ ...formData, items, total: totalFinal });
+      onCancel(); // CERRAMOS AL GUARDAR NORMALMENTE TAMBIÉN
+    } catch (e) {
+      console.error(e);
     } finally {
       setIsSaving(false);
     }
