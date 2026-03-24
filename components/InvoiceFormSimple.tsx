@@ -248,10 +248,9 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     setIsSaving(true);
     try {
       const updatedData = { ...formData, estado: 'Cobrado' };
-      // PASO CRÍTICO: Esperamos a que el guardado termine y luego cerramos
       await onSave({ ...updatedData, items, total: totalFinal });
       setShowCobradoModal(false);
-      onCancel(); // CERRAMOS FORMULARIO
+      onCancel(); 
     } catch (e) {
       console.error(e);
     } finally {
@@ -263,7 +262,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     setIsSaving(true);
     try {
       await onSave({ ...formData, items, total: totalFinal });
-      onCancel(); // CERRAMOS FORMULARIO
+      onCancel(); 
     } catch (e) {
       console.error(e);
     } finally {

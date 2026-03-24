@@ -236,7 +236,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
             const rowId = getRowId(row, idx);
             const isSelected = selectedIds?.includes(rowId);
             const status = String(row.estado || '');
-            // SOLO BLOQUEAMOS SI ES "COBRADO" (VENTAS FINALIZADAS)
+            // REGLA DE BLOQUEO: SOLO SI ES "COBRADO" (VENTAS)
             const isBlocked = status === 'Cobrado';
 
             return (
