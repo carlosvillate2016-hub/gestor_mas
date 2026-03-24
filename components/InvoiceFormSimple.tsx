@@ -248,10 +248,10 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     setIsSaving(true);
     try {
       const updatedData = { ...formData, estado: 'Cobrado' };
-      // IMPORTANTE: Esperamos el onSave y luego llamamos onCancel para cerrar TODO
+      // PASO CRÍTICO: Esperamos a que el guardado termine y luego cerramos
       await onSave({ ...updatedData, items, total: totalFinal });
       setShowCobradoModal(false);
-      onCancel(); 
+      onCancel(); // CERRAMOS FORMULARIO
     } catch (e) {
       console.error(e);
     } finally {
@@ -263,7 +263,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     setIsSaving(true);
     try {
       await onSave({ ...formData, items, total: totalFinal });
-      onCancel(); 
+      onCancel(); // CERRAMOS FORMULARIO
     } catch (e) {
       console.error(e);
     } finally {
@@ -452,7 +452,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                  </div>
                  <h4 className="text-xl font-black text-emerald-700 uppercase mb-4 tracking-tighter leading-tight">Confirmar Cobro</h4>
                  <p className="text-xs font-black text-slate-600 uppercase mb-10 leading-relaxed">
-                    Confirmar Cobro desea cobrarle este comprobante a <span className="text-emerald-600 font-black">{formData.nombre_comercial || formData.cliente || 'CONSUMIDOR FINAL'}</span> el importe de <span className="text-emerald-600 font-black">$ {formatCurrency(totalFinal)}</span> si preciona cobrar se archivara como finalizada.
+                    desea cobrarle este comprobante a <span className="text-emerald-600 font-black">{formData.nombre_comercial || formData.cliente || 'CONSUMIDOR FINAL'}</span> el importe de <span className="text-emerald-600 font-black">$ {formatCurrency(totalFinal)}</span> si preciona cobrar se archivara como finalizada.
                  </p>
                  <div className="flex gap-4 w-full">
                     <button 

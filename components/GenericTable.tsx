@@ -162,11 +162,11 @@ const GenericTable: React.FC<GenericTableProps> = ({
     if (lowerCol === 'estado') {
       const colors: any = { 
         'Pagado': 'bg-emerald-600 text-white',
-        'A Pagar': 'bg-orange-500 text-white', // CAMBIO: Naranja para A Pagar
+        'A Pagar': 'bg-orange-500 text-white', // CAMBIO: NARANJA PARA A PAGAR
         'Pago Parcial': 'bg-blue-100 text-blue-700',
         'Pendiente': 'bg-slate-100 text-slate-600',
         'Anulado': 'bg-rose-100 text-rose-600',
-        'Cobrado': 'bg-blue-600 text-white', // CAMBIO: Azul para Cobrado
+        'Cobrado': 'bg-blue-600 text-white', // CAMBIO: AZUL PARA COBRADO
         'Firmado': 'bg-purple-100 text-purple-700',
         'Saldo Pasado': 'bg-rose-600 text-white'
       };
@@ -236,7 +236,8 @@ const GenericTable: React.FC<GenericTableProps> = ({
             const rowId = getRowId(row, idx);
             const isSelected = selectedIds?.includes(rowId);
             const status = String(row.estado || '');
-            const isFinalized = status === 'Cobrado' || status === 'Pagado' || status === 'Saldo Pasado';
+            // SOLO BLOQUEAMOS SI ES "COBRADO" (VENTAS FINALIZADAS)
+            const isBlocked = status === 'Cobrado';
 
             return (
               <div key={rowId} className={`bg-white p-6 rounded-[2.5rem] shadow-xl border-2 transition-all ${isSelected ? 'border-emerald-500 bg-emerald-50/20' : 'border-black/5'}`}>
@@ -246,7 +247,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
                     <h3 className="font-black text-slate-800 uppercase text-sm leading-tight truncate">{findValueByColumnName(row, columns[0])}</h3>
                   </div>
                   <div className="flex gap-2 shrink-0 ml-2">
-                    {isFinalized ? (
+                    {isBlocked ? (
                       <div className="px-4 py-2 bg-emerald-900 text-white rounded-2xl border border-emerald-800 flex items-center gap-2">
                          <CheckCircle2 size={14} />
                          <span className="text-[9px] font-black uppercase tracking-widest">Finalizado</span>
@@ -291,7 +292,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
                 const rowId = getRowId(row, rowIdx);
                 const isSelected = selectedIds?.includes(rowId);
                 const status = String(row.estado || '');
-                const isFinalized = status === 'Cobrado' || status === 'Pagado' || status === 'Saldo Pasado';
+                const isBlocked = status === 'Cobrado';
 
                 return (
                   <tr key={rowId} className={`hover:bg-slate-50/50 transition-colors ${isSelected ? 'bg-emerald-50/30' : ''}`}>
@@ -307,7 +308,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
                       );
                     })}
                     <td className="px-6 py-5 text-right">
-                      {isFinalized ? (
+                      {isBlocked ? (
                         <div className="flex justify-end">
                           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-900 text-white rounded-full text-[9px] font-black uppercase tracking-widest border border-emerald-950">
                             <CheckCircle2 size={12} /> FINALIZADO
