@@ -93,20 +93,26 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         loadedItems = typeof initialData.items === 'string' ? JSON.parse(initialData.items) : (Array.isArray(initialData.items) ? initialData.items : []);
       } catch(e) { loadedItems = []; }
 
-      const mapped = loadedItems.map((it: any) => ({
-        ...it,
-        articleId: it.articleId || it.id || null,
-        costo_unitario: Number(it.costo_unitario || it.precioUnitario || 0),
-        total_costo: Number(it.total_costo || it.totalLinea || 0),
-        cantidad: Number(it.cantidad || 0),
-        bultos: it.bultos === 0 ? '' : (it.bultos || ''),
-        categoria: it.categoria || 'S/C',
-        isManual: it.isManual || false
-      }));
+      const mapped = loadedItems.map((it: any) => {
+        // PRIORIDAD ABSOLUTA AL COSTO
+        const art = it.articleId ? artMap.get(String(it.articleId)) : null;
+        const costoCorrecto = Number(it.costo_unitario || art?.costo || 0);
+
+        return {
+          ...it,
+          articleId: it.articleId || it.id || null,
+          costo_unitario: costoCorrecto,
+          total_costo: Math.round(Number(it.cantidad || 0) * costoCorrecto * 100) / 100,
+          cantidad: Number(it.cantidad || 0),
+          bultos: it.bultos === 0 ? '' : (it.bultos || ''),
+          categoria: it.categoria || art?.categoria || 'S/C',
+          isManual: it.isManual || false
+        };
+      });
       
       setItems(consolidateItems(mapped));
     }
-  }, [initialData]);
+  }, [initialData, articles, artMap]);
 
   useEffect(() => {
     const newTotal = Math.round(items.reduce((acc, it) => acc + (Number(it.total_costo) || 0), 0) * 100) / 100;
@@ -138,71 +144,30 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
   const handleSortByCategory = () => {
     const categoryOrder = [
-      "CAMISETAS",
-      "CAMISETAS CIUDAD",
-      "BOSAS DE TELA",
-      "BANDAS ELASTICAS",
-      "ARRANQUES CHICOS",
-      "ARRANQUES GRUESOS",
-      "ARRANQUES FINOS",
-      "PAPELES",
-      "LAMINAS",
-      "FILM",
-      "ETIQUETA BALANZA",
-      "TICKET",
-      "RESIDUOS",
-      "CONSORCIO",
-      "FREEZER Y HORNO",
-      "ROLLOS OGAREÑOS",
-      "EXPANDIDO",
-      "ETIQUETA DE MOTEX",
-      "CINTAS",
-      "DESCARTABLE",
-      "GUANTES",
-      "POLIPROPILENO",
-      "RESMAS"
+      "CAMISETAS", "CAMISETAS CIUDAD", "BOSAS DE TELA", "BANDAS ELASTICAS", "ARRANQUES CHICOS", "ARRANQUES GRUESOS", "ARRANQUES FINOS", "PAPELES", "LAMINAS", "FILM", "ETIQUETA BALANZA", "TICKET", "RESIDUOS", "CONSORCIO", "FREEZER Y HORNO", "ROLLOS OGAREÑOS", "EXPANDIDO", "ETIQUETA DE MOTEX", "CINTAS", "DESCARTABLE", "GUANTES", "POLIPROPILENO", "RESMAS"
     ];
 
     const getPriorityScore = (item: any) => {
       const desc = (item.descripcion || '').toUpperCase();
       const cat = (item.categoria || '').toUpperCase();
       const qty = Number(item.cantidad) || 0;
-
-      // 1. RESERVAR PRIMERAS FILAS: SALDO / ANTERIOR
       if (desc.includes('SALDO') || desc.includes('ANTERIOR')) return 0;
-
-      // 2. FINAL ABSOLUTO: UNIDADES NEGATIVAS
       if (qty < 0) return 10000;
-
-      // 3. FINAL 2: DEVOLUCION
       if (desc.includes('DEVOLUCION')) return 9000;
-
-      // 4. FINAL 1: ENTREGA / TRANSFERENCIA
       if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 8000;
-
-      // 5. CUERPO: LAS 23 CATEGORÍAS EN ORDEN ESPECÍFICO
       for (let i = 0; i < categoryOrder.length; i++) {
         const term = categoryOrder[i];
-        if (cat.includes(term) || desc.includes(term)) {
-          return 100 + i;
-        }
+        if (cat.includes(term) || desc.includes(term)) return 100 + i;
       }
-
-      // 6. RESTO
       return 5000;
     };
 
     const sortedItems = [...items].sort((a, b) => {
       const scoreA = getPriorityScore(a);
       const scoreB = getPriorityScore(b);
-
       if (scoreA !== scoreB) return scoreA - scoreB;
-
-      const descA = (a.descripcion || '').toUpperCase();
-      const descB = (b.descripcion || '').toUpperCase();
-      return descA.localeCompare(descB, 'es', { sensitivity: 'base' });
+      return (a.descripcion || '').localeCompare(b.descripcion || '', 'es', { sensitivity: 'base' });
     });
-
     setItems(sortedItems);
   };
 
@@ -220,19 +185,13 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
   const handleAddItem = () => {
     if (!selectedArtId || isLocked) return;
-
     if (selectedArtId === 'manual_blank') {
       const newItem = { articleId: null, descripcion: 'NUEVO ÍTEM MANUAL...', cantidad: 1, bultos: '', costo_unitario: 0, total_costo: 0, categoria: 'MANUAL', isManual: true };
       setItems(prev => consolidateItems([...prev, newItem]));
     } else {
       const art = artMap.get(selectedArtId);
       if (!art) return;
-
-      const existingIdx = items.findIndex(it => 
-        (it.articleId && String(it.articleId) === String(selectedArtId)) ||
-        (it.descripcion.trim().toUpperCase() === art.descripcion.trim().toUpperCase())
-      );
-      
+      const existingIdx = items.findIndex(it => (it.articleId && String(it.articleId) === String(selectedArtId)) || (it.descripcion.trim().toUpperCase() === art.descripcion.trim().toUpperCase()));
       if (existingIdx > -1) {
         const newItems = [...items];
         const it = { ...newItems[existingIdx] };
@@ -244,16 +203,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         setItems(newItems);
       } else {
         const ub = Number(art.unidad_bulto || 1);
-        const newItem = { 
-          articleId: art.id, 
-          descripcion: art.descripcion, 
-          cantidad: ub, 
-          bultos: 1, 
-          costo_unitario: Number(art.costo || 0), 
-          total_costo: Math.round(ub * Number(art.costo || 0) * 100) / 100, 
-          categoria: (art.categoria || 'S/C').toUpperCase(), 
-          isManual: false 
-        };
+        const newItem = { articleId: art.id, descripcion: art.descripcion, cantidad: ub, bultos: 1, costo_unitario: Number(art.costo || 0), total_costo: Math.round(ub * Number(art.costo || 0) * 100) / 100, categoria: (art.categoria || 'S/C').toUpperCase(), isManual: false };
         setItems(prev => consolidateItems([...prev, newItem]));
       }
     }
@@ -384,7 +334,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
                   <div className="flex-1">
                     <div className="flex items-center gap-3 mb-1.5">
                       <span className="text-[10px] font-black uppercase text-emerald-600 bg-emerald-50 px-3 py-1 rounded-lg border border-emerald-100">{it.categoria || 'S/C'}</span>
-                      {it.isManual && <span className="text-[8px] font-black uppercase text-blue-600 bg-blue-50 px-2 py-0.5 rounded border border-blue-100">Manual</span>}
                     </div>
                     <input value={it.descripcion} onChange={e => updateItem(idx, 'descripcion', e.target.value)} disabled={isLocked} className="w-full font-black text-sm uppercase outline-none bg-transparent text-slate-800" />
                   </div>

@@ -130,7 +130,7 @@ const App: React.FC = () => {
       if (remainingItems.length === 0) {
         await safeFetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
       } else {
-        const newTotal = remainingItems.reduce((sum: number, i: any) => sum + (Number(i.totalLinea) || 0), 0);
+        const newTotal = remainingItems.reduce((sum: number, i: any) => sum + (Number(i.totalLinea || i.total_costo) || 0), 0);
         await safeFetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -165,10 +165,21 @@ const App: React.FC = () => {
         const pId = result.last_id || payload.presupuesto_id || payload.id;
         const targetDate = payload.fecha || getArgentinaDate();
         
+        // --- PROCESAMIENTO DE ITEMS PARA PEDIDO (FORZANDO COSTO) ---
         const itemsByProvider = payload.items.reduce((acc: any, item: any) => {
           const nombreProv = item.proveedor || "Sin Proveedor";
           if (!acc[nombreProv]) acc[nombreProv] = [];
-          acc[nombreProv].push({ ...item, origin_presupuesto_id: pId });
+          
+          // BUSCAMOS EL COSTO EN EL INVENTARIO
+          const art = data.articles.find((a: any) => String(a.id) === String(item.articleId));
+          const costoReal = Number(art?.costo || 0);
+
+          acc[nombreProv].push({ 
+            ...item, 
+            origin_presupuesto_id: pId,
+            costo_unitario: costoReal,
+            total_costo: Math.round(Number(item.cantidad) * costoReal * 100) / 100
+          });
           return acc;
         }, {});
 
@@ -201,14 +212,12 @@ const App: React.FC = () => {
             finalItems = newItemsFromThisBudget;
           }
 
-          // --- CONSOLIDACIÓN DE PRODUCTOS IGUALES EN EL PEDIDO ---
           const mergedItemsMap = new Map();
           finalItems.forEach(it => {
             const key = it.articleId ? `id_${it.articleId}` : `desc_${it.descripcion.trim().toUpperCase()}`;
             if (mergedItemsMap.has(key)) {
               const existing = mergedItemsMap.get(key);
               existing.cantidad = Number(existing.cantidad) + Number(it.cantidad);
-              // Recalcular bultos si hay unidad_bulto
               const art = data.articles.find((a:any) => String(a.id) === String(it.articleId));
               const ub = Number(art?.unidad_bulto || 0);
               if (ub > 0) {
@@ -216,7 +225,7 @@ const App: React.FC = () => {
               } else {
                 existing.bultos = (Number(existing.bultos) || 0) + (Number(it.bultos) || 0);
               }
-              existing.totalLinea = Math.round(existing.cantidad * Number(existing.precioUnitario || existing.costo_unitario) * 100) / 100;
+              existing.total_costo = Math.round(existing.cantidad * Number(existing.costo_unitario) * 100) / 100;
             } else {
               mergedItemsMap.set(key, { ...it });
             }
@@ -224,13 +233,12 @@ const App: React.FC = () => {
           const consolidatedItems = Array.from(mergedItemsMap.values());
 
           const totalConsolidado = consolidatedItems.reduce((sum: number, i: any) => 
-            sum + (Number(i.totalLinea || i.total_costo) || 0), 0);
+            sum + (Number(i.total_costo) || 0), 0);
 
           const pedidoData = {
             id: orderId,
             admin_id: session.admin_id,
             proveedor: nombreProv,       
-            cliente: nombreProv,         
             items: consolidatedItems,       
             total: totalConsolidado,
             fecha: targetDate,
