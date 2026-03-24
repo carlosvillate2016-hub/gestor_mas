@@ -47,7 +47,6 @@ const App: React.FC = () => {
   const [toasts, setToasts] = useState<any[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
   
-  // Estado para el diálogo de confirmación personalizado
   const [confirmModal, setConfirmModal] = useState<{isOpen: boolean, title: string, message: string, onConfirm: () => void} | null>(null);
   
   const [data, setData] = useState<any>({ 
@@ -270,10 +269,54 @@ const App: React.FC = () => {
     }
   };
 
+  const handleMassivePriceUpdate = async (params: any) => {
+    if (!session?.admin_id) return;
+    setIsSyncing(true);
+    try {
+      for (const id of params.articleIds) {
+        const art = data.articles.find((a: any) => String(a.id) === String(id));
+        if (!art) continue;
+
+        let newCosto = Number(art.costo);
+        let newVenta = Number(art.precio_venta);
+        const margin = Number(art.porcentaje) || 0;
+        const val = params.value;
+
+        if (params.method === 'porcentaje') {
+          const factor = params.type === 'aumento' ? (1 + val / 100) : (1 - val / 100);
+          if (params.target === 'costo') {
+            newCosto = Number(art.costo) * factor;
+            newVenta = newCosto * (1 + margin / 100);
+          } else if (params.target === 'precio_venta') {
+            newVenta = Number(art.precio_venta) * factor;
+          } else {
+            newCosto = Number(art.costo) * factor;
+            newVenta = Number(art.precio_venta) * factor;
+          }
+        } else {
+          newCosto = val;
+          newVenta = Math.round(val * (1 + margin / 100));
+        }
+
+        await safeFetch(`${API_URL}?action=save&table=articulos&admin_id=${session.admin_id}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...art, costo: newCosto, precio_venta: newVenta })
+        });
+      }
+      addToast("Precios actualizados masivamente");
+      setIsUpdatingPrices(false);
+      await syncData();
+    } catch (e: any) {
+      addToast(e.message, "error");
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
   const handleDelete = async (table: string, id: any) => {
     if (!session?.admin_id || !id) return;
     
-    // USANDO EL DIÁLOGO PERSONALIZADO EN LUGAR DE confirm()
     setConfirmModal({
       isOpen: true,
       title: 'Confirmar Eliminación',
@@ -334,7 +377,36 @@ const App: React.FC = () => {
             ) : (
               <>
                 {currentView === ViewState.PANEL && <Dashboard budgets={data.budgets} orders={data.orders} clients={data.clients} userName={session.nombre} userRole={session.rol} onNavigateToFollowUp={() => setCurrentView(ViewState.CLIENTES_SEGUIMIENTO)} />}
-                {currentView === ViewState.ARTICULOS && <GenericTable title="Inventario" columns={['Detalle', 'Categoría', 'Costo', 'Venta', 'Porcentaje', 'Fecha']} data={data.articles} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('articulos', it.id)} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}
+                {currentView === ViewState.ARTICULOS && (
+                  <>
+                    <GenericTable 
+                      title="Inventario" 
+                      columns={['Detalle', 'Categoría', 'Costo', 'Venta', 'Porcentaje', 'Fecha']} 
+                      data={data.articles} 
+                      onAdd={() => setIsCreating(true)} 
+                      onEdit={setEditingItem} 
+                      onDelete={(it) => handleDelete('articulos', it.id)} 
+                      enableDateFilter={false} 
+                      showSearch={true} 
+                      currentPage={currentPage} 
+                      onPageChange={setCurrentPage}
+                      afterAddContent={
+                        <button onClick={() => setIsUpdatingPrices(true)} className="h-11 px-4 bg-slate-900 text-emerald-400 rounded-xl flex items-center justify-center gap-2 shadow-xl active:scale-90 transition-all font-black text-[10px] uppercase tracking-widest shrink-0">
+                           <TrendingUp size={18} />
+                           <span className="hidden sm:inline">Modificación Masiva</span>
+                        </button>
+                      }
+                    />
+                    {isUpdatingPrices && (
+                      <PriceUpdatePanel 
+                        onCancel={() => setIsUpdatingPrices(false)} 
+                        onApply={handleMassivePriceUpdate} 
+                        articles={data.articles} 
+                        providers={data.providers} 
+                      />
+                    )}
+                  </>
+                )}
                 {currentView === ViewState.VENTAS && (
                   <GenericTable 
                     title="Ventas y Presupuestos" 
@@ -403,7 +475,6 @@ const App: React.FC = () => {
         </div>
       </main>
 
-      {/* RENDERIZADO DEL DIÁLOGO DE CONFIRMACIÓN PERSONALIZADO */}
       <ConfirmDialog 
         isOpen={!!confirmModal}
         title={confirmModal?.title || ''}
