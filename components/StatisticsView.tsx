@@ -69,7 +69,7 @@ const CustomDailyTooltip = ({ active, payload, label }: any) => {
     return (
       <div className="bg-white p-4 rounded-2xl shadow-2xl border border-black/5 flex flex-col items-center gap-2 animate-m3-sheet">
         <div className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-black text-sm shadow-lg" style={{ backgroundColor: item.color || item.fill }}>{dayNum}</div>
-        <div className="text-center"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">{label}</p><p className="text-sm font-black text-slate-800">$ {fN(Number(item.value))}</p></div>
+        <div className="text-center"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">{label}</p><p className="text-sm font-black text-slate-800">$ {fN(Math.abs(Number(item.value)))}</p></div>
       </div>
     );
   }
@@ -90,7 +90,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     const activeDaysSet = new Set<number>();
     let vAcc = 0, cAcc = 0, pAcc = 0;
 
-    // 1. VENTAS (RESTA DEL BALANCE Y CÁLCULO DE RENTABILIDAD)
+    // 1. VENTAS (SOLO INVENTARIO)
     budgets.forEach(b => {
       if (b.estado === 'Anulado' || !b.fecha) return;
       const parts = b.fecha.split('-');
@@ -115,8 +115,8 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
           invTotalCostoDoc += cNeto;
         });
 
-        // Balance Diario: Compras - Ventas
-        months[mIdx][`d${dNum}`] -= invTotalVentaDoc;
+        // Gráfica: Mostramos el volumen de Ventas (Hacia arriba)
+        months[mIdx][`d${dNum}`] += invTotalVentaDoc;
         if (invTotalVentaDoc !== 0) activeDaysSet.add(dNum);
         
         // Acumuladores del mes actual
@@ -127,7 +127,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       }
     });
 
-    // 2. COMPRAS (SUMA AL BALANCE)
+    // 2. COMPRAS (SOLO INVENTARIO)
     orders.forEach(o => {
       if (o.estado === 'Anulado' || !o.fecha) return;
       const parts = o.fecha.split('-');
@@ -140,7 +140,8 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
           return isInventory ? acc + (Number(it.total_costo) || Number(it.totalLinea) || 0) : acc;
         }, 0);
 
-        months[mIdx][`d${dNum}`] += inventoryNetTotal;
+        // Para el balance solicitado (Compras - Ventas), pero manteniendo la gráfica visualmente positiva, 
+        // solo acumulamos para el total del mes, no restamos de la barra visual de ventas.
         if (inventoryNetTotal !== 0) activeDaysSet.add(dNum);
         if (o.fecha.startsWith(currentMonthStr)) cAcc += inventoryNetTotal;
       }
@@ -199,7 +200,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       </div>
 
       <div className="premium-card p-6 lg:p-10 bg-white shadow-2xl border border-black/5">
-        <div className="flex items-center gap-4 mb-8"><div className="p-3 bg-emerald-50 rounded-2xl text-emerald-600 shadow-sm"><Calendar size={24} /></div><div><h3 className="font-black text-slate-800 uppercase tracking-[0.2em]">Balance Diario</h3><p className="text-[8px] font-black text-emerald-600 uppercase tracking-widest">Cálculo: Compras - Ventas (Solo Inventario)</p></div></div>
+        <div className="flex items-center gap-4 mb-8"><div className="p-3 bg-emerald-50 rounded-2xl text-emerald-600 shadow-sm"><Calendar size={24} /></div><div><h3 className="font-black text-slate-800 uppercase tracking-[0.2em]">Actividad Mensual</h3><p className="text-[8px] font-black text-emerald-600 uppercase tracking-widest">Visualización de Ventas (Solo Inventario)</p></div></div>
         <div className="h-[450px] lg:h-[600px] w-full overflow-x-auto scrollbar-hide">
           <div style={{ minWidth: '900px', height: '100%' }}>
             <ResponsiveContainer width="100%" height="100%">
