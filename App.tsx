@@ -305,7 +305,7 @@ const App: React.FC = () => {
         });
       }
       addToast("Precios actualizados masivamente");
-      setIsUpdatingPrices(false);
+      // SE HA ELIMINADO setIsUpdatingPrices(false) PARA QUE EL PANEL SEA PERSISTENTE
       await syncData();
     } catch (e: any) {
       addToast(e.message, "error");
@@ -391,9 +391,8 @@ const App: React.FC = () => {
                       currentPage={currentPage} 
                       onPageChange={setCurrentPage}
                       afterAddContent={
-                        <button onClick={() => setIsUpdatingPrices(true)} className="h-11 px-4 bg-slate-900 text-emerald-400 rounded-xl flex items-center justify-center gap-2 shadow-xl active:scale-90 transition-all font-black text-[10px] uppercase tracking-widest shrink-0">
+                        <button onClick={() => setIsUpdatingPrices(true)} className="h-11 px-4 bg-slate-900 text-emerald-400 rounded-xl flex items-center justify-center shadow-xl active:scale-90 transition-all shrink-0">
                            <TrendingUp size={18} />
-                           <span className="hidden sm:inline">Modificación Masiva</span>
                         </button>
                       }
                     />
