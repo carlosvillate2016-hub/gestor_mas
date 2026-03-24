@@ -4,6 +4,7 @@ import {
   Calendar, Trash2, ArrowUpCircle, ArrowDownCircle, RefreshCw, Loader2,
   CheckCircle2, ShoppingCart, AlertCircle, Scale, Edit2, XCircle
 } from 'lucide-react';
+import ConfirmDialog from './ConfirmDialog';
 
 const getArgentinaDate = () => {
   return new Intl.DateTimeFormat('sv-SE', { 
@@ -11,19 +12,20 @@ const getArgentinaDate = () => {
   }).format(new Date());
 };
 
-// Formato global: Miles y 2 decimales
 const fN = (val: number) => val.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 interface CajaViewProps {
   budgets?: any[];
+  addToast: (msg: string, type?: 'success' | 'error') => void;
 }
 
-const CajaView: React.FC<CajaViewProps> = ({ budgets = [] }) => {
+const CajaView: React.FC<CajaViewProps> = ({ budgets = [], addToast }) => {
   const [movements, setMovements] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [selectedDate, setSelectedDate] = useState(getArgentinaDate());
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
 
   const [newMovement, setNewMovement] = useState({
     tipo: 'Ingreso', categoria: 'Ventas', descripcion: '', monto: '', metodo_pago: 'Efectivo'
@@ -36,16 +38,12 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [] }) => {
 
   const loadMovements = async () => {
     setIsLoading(true);
-    setMovements([]); // Limpiar datos anteriores para evitar confusión visual
+    setMovements([]);
     try {
       const session = JSON.parse(localStorage.getItem('gestor_mas_session') || '{}');
       if (!session.admin_id) return;
-      
-      // Forzamos el filtro de fecha en la URL
       const res = await fetch(`./api.php?action=fetch&table=caja&admin_id=${session.admin_id}&fecha=${selectedDate}`);
       const data = await res.json();
-      
-      // Filtro de seguridad extra en el frontend
       if (Array.isArray(data)) {
         const filtered = data.filter(m => m.fecha === selectedDate);
         setMovements(filtered);
@@ -64,7 +62,6 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [] }) => {
 
   const totalFacturadoDia = useMemo(() => {
     return budgets.reduce((acc, b) => {
-      // Solo sumar ventas que coincidan exactamente con la fecha seleccionada
       if (b.fecha === selectedDate && b.estado !== 'Anulado') return acc + (Number(b.total) || 0);
       return acc;
     }, 0);
@@ -82,7 +79,10 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [] }) => {
 
   const handleAddMovement = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newMovement.monto || Number(newMovement.monto) <= 0) return;
+    if (!newMovement.monto || Number(newMovement.monto) <= 0) {
+        addToast("Ingrese un monto válido", "error");
+        return;
+    }
     setIsSaving(true);
     try {
       const session = JSON.parse(localStorage.getItem('gestor_mas_session') || '{}');
@@ -93,14 +93,17 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [] }) => {
       });
       setEditingId(null);
       setNewMovement({ tipo: 'Ingreso', categoria: 'Ventas', descripcion: '', monto: '', metodo_pago: 'Efectivo' });
+      addToast("Movimiento registrado correctamente");
       loadMovements();
     } catch (e) { console.error(e); } finally { setIsSaving(false); }
   };
 
-  const handleDelete = async (id: number) => {
-    if (!confirm('¿Eliminar este movimiento?')) return;
+  const executeDelete = async () => {
+    if (!confirmDeleteId) return;
     const session = JSON.parse(localStorage.getItem('gestor_mas_session') || '{}');
-    await fetch(`./api.php?action=delete&table=caja&id=${id}&admin_id=${session.admin_id}`);
+    await fetch(`./api.php?action=delete&table=caja&id=${confirmDeleteId}&admin_id=${session.admin_id}`);
+    setConfirmDeleteId(null);
+    addToast("Movimiento eliminado");
     loadMovements();
   };
 
@@ -155,13 +158,21 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [] }) => {
                {movements.map(m => (
                  <div key={m.id} className="bg-white p-6 rounded-[2rem] shadow-sm border border-black/5 flex items-center justify-between group hover:border-emerald-200 transition-all">
                     <div><p className={`text-[9px] font-black uppercase tracking-widest ${m.tipo === 'Ingreso' ? 'text-emerald-500' : 'text-rose-400'}`}>{m.categoria}</p><h4 className="text-sm font-black text-slate-800 uppercase tracking-tight">{m.descripcion || 'Sin detalle'}</h4></div>
-                    <div className="flex items-center gap-4"><span className={`text-lg font-black tracking-tighter ${m.tipo === 'Ingreso' ? 'text-emerald-700' : 'text-rose-600'}`}>{m.tipo === 'Ingreso' ? '+' : '-'} $ {fN(Number(m.monto))}</span><button onClick={() => handleDelete(m.id)} className="p-2.5 text-slate-200 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all opacity-0 group-hover:opacity-100"><Trash2 size={16} /></button></div>
+                    <div className="flex items-center gap-4"><span className={`text-lg font-black tracking-tighter ${m.tipo === 'Ingreso' ? 'text-emerald-700' : 'text-rose-600'}`}>{m.tipo === 'Ingreso' ? '+' : '-'} $ {fN(Number(m.monto))}</span><button onClick={() => setConfirmDeleteId(m.id)} className="p-2.5 text-slate-200 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all opacity-0 group-hover:opacity-100"><Trash2 size={16} /></button></div>
                  </div>
                ))}
              </>
            )}
         </div>
       </div>
+
+      <ConfirmDialog 
+        isOpen={confirmDeleteId !== null}
+        title="Eliminar Movimiento"
+        message="¿Seguro que desea borrar este registro de caja? El balance se recalculará inmediatamente."
+        onConfirm={executeDelete}
+        onCancel={() => setConfirmDeleteId(null)}
+      />
     </div>
   );
 };

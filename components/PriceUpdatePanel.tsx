@@ -4,15 +4,17 @@ import {
   Package, Truck, Tag, CheckCircle2, AlertTriangle, Loader2, Settings2,
   CheckSquare, Square, Search as SearchIcon, ArrowRight, Save, Eye, MoveRight
 } from 'lucide-react';
+import ConfirmDialog from './ConfirmDialog';
 
 interface PriceUpdatePanelProps {
   onCancel: () => void;
   onApply: (params: any) => Promise<void>;
   articles: any[];
   providers: any[];
+  addToast: (msg: string, type?: 'success' | 'error') => void;
 }
 
-const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, articles, providers }) => {
+const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, articles, providers, addToast }) => {
   const [filters, setFilters] = useState({
     proveedor: '',
     categoria: '',
@@ -28,10 +30,10 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
 
   const [selectedArticleIds, setSelectedArticleIds] = useState<Set<string>>(new Set());
   const [isProcessing, setIsProcessing] = useState(false);
+  const [showConfirmApply, setShowConfirmApply] = useState(false);
 
   const isFixedMode = operation.method === 'fijo';
 
-  // Si entra en modo fijo, forzamos el target a costo automáticamente
   useEffect(() => {
     if (isFixedMode) {
       setOperation(prev => ({ ...prev, target: 'costo' }));
@@ -95,7 +97,6 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
 
     if (operation.method === 'porcentaje') {
       const factor = operation.type === 'aumento' ? (1 + val / 100) : (1 - val / 100);
-      
       if (operation.target === 'costo') {
         newCosto = Number(art.costo) * factor;
         newVenta = newCosto * (1 + margin / 100);
@@ -106,27 +107,26 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
         newVenta = Number(art.precio_venta) * factor;
       }
     } else {
-      // REEMPLAZO FIJO: Solo Costo (según requerimiento)
       newCosto = val;
-      // Recalcular venta con margen actual y REDONDEAR
       newVenta = Math.round(val * (1 + margin / 100));
     }
-
     return { newCosto, newVenta };
   };
 
-  const handleApply = async () => {
+  const handleAttemptApply = () => {
     if (operation.value === '') {
-      alert("Ingrese un valor para la actualización.");
+      addToast("Ingrese un valor para la actualización", "error");
       return;
     }
     if (selectedArticleIds.size === 0) {
-      alert("Debe seleccionar al menos un artículo para modificar.");
+      addToast("Seleccione al menos un artículo", "error");
       return;
     }
-    const confirmMsg = `¿Confirmar actualización de ${selectedArticleIds.size} artículos?`;
-    if (!confirm(confirmMsg)) return;
+    setShowConfirmApply(true);
+  };
 
+  const executeApply = async () => {
+    setShowConfirmApply(false);
     setIsProcessing(true);
     try {
       await onApply({
@@ -282,10 +282,7 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
                 <div className="space-y-3">
                   <label className="text-[9px] font-black uppercase tracking-widest text-emerald-200 ml-1">Valor a modificar</label>
                   <div className="grid grid-cols-3 gap-2">
-                    {/* BOTÓN COSTO: Siempre visible */}
                     <button onClick={() => setOperation({...operation, target: 'costo'})} className={`py-3 rounded-xl text-[10px] font-black uppercase transition-all border-2 ${operation.target === 'costo' ? 'bg-white text-emerald-700 border-white shadow-lg scale-105' : 'bg-emerald-800/50 text-emerald-100 border-emerald-600/30'}`}>Costo</button>
-                    
-                    {/* BOTONES VENTA Y AMBOS: Solo visibles en modo Porcentaje */}
                     {!isFixedMode && (
                       <>
                         <button onClick={() => setOperation({...operation, target: 'precio_venta'})} className={`py-3 rounded-xl text-[10px] font-black uppercase transition-all border-2 ${operation.target === 'precio_venta' ? 'bg-white text-emerald-700 border-white shadow-lg scale-105' : 'bg-emerald-800/50 text-emerald-100 border-emerald-600/30'}`}>Venta</button>
@@ -333,34 +330,25 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
                    const { newCosto, newVenta } = getNewValues(art);
                    const hasCostoChange = newCosto !== Number(art.costo);
                    const hasVentaChange = newVenta !== Number(art.precio_venta);
-
                    return (
                      <div key={art.id} className="bg-slate-50 p-5 rounded-[2rem] border border-slate-100 flex flex-col gap-4 shadow-sm">
                         <p className="text-[10px] font-black text-slate-800 uppercase truncate border-b border-slate-200 pb-2">{art.descripcion}</p>
-                        
                         <div className="space-y-3">
                            <div className="flex flex-col gap-1">
                               <span className="text-[7px] font-black text-slate-400 uppercase tracking-widest">Costo</span>
                               <div className="flex items-center gap-2">
                                  <span className="text-[10px] font-bold text-slate-400">$ {fN(Number(art.costo))}</span>
                                  {hasCostoChange && (
-                                   <>
-                                     <MoveRight size={12} className="text-slate-300" />
-                                     <span className="text-[11px] font-black text-blue-600">$ {fN(newCosto)}</span>
-                                   </>
+                                   <><MoveRight size={12} className="text-slate-300" /><span className="text-[11px] font-black text-blue-600">$ {fN(newCosto)}</span></>
                                  )}
                               </div>
                            </div>
-
                            <div className="flex flex-col gap-1">
                               <span className="text-[7px] font-black text-slate-400 uppercase tracking-widest">Precio Venta</span>
                               <div className="flex items-center gap-2">
                                  <span className="text-[10px] font-bold text-slate-400">$ {fN(Number(art.precio_venta))}</span>
                                  {hasVentaChange && (
-                                   <>
-                                     <MoveRight size={12} className="text-slate-300" />
-                                     <span className="text-[11px] font-black text-emerald-600">$ {fN(newVenta)}</span>
-                                   </>
+                                   <><MoveRight size={12} className="text-slate-300" /><span className="text-[11px] font-black text-emerald-600">$ {fN(newVenta)}</span></>
                                  )}
                               </div>
                            </div>
@@ -379,16 +367,20 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ onCancel, onApply, 
 
         <footer className="p-6 lg:p-8 bg-white border-t flex justify-center gap-4 shrink-0 shadow-2xl">
           <button onClick={onCancel} disabled={isProcessing} className="px-10 py-4 bg-slate-100 text-slate-500 rounded-[1.5rem] font-black text-xs uppercase tracking-widest active:scale-95 transition-all">Cancelar</button>
-          <button 
-            onClick={handleApply}
-            disabled={isProcessing || selectedArticleIds.size === 0}
-            className="px-14 py-4 bg-emerald-600 text-white rounded-[1.5rem] font-black text-xs uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center justify-center gap-3 disabled:opacity-50"
-          >
+          <button onClick={handleAttemptApply} disabled={isProcessing || selectedArticleIds.size === 0} className="px-14 py-4 bg-emerald-600 text-white rounded-[1.5rem] font-black text-xs uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center justify-center gap-3 disabled:opacity-50">
             {isProcessing ? <Loader2 className="animate-spin" size={18}/> : <Save size={18}/>}
             <span>{isProcessing ? 'Procesando...' : 'Confirmar Cambios'}</span>
           </button>
         </footer>
       </div>
+
+      <ConfirmDialog 
+        isOpen={showConfirmApply}
+        title="Confirmar Actualización"
+        message={`¿Desea aplicar los cambios de precio a los ${selectedArticleIds.size} artículos seleccionados? Esta acción actualizará la base de datos MySQL de forma inmediata.`}
+        onConfirm={executeApply}
+        onCancel={() => setShowConfirmApply(false)}
+      />
     </div>
   );
 };

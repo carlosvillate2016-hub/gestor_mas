@@ -11,7 +11,7 @@ const getLocalDate = () => {
 
 const fN = (val: number) => val.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], providers = [] }: any) => {
+const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], providers = [], addToast }: any) => {
   const [formData, setFormData] = useState({ 
     id: null as number | null, 
     proveedor: '', 
@@ -94,7 +94,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       } catch(e) { loadedItems = []; }
 
       const mapped = loadedItems.map((it: any) => {
-        // PRIORIDAD ABSOLUTA AL COSTO
         const art = it.articleId ? artMap.get(String(it.articleId)) : null;
         const costoCorrecto = Number(it.costo_unitario || art?.costo || 0);
 
@@ -254,6 +253,26 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     catch (e) { console.error(e); } finally { setIsSaving(false); }
   };
 
+  const handleLocalSave = async () => {
+    if (!formData.proveedor) {
+        addToast("Debe seleccionar un proveedor", "error");
+        return;
+    }
+    if (items.length === 0) {
+        addToast("Añada productos a la lista", "error");
+        return;
+    }
+    setIsSaving(true);
+    try {
+        await onSave({ ...formData, items, total: formData.total });
+        onCancel();
+    } catch (e) {
+        console.error(e);
+    } finally {
+        setIsSaving(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-[100] bg-black/40 backdrop-blur-sm flex items-center justify-center p-0 lg:p-4 animate-m3-sheet">
       <div className="w-full h-full lg:max-w-7xl lg:max-h-[92vh] bg-[#FAF3E1] lg:rounded-[3rem] shadow-2xl overflow-hidden flex flex-col relative border border-white/20">
@@ -352,7 +371,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
         <footer className="shrink-0 px-6 py-6 bg-white border-t flex flex-col md:flex-row items-center justify-between gap-6 shadow-2xl z-[110]">
             <div className="bg-emerald-50 px-8 py-4 rounded-[2rem] border border-emerald-100 w-full md:w-auto text-center flex flex-col items-center"><span className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-1 block">Monto Total de Operación</span><h3 className="text-2xl font-black text-slate-900 tracking-tighter">$ {formData.total.toLocaleString('es-AR', {minimumFractionDigits: 2})}</h3></div>
-            {!isLocked && (<button onClick={async () => { if(!formData.proveedor){alert("Seleccione un proveedor"); return;} setIsSaving(true); try { await onSave({ ...formData, items, total: formData.total }); onCancel(); } finally { setIsSaving(false); } }} disabled={isSaving || items.length === 0} className="w-full md:w-auto px-16 py-6 bg-slate-900 text-emerald-400 rounded-[2rem] font-black text-xs uppercase tracking-[0.2em] flex items-center justify-center gap-4 shadow-2xl active:scale-95 transition-all">{isSaving ? <Loader2 className="animate-spin" size={20} /> : <Save size={20} />} Guardar Pedido</button>)}
+            {!isLocked && (<button onClick={handleLocalSave} disabled={isSaving || items.length === 0} className="w-full md:w-auto px-16 py-6 bg-slate-900 text-emerald-400 rounded-[2rem] font-black text-xs uppercase tracking-[0.2em] flex items-center justify-center gap-4 shadow-2xl active:scale-95 transition-all">{isSaving ? <Loader2 className="animate-spin" size={20} /> : <Save size={20} />} Guardar Pedido</button>)}
         </footer>
       </div>
 
