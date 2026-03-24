@@ -56,7 +56,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   const [items, setItems] = useState<any[]>([]);
   const [selection, setSelection] = useState<any>({ id: '', bultos: '', qty: 1, price: 0, disc: 0 });
 
-  const isEdit = !!initialData;
   const isLocked = useMemo(() => formData.estado === 'Cobrado', [formData.estado]);
 
   const [position, setPosition] = useState({ x: 0, y: 0 });
@@ -100,21 +99,14 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     };
   }, [isDragging, handleMouseMove, handleMouseUp]);
 
-  const sortedArticles = useMemo(() => {
-    return [...(articles || [])].sort((a, b) => 
-      (a.descripcion || "").localeCompare(b.descripcion || "", 'es', { sensitivity: 'base' })
-    );
-  }, [articles]);
-
   const filteredArticles = useMemo(() => {
     const term = productSearch.toLowerCase().trim();
-    if (!term) return sortedArticles.slice(0, 20);
-    return sortedArticles.filter((a: any) => 
+    if (!term) return [...(articles || [])].slice(0, 20);
+    return articles.filter((a: any) => 
       (a.descripcion?.toLowerCase().includes(term)) || 
-      (a.codigo_barras?.toLowerCase().includes(term)) ||
-      (a.categoria?.toLowerCase().includes(term))
+      (a.codigo_barras?.toLowerCase().includes(term))
     ).slice(0, 50);
-  }, [sortedArticles, productSearch]);
+  }, [articles, productSearch]);
 
   useEffect(() => {
     if (initialData) {
@@ -160,8 +152,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
 
   const selectClient = (c: any) => {
     const agentObj = agents.find((a: any) => a.nombre === c.agente);
-    const agentTel = agentObj ? agentObj.telefono : '';
-
     setFormData(prev => ({
       ...prev,
       cliente: c.razon_social || '',
@@ -170,7 +160,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       cuit: c.cuit || '',
       cliente_id: c.id,
       agente_nombre: c.agente || '',
-      agente_tel: agentTel,
+      agente_tel: agentObj?.telefono || '',
       transportista_nombre: c.transportista || '',
       cliente_tel: c.telefono || '',
       cliente_localidad: c.localidad || '',
@@ -258,9 +248,10 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     setIsSaving(true);
     try {
       const updatedData = { ...formData, estado: 'Cobrado' };
+      // IMPORTANTE: Esperamos el onSave y luego llamamos onCancel para cerrar TODO
       await onSave({ ...updatedData, items, total: totalFinal });
       setShowCobradoModal(false);
-      onCancel(); // CERRAMOS EL FORMULARIO AUTOMÁTICAMENTE
+      onCancel(); 
     } catch (e) {
       console.error(e);
     } finally {
@@ -272,7 +263,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     setIsSaving(true);
     try {
       await onSave({ ...formData, items, total: totalFinal });
-      onCancel(); // CERRAMOS AL GUARDAR NORMALMENTE TAMBIÉN
+      onCancel(); 
     } catch (e) {
       console.error(e);
     } finally {
@@ -461,7 +452,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                  </div>
                  <h4 className="text-xl font-black text-emerald-700 uppercase mb-4 tracking-tighter leading-tight">Confirmar Cobro</h4>
                  <p className="text-xs font-black text-slate-600 uppercase mb-10 leading-relaxed">
-                    desea cobrarle este comprobante a <span className="text-emerald-600 font-black">{formData.nombre_comercial || formData.cliente || 'CONSUMIDOR FINAL'}</span> el importe de <span className="text-emerald-600 font-black">$ {formatCurrency(totalFinal)}</span> si preciona cobrar se archivara como finalizada.
+                    Confirmar Cobro desea cobrarle este comprobante a <span className="text-emerald-600 font-black">{formData.nombre_comercial || formData.cliente || 'CONSUMIDOR FINAL'}</span> el importe de <span className="text-emerald-600 font-black">$ {formatCurrency(totalFinal)}</span> si preciona cobrar se archivara como finalizada.
                  </p>
                  <div className="flex gap-4 w-full">
                     <button 

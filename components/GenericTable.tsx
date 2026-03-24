@@ -160,24 +160,20 @@ const GenericTable: React.FC<GenericTableProps> = ({
       return `${numVal.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
     }
     if (lowerCol === 'estado') {
-      const isFinal = val === 'Pagado' || val === 'Cobrado' || val === 'Saldo Pasado';
       const colors: any = { 
         'Pagado': 'bg-emerald-600 text-white',
-        'A Pagar': 'bg-amber-100 text-amber-700',
+        'A Pagar': 'bg-orange-500 text-white', // CAMBIO: Naranja para A Pagar
         'Pago Parcial': 'bg-blue-100 text-blue-700',
         'Pendiente': 'bg-slate-100 text-slate-600',
         'Anulado': 'bg-rose-100 text-rose-600',
-        'Cobrado': 'bg-emerald-600 text-white', // CAMBIO: Cobrado ahora es esmeralda
+        'Cobrado': 'bg-blue-600 text-white', // CAMBIO: Azul para Cobrado
         'Firmado': 'bg-purple-100 text-purple-700',
         'Saldo Pasado': 'bg-rose-600 text-white'
       };
       
-      const label = isFinal ? 'FINALIZADO' : val;
-      
       return (
         <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest ${colors[val] || 'bg-gray-100 text-gray-500'} flex items-center justify-center gap-1.5 min-w-[90px]`}>
-          {isFinal && <CheckCircle2 size={10} />}
-          {label}
+          {val}
         </span>
       );
     }
@@ -251,7 +247,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
                   </div>
                   <div className="flex gap-2 shrink-0 ml-2">
                     {isFinalized ? (
-                      <div className="px-4 py-2 bg-emerald-50 text-emerald-600 rounded-2xl border border-emerald-100 flex items-center gap-2">
+                      <div className="px-4 py-2 bg-emerald-900 text-white rounded-2xl border border-emerald-800 flex items-center gap-2">
                          <CheckCircle2 size={14} />
                          <span className="text-[9px] font-black uppercase tracking-widest">Finalizado</span>
                       </div>
@@ -313,7 +309,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
                     <td className="px-6 py-5 text-right">
                       {isFinalized ? (
                         <div className="flex justify-end">
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 text-emerald-700 rounded-full text-[9px] font-black uppercase tracking-widest border border-emerald-100">
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-900 text-white rounded-full text-[9px] font-black uppercase tracking-widest border border-emerald-950">
                             <CheckCircle2 size={12} /> FINALIZADO
                           </span>
                         </div>
