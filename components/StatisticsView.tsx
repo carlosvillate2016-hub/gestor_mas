@@ -81,37 +81,49 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
   const argToday = getArgentinaDateStr();
   const currentMonthStr = argToday.slice(0, 7);
 
-  const { profitChartData, registeredDays, totalVentasMes, totalComprasMes } = useMemo(() => {
+  const { profitChartData, registeredDays, totalVentasMes, totalComprasMes, totalProfitMes } = useMemo(() => {
     const months = Array(12).fill(0).map((_, i) => ({ 
       name: monthNames[i], 
       total: 0, 
       ...Object.fromEntries(Array.from({length: 31}, (_, d) => [`d${d+1}`, 0])) 
     }));
     const activeDaysSet = new Set<number>();
-    let vAcc = 0, cAcc = 0;
+    let vAcc = 0, cAcc = 0, pAcc = 0;
 
-    // 1. VENTAS (RESTA DEL BALANCE)
+    // 1. VENTAS (RESTA DEL BALANCE Y CÁLCULO DE RENTABILIDAD)
     budgets.forEach(b => {
       if (b.estado === 'Anulado' || !b.fecha) return;
       const parts = b.fecha.split('-');
       const mIdx = parseInt(parts[1]) - 1, dNum = parseInt(parts[2]);
+      
       if (mIdx >= 0 && mIdx < 12) {
         const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
-        
-        // Solo artículos de inventario (ignora carga manual)
-        const invTotal = items.reduce((acc: number, it: any) => {
-          const isInventory = it.articleId && it.articleId !== 'null' && !it.isManual;
-          if (!isInventory) return acc;
-          return acc + (Number(it.totalLinea) || 0);
-        }, 0);
-        
         const factor = 1 - (Number(b.descuento_global || 0) / 100);
-        const finalDocTotal = invTotal * factor;
+        
+        let invTotalVentaDoc = 0;
+        let invTotalCostoDoc = 0;
 
-        // INSTRUCCIÓN RECIBIDA: Compras - Ventas. Restamos las ventas del balance diario.
-        months[mIdx][`d${dNum}`] -= finalDocTotal;
-        if (finalDocTotal !== 0) activeDaysSet.add(dNum);
-        if (b.fecha.startsWith(currentMonthStr)) vAcc += finalDocTotal;
+        items.forEach((it: any) => {
+          const isInventory = it.articleId && it.articleId !== 'null' && !it.isManual;
+          if (!isInventory) return;
+          
+          const art = articles.find((a: any) => String(a.id) === String(it.articleId));
+          const vNeto = (Number(it.totalLinea) || 0) * factor;
+          const cNeto = (Number(it.cantidad) || 0) * (Number(art?.costo) || 0);
+          
+          invTotalVentaDoc += vNeto;
+          invTotalCostoDoc += cNeto;
+        });
+
+        // Balance Diario: Compras - Ventas
+        months[mIdx][`d${dNum}`] -= invTotalVentaDoc;
+        if (invTotalVentaDoc !== 0) activeDaysSet.add(dNum);
+        
+        // Acumuladores del mes actual
+        if (b.fecha.startsWith(currentMonthStr)) {
+          vAcc += invTotalVentaDoc;
+          pAcc += (invTotalVentaDoc - invTotalCostoDoc);
+        }
       }
     });
 
@@ -123,24 +135,25 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       if (mIdx >= 0 && mIdx < 12) {
         const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
         
-        // Solo artículos de inventario (ignora carga manual)
         const inventoryNetTotal = items.reduce((acc: number, it: any) => {
           const isInventory = it.articleId && it.articleId !== 'null' && !it.isManual;
-          if (isInventory) {
-            const val = Number(it.total_costo) || Number(it.totalLinea) || 0;
-            return acc + val;
-          }
-          return acc;
+          return isInventory ? acc + (Number(it.total_costo) || Number(it.totalLinea) || 0) : acc;
         }, 0);
 
-        // INSTRUCCIÓN RECIBIDA: Compras - Ventas. Sumamos las compras al balance diario.
         months[mIdx][`d${dNum}`] += inventoryNetTotal;
         if (inventoryNetTotal !== 0) activeDaysSet.add(dNum);
         if (o.fecha.startsWith(currentMonthStr)) cAcc += inventoryNetTotal;
       }
     });
-    return { profitChartData: months, registeredDays: Array.from(activeDaysSet).sort((a,b) => a-b), totalVentasMes: vAcc, totalComprasMes: cAcc };
-  }, [budgets, orders, currentMonthStr]);
+
+    return { 
+      profitChartData: months, 
+      registeredDays: Array.from(activeDaysSet).sort((a,b) => a-b), 
+      totalVentasMes: vAcc, 
+      totalComprasMes: cAcc,
+      totalProfitMes: pAcc
+    };
+  }, [budgets, orders, articles, currentMonthStr]);
 
   const articleStats = useMemo(() => {
     const pMap = new Map(), vMap = new Map();
@@ -182,7 +195,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         <StatWidget title="Ventas Mes" value={`$${fN(totalVentasMes)}`} subValue="Solo artículos de inventario" icon={TrendingUp} gradient="bg-gradient-to-br from-emerald-500 to-teal-700" borderShadow="border-teal-900 shadow-emerald-500/20" />
         <StatWidget title="Compras Mes" value={`$${fN(totalComprasMes)}`} subValue="Neto inventario" icon={ShoppingBag} gradient="bg-gradient-to-br from-blue-500 to-indigo-700" borderShadow="border-indigo-950 shadow-blue-500/20" />
         <StatWidget title="Clientes" value={clients.length.toLocaleString()} subValue="Cartera total" icon={Users} gradient="bg-gradient-to-br from-purple-500 to-indigo-800" borderShadow="border-indigo-950 shadow-purple-500/20" />
-        <StatWidget title="Proveedores" value={providers.length.toLocaleString()} subValue="Red activa" icon={Truck} gradient="bg-gradient-to-br from-slate-600 to-slate-800" borderShadow="border-slate-950 shadow-slate-500/20" />
+        <StatWidget title="Rentabilidad Mes" value={`$${fN(totalProfitMes)}`} subValue="Ganancia Estimada" icon={DollarSign} gradient="bg-gradient-to-br from-amber-500 to-orange-700" borderShadow="border-orange-900 shadow-amber-500/20" />
       </div>
 
       <div className="premium-card p-6 lg:p-10 bg-white shadow-2xl border border-black/5">
