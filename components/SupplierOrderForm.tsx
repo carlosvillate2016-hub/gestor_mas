@@ -28,6 +28,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const [items, setItems] = useState<any[]>([]);
   const [selectedArtId, setSelectedArtId] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const [isDirty, setIsDirty] = useState(false); // Nuevo estado para controlar cambios
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [showSaldoModal, setShowSaldoModal] = useState(false);
   const [showPagadoModal, setShowPagadoModal] = useState(false);
@@ -139,6 +140,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     }));
     setProviderSearch(p.razon_social);
     setShowProviderResults(false);
+    setIsDirty(true);
   };
 
   const handleSortByCategory = () => {
@@ -168,6 +170,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       return (a.descripcion || '').localeCompare(b.descripcion || '', 'es', { sensitivity: 'base' });
     });
     setItems(sortedItems);
+    setIsDirty(true);
   };
 
   const handleDragStart = (idx: number) => setDraggedIndex(idx);
@@ -179,6 +182,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     newItems.splice(idx, 0, item);
     setDraggedIndex(idx);
     setItems(newItems);
+    setIsDirty(true);
   };
   const handleDragEnd = () => setDraggedIndex(null);
 
@@ -207,6 +211,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       }
     }
     setSelectedArtId('');
+    setIsDirty(true);
   };
 
   const updateItem = (index: number, field: string, value: any) => {
@@ -227,12 +232,16 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     }
     newItems[index] = it;
     setItems(newItems);
+    setIsDirty(true);
   };
 
   const handleStatusChange = (val: string) => {
     if (val === 'Saldo Acumulado') setShowSaldoModal(true);
     else if (val === 'Pagado') setShowPagadoModal(true);
-    else setFormData({...formData, estado: val});
+    else {
+        setFormData({...formData, estado: val});
+        setIsDirty(true);
+    }
   };
 
   const confirmSaldoPasado = async () => {
@@ -268,7 +277,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         onCancel();
     } catch (e) {
         console.error(e);
-    } finally {
         setIsSaving(false);
     }
   };
@@ -313,7 +321,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
             </div>
             <div className="space-y-1">
               <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Fecha de Compra</label>
-              <input type="date" value={formData.fecha} onChange={e => setFormData({...formData, fecha: e.target.value})} disabled={isLocked} className="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl font-black text-xs" />
+              <input type="date" value={formData.fecha} onChange={e => { setFormData({...formData, fecha: e.target.value}); setIsDirty(true); }} disabled={isLocked} className="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl font-black text-xs" />
             </div>
             <div className="space-y-1">
               <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Estado del Pago</label>
@@ -363,7 +371,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
                   <div className="bg-slate-50 p-3 rounded-2xl text-center border border-slate-100 flex flex-col items-center"><p className="text-[10px] font-black text-slate-400 mb-1 uppercase">Costo U.</p><input type="number" value={it.costo_unitario} onChange={e => updateItem(idx, 'costo_unitario', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" /></div>
                   <div className="bg-emerald-50 p-3 rounded-2xl text-center flex flex-col items-center justify-center border border-emerald-100 col-span-2 md:col-span-1"><p className="text-[10px] font-black text-emerald-600 mb-1 uppercase">Subtotal</p><p className="font-black text-sm text-emerald-700 tracking-tighter">$ {Number(it.total_costo).toLocaleString('es-AR', {minimumFractionDigits: 2})}</p></div>
                 </div>
-                <button onClick={() => setItems(items.filter((_, i) => i !== idx))} disabled={isLocked} className="p-3 text-rose-300 hover:text-rose-500 hover:bg-rose-50 rounded-2xl transition-all self-end lg:self-center"><Trash2 size={20} /></button>
+                <button onClick={() => { setItems(items.filter((_, i) => i !== idx)); setIsDirty(true); }} disabled={isLocked} className="p-3 text-rose-300 hover:text-rose-500 hover:bg-rose-50 rounded-2xl transition-all self-end lg:self-center"><Trash2 size={20} /></button>
               </div>
             ))}
           </div>
@@ -371,7 +379,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
         <footer className="shrink-0 px-6 py-6 bg-white border-t flex flex-col md:flex-row items-center justify-between gap-6 shadow-2xl z-[110]">
             <div className="bg-emerald-50 px-8 py-4 rounded-[2rem] border border-emerald-100 w-full md:w-auto text-center flex flex-col items-center"><span className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-1 block">Monto Total de Operación</span><h3 className="text-2xl font-black text-slate-900 tracking-tighter">$ {formData.total.toLocaleString('es-AR', {minimumFractionDigits: 2})}</h3></div>
-            {!isLocked && (<button onClick={handleLocalSave} disabled={isSaving || items.length === 0} className="w-full md:w-auto px-16 py-6 bg-slate-900 text-emerald-400 rounded-[2rem] font-black text-xs uppercase tracking-[0.2em] flex items-center justify-center gap-4 shadow-2xl active:scale-95 transition-all">{isSaving ? <Loader2 className="animate-spin" size={20} /> : <Save size={20} />} Guardar Pedido</button>)}
+            {!isLocked && (<button onClick={handleLocalSave} disabled={isSaving || items.length === 0 || !isDirty} className="w-full md:w-auto px-16 py-6 bg-slate-900 text-emerald-400 rounded-[2rem] font-black text-xs uppercase tracking-[0.2em] flex items-center justify-center gap-4 shadow-2xl active:scale-95 transition-all disabled:opacity-50">{isSaving ? <Loader2 className="animate-spin" size={20} /> : <Save size={20} />} Guardar Pedido</button>)}
         </footer>
       </div>
 
