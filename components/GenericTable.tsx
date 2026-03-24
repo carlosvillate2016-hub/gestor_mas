@@ -162,11 +162,11 @@ const GenericTable: React.FC<GenericTableProps> = ({
     if (lowerCol === 'estado') {
       const colors: any = { 
         'Pagado': 'bg-emerald-600 text-white',
-        'A Pagar': 'bg-orange-500 text-white', // NARANJA PARA A PAGAR
+        'A Pagar': 'bg-orange-500 text-white',
         'Pago Parcial': 'bg-blue-100 text-blue-700',
         'Pendiente': 'bg-slate-100 text-slate-600',
         'Anulado': 'bg-rose-100 text-rose-600',
-        'Cobrado': 'bg-blue-600 text-white', // AZUL PARA COBRADO
+        'Cobrado': 'bg-blue-600 text-white',
         'Firmado': 'bg-purple-100 text-purple-700',
         'Saldo Pasado': 'bg-rose-600 text-white'
       };
@@ -236,7 +236,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
             const rowId = getRowId(row, idx);
             const isSelected = selectedIds?.includes(rowId);
             const status = String(row.estado || '');
-            // REGLA DE BLOQUEO: SOLO SI ES "COBRADO" (VENTAS)
+            // REGLA DE BLOQUEO FINAL: Solo si es "Cobrado" (Ventas)
             const isBlocked = status === 'Cobrado';
 
             return (
