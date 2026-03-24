@@ -165,12 +165,10 @@ const App: React.FC = () => {
         const pId = result.last_id || payload.presupuesto_id || payload.id;
         const targetDate = payload.fecha || getArgentinaDate();
         
-        // --- PROCESAMIENTO DE ITEMS PARA PEDIDO (FORZANDO COSTO) ---
         const itemsByProvider = payload.items.reduce((acc: any, item: any) => {
           const nombreProv = item.proveedor || "Sin Proveedor";
           if (!acc[nombreProv]) acc[nombreProv] = [];
           
-          // BUSCAMOS EL COSTO EN EL INVENTARIO
           const art = data.articles.find((a: any) => String(a.id) === String(item.articleId));
           const costoReal = Number(art?.costo || 0);
 
@@ -243,7 +241,7 @@ const App: React.FC = () => {
             total: totalConsolidado,
             fecha: targetDate,
             presupuesto_id: pId,
-            estado: payload.estado === 'Cobrado' ? 'Pagado' : 'A Pagar',
+            estado: 'A Pagar', // SIEMPRE 'A Pagar' para pedidos compra, sin importar el estado de la venta
             proveedor_direccion: provObj?.direccion || "",
             proveedor_telefono: provObj?.telefono || "",
             proveedor_localidad: provObj?.localidad || "",
@@ -393,7 +391,6 @@ const App: React.FC = () => {
         </div>
       </main>
 
-      {isUpdatingPrices && <PriceUpdatePanel onCancel={() => setIsUpdatingPrices(false)} onApply={async (p) => { try { const res = await fetch(`${API_URL}?action=update_prices&admin_id=${session.admin_id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) }); const r = await res.json(); if(r.error) throw new Error(r.error); addToast("Precios actualizados"); await syncData(); setIsUpdatingPrices(false); } catch(e:any){ addToast(e.message, "error"); } }} articles={data.articles} providers={data.providers} />}
       <div className="fixed bottom-24 lg:bottom-8 right-4 lg:right-8 z-[1000] flex flex-col gap-2">
         {toasts.map(t => (
           <div key={t.id} className={`px-6 py-3 rounded-2xl shadow-2xl text-white font-black text-xs uppercase tracking-widest animate-m3-sheet ${t.type === 'error' ? 'bg-rose-600' : 'bg-emerald-600'}`}>

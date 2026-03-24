@@ -451,7 +451,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                  </div>
                  <h4 className="text-xl font-black text-emerald-700 uppercase mb-4 tracking-tighter leading-tight">Confirmar Cobro</h4>
                  <p className="text-xs font-black text-slate-600 uppercase mb-10 leading-relaxed">
-                    desea cobrarle este comprobante a <span className="text-emerald-600 font-black">{formData.nombre_comercial || formData.cliente || 'CONSUMIDOR FINAL'}</span> el importe de <span className="text-emerald-600 font-black">$ {formatCurrency(totalFinal)}</span> si preciona cobrar se archivara como finalizada.
+                    Confirmar Cobro desea cobrarle este comprobante a <span className="text-emerald-600 font-black">{formData.nombre_comercial || formData.cliente || 'CONSUMIDOR FINAL'}</span> el importe de <span className="text-emerald-600 font-black">$ {formatCurrency(totalFinal)}</span> si preciona cobrar se archivara como finalizada.
                  </p>
                  <div className="flex gap-4 w-full">
                     <button 
