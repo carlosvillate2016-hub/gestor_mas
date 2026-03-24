@@ -69,7 +69,11 @@ const CustomDailyTooltip = ({ active, payload, label }: any) => {
     return (
       <div className="bg-white p-4 rounded-2xl shadow-2xl border border-black/5 flex flex-col items-center gap-2 animate-m3-sheet">
         <div className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-black text-sm shadow-lg" style={{ backgroundColor: item.color || item.fill }}>{dayNum}</div>
-        <div className="text-center"><p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">{label}</p><p className="text-sm font-black text-slate-800">$ {fN(Math.abs(Number(item.value)))}</p></div>
+        <div className="text-center">
+            <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">{label}</p>
+            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Rentabilidad Neta</p>
+            <p className="text-sm font-black text-slate-800">$ {fN(Number(item.value))}</p>
+        </div>
       </div>
     );
   }
@@ -88,46 +92,30 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       ...Object.fromEntries(Array.from({length: 31}, (_, d) => [`d${d+1}`, 0])) 
     }));
     const activeDaysSet = new Set<number>();
-    let vAcc = 0, cAcc = 0, pAcc = 0;
+    let vAcc = 0, cAcc = 0;
 
-    // 1. VENTAS (SOLO INVENTARIO)
+    // 1. PROCESAR VENTAS (SOLO INVENTARIO)
     budgets.forEach(b => {
       if (b.estado === 'Anulado' || !b.fecha) return;
       const parts = b.fecha.split('-');
       const mIdx = parseInt(parts[1]) - 1, dNum = parseInt(parts[2]);
-      
       if (mIdx >= 0 && mIdx < 12) {
         const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
         const factor = 1 - (Number(b.descuento_global || 0) / 100);
         
-        let invTotalVentaDoc = 0;
-        let invTotalCostoDoc = 0;
-
-        items.forEach((it: any) => {
+        const invVentaNeta = items.reduce((acc: number, it: any) => {
           const isInventory = it.articleId && it.articleId !== 'null' && !it.isManual;
-          if (!isInventory) return;
-          
-          const art = articles.find((a: any) => String(a.id) === String(it.articleId));
-          const vNeto = (Number(it.totalLinea) || 0) * factor;
-          const cNeto = (Number(it.cantidad) || 0) * (Number(art?.costo) || 0);
-          
-          invTotalVentaDoc += vNeto;
-          invTotalCostoDoc += cNeto;
-        });
+          return isInventory ? acc + (Number(it.totalLinea) || 0) : acc;
+        }, 0) * factor;
 
-        // Gráfica: Mostramos el volumen de Ventas (Hacia arriba)
-        months[mIdx][`d${dNum}`] += invTotalVentaDoc;
-        if (invTotalVentaDoc !== 0) activeDaysSet.add(dNum);
-        
-        // Acumuladores del mes actual
-        if (b.fecha.startsWith(currentMonthStr)) {
-          vAcc += invTotalVentaDoc;
-          pAcc += (invTotalVentaDoc - invTotalCostoDoc);
-        }
+        // Sumamos a la rentabilidad diaria (Ventas - Descuentos)
+        months[mIdx][`d${dNum}`] += invVentaNeta;
+        if (invVentaNeta !== 0) activeDaysSet.add(dNum);
+        if (b.fecha.startsWith(currentMonthStr)) vAcc += invVentaNeta;
       }
     });
 
-    // 2. COMPRAS (SOLO INVENTARIO)
+    // 2. PROCESAR COMPRAS (SOLO INVENTARIO)
     orders.forEach(o => {
       if (o.estado === 'Anulado' || !o.fecha) return;
       const parts = o.fecha.split('-');
@@ -135,15 +123,15 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       if (mIdx >= 0 && mIdx < 12) {
         const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
         
-        const inventoryNetTotal = items.reduce((acc: number, it: any) => {
+        const invCompraNeta = items.reduce((acc: number, it: any) => {
           const isInventory = it.articleId && it.articleId !== 'null' && !it.isManual;
           return isInventory ? acc + (Number(it.total_costo) || Number(it.totalLinea) || 0) : acc;
         }, 0);
 
-        // Para el balance solicitado (Compras - Ventas), pero manteniendo la gráfica visualmente positiva, 
-        // solo acumulamos para el total del mes, no restamos de la barra visual de ventas.
-        if (inventoryNetTotal !== 0) activeDaysSet.add(dNum);
-        if (o.fecha.startsWith(currentMonthStr)) cAcc += inventoryNetTotal;
+        // Restamos las compras de la rentabilidad diaria
+        months[mIdx][`d${dNum}`] -= invCompraNeta;
+        if (invCompraNeta !== 0) activeDaysSet.add(dNum);
+        if (o.fecha.startsWith(currentMonthStr)) cAcc += invCompraNeta;
       }
     });
 
@@ -152,9 +140,9 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       registeredDays: Array.from(activeDaysSet).sort((a,b) => a-b), 
       totalVentasMes: vAcc, 
       totalComprasMes: cAcc,
-      totalProfitMes: pAcc
+      totalProfitMes: vAcc - cAcc
     };
-  }, [budgets, orders, articles, currentMonthStr]);
+  }, [budgets, orders, currentMonthStr]);
 
   const articleStats = useMemo(() => {
     const pMap = new Map(), vMap = new Map();
@@ -193,14 +181,14 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
   return (
     <div className="space-y-8 animate-m3-sheet max-w-7xl mx-auto px-1 sm:px-4 pb-32">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-        <StatWidget title="Ventas Mes" value={`$${fN(totalVentasMes)}`} subValue="Solo artículos de inventario" icon={TrendingUp} gradient="bg-gradient-to-br from-emerald-500 to-teal-700" borderShadow="border-teal-900 shadow-emerald-500/20" />
-        <StatWidget title="Compras Mes" value={`$${fN(totalComprasMes)}`} subValue="Neto inventario" icon={ShoppingBag} gradient="bg-gradient-to-br from-blue-500 to-indigo-700" borderShadow="border-indigo-950 shadow-blue-500/20" />
+        <StatWidget title="Ventas Mes" value={`$${fN(totalVentasMes)}`} subValue="Neto de descuentos" icon={TrendingUp} gradient="bg-gradient-to-br from-emerald-500 to-teal-700" borderShadow="border-teal-900 shadow-emerald-500/20" />
+        <StatWidget title="Compras Mes" value={`$${fN(totalComprasMes)}`} subValue="Solo inventario" icon={ShoppingBag} gradient="bg-gradient-to-br from-blue-500 to-indigo-700" borderShadow="border-indigo-950 shadow-blue-500/20" />
         <StatWidget title="Clientes" value={clients.length.toLocaleString()} subValue="Cartera total" icon={Users} gradient="bg-gradient-to-br from-purple-500 to-indigo-800" borderShadow="border-indigo-950 shadow-purple-500/20" />
-        <StatWidget title="Rentabilidad Mes" value={`$${fN(totalProfitMes)}`} subValue="Ganancia Estimada" icon={DollarSign} gradient="bg-gradient-to-br from-amber-500 to-orange-700" borderShadow="border-orange-900 shadow-amber-500/20" />
+        <StatWidget title="Rentabilidad Mes" value={`$${fN(totalProfitMes)}`} subValue="Balance (Ventas - Compras)" icon={DollarSign} gradient="bg-gradient-to-br from-amber-500 to-orange-700" borderShadow="border-orange-900 shadow-amber-500/20" />
       </div>
 
       <div className="premium-card p-6 lg:p-10 bg-white shadow-2xl border border-black/5">
-        <div className="flex items-center gap-4 mb-8"><div className="p-3 bg-emerald-50 rounded-2xl text-emerald-600 shadow-sm"><Calendar size={24} /></div><div><h3 className="font-black text-slate-800 uppercase tracking-[0.2em]">Actividad Mensual</h3><p className="text-[8px] font-black text-emerald-600 uppercase tracking-widest">Visualización de Ventas (Solo Inventario)</p></div></div>
+        <div className="flex items-center gap-4 mb-8"><div className="p-3 bg-emerald-50 rounded-2xl text-emerald-600 shadow-sm"><Calendar size={24} /></div><div><h3 className="font-black text-slate-800 uppercase tracking-[0.2em]">Balance de Rentabilidad Diaria</h3><p className="text-[8px] font-black text-emerald-600 uppercase tracking-widest">Cálculo: (Ventas - Descuento) - Compras (Solo Inventario)</p></div></div>
         <div className="h-[450px] lg:h-[600px] w-full overflow-x-auto scrollbar-hide">
           <div style={{ minWidth: '900px', height: '100%' }}>
             <ResponsiveContainer width="100%" height="100%">
