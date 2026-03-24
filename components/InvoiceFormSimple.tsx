@@ -137,7 +137,12 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       } catch (e) { loadedItems = []; }
       setItems(loadedItems);
     } else if (nextId) {
-      setFormData(f => ({ ...f, numero: nextId.toString().padStart(6, '0'), presupuesto_id: null }));
+      setFormData(f => ({ 
+        ...f, 
+        numero: nextId.toString().padStart(6, '0'), 
+        presupuesto_id: null,
+        estado: 'Pendiente' // FORZANDO ESTADO PENDIENTE PARA NUEVOS
+      }));
     }
   }, [initialData, nextId, today]);
 
