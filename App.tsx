@@ -47,6 +47,9 @@ const App: React.FC = () => {
   const [toasts, setToasts] = useState<any[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
   
+  // Estado para el diálogo de confirmación personalizado
+  const [confirmModal, setConfirmModal] = useState<{isOpen: boolean, title: string, message: string, onConfirm: () => void} | null>(null);
+  
   const [data, setData] = useState<any>({ 
     agents: [], transporters: [], clients: [], providers: [], 
     articles: [], budgets: [], orders: [], users: [], empresa: []
@@ -56,6 +59,12 @@ const App: React.FC = () => {
   const [selectedVentaDate, setSelectedVentaDate] = useState(getArgentinaDate());
   const [selectedBudgetIds, setSelectedBudgetIds] = useState<any[]>([]);
   const [selectedOrderIds, setSelectedOrderIds] = useState<any[]>([]);
+
+  const addToast = useCallback((message: string, type: 'success' | 'error' = 'success') => {
+    const id = Date.now();
+    setToasts(prev => [...prev, { id, message, type }]);
+    setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), 4000);
+  }, []);
 
   const totalVentasDia = useMemo(() => {
     return (data.budgets || [])
@@ -68,12 +77,6 @@ const App: React.FC = () => {
       .filter((o: any) => String(o.fecha || '').split(' ')[0] === selectedOrderDate && o.estado !== 'Anulado')
       .reduce((acc: number, curr: any) => acc + (Number(curr.total) || 0), 0);
   }, [data.orders, selectedOrderDate]);
-
-  const addToast = (message: string, type: 'success' | 'error' = 'success') => {
-    const id = Date.now();
-    setToasts(prev => [...prev, { id, message, type }]);
-    setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), 4000);
-  };
 
   const safeFetch = async (url: string, options?: any) => {
     try {
@@ -103,7 +106,7 @@ const App: React.FC = () => {
     } finally { 
       setIsSyncing(false); 
     }
-  }, [session]);
+  }, [session, addToast]);
 
   useEffect(() => {
     const saved = sessionStorage.getItem('gestor_mas_session');
@@ -241,7 +244,7 @@ const App: React.FC = () => {
             total: totalConsolidado,
             fecha: targetDate,
             presupuesto_id: pId,
-            estado: 'A Pagar', // SIEMPRE 'A Pagar' para pedidos compra, sin importar el estado de la venta
+            estado: 'A Pagar',
             proveedor_direccion: provObj?.direccion || "",
             proveedor_telefono: provObj?.telefono || "",
             proveedor_localidad: provObj?.localidad || "",
@@ -269,21 +272,30 @@ const App: React.FC = () => {
 
   const handleDelete = async (table: string, id: any) => {
     if (!session?.admin_id || !id) return;
-    if (!confirm("¿Está seguro de eliminar este registro?")) return;
-    setIsSyncing(true);
-    try {
-      if (table === 'presupuestos' || table === 'presupuesto') {
-        await cleanupOrdersFromBudget(id);
+    
+    // USANDO EL DIÁLOGO PERSONALIZADO EN LUGAR DE confirm()
+    setConfirmModal({
+      isOpen: true,
+      title: 'Confirmar Eliminación',
+      message: '¿Está completamente seguro de eliminar este registro? Esta acción no se puede deshacer.',
+      onConfirm: async () => {
+        setIsSyncing(true);
+        try {
+          if (table === 'presupuestos' || table === 'presupuesto') {
+            await cleanupOrdersFromBudget(id);
+          }
+          const result = await safeFetch(`${API_URL}?action=delete&table=${table}&id=${id}&admin_id=${session.admin_id}`);
+          if (result.error) throw new Error(result.error);
+          addToast("Eliminado correctamente");
+          await syncData();
+        } catch (e: any) {
+          addToast(e.message, "error");
+        } finally {
+          setIsSyncing(false);
+          setConfirmModal(null);
+        }
       }
-      const result = await safeFetch(`${API_URL}?action=delete&table=${table}&id=${id}&admin_id=${session.admin_id}`);
-      if (result.error) throw new Error(result.error);
-      addToast("Eliminado correctamente");
-      await syncData();
-    } catch (e: any) {
-      addToast(e.message, "error");
-    } finally {
-      setIsSyncing(false);
-    }
+    });
   };
 
   const handleLogout = () => { sessionStorage.removeItem('gestor_mas_session'); setSession(null); };
@@ -390,6 +402,15 @@ const App: React.FC = () => {
           </div>
         </div>
       </main>
+
+      {/* RENDERIZADO DEL DIÁLOGO DE CONFIRMACIÓN PERSONALIZADO */}
+      <ConfirmDialog 
+        isOpen={!!confirmModal}
+        title={confirmModal?.title || ''}
+        message={confirmModal?.message || ''}
+        onConfirm={confirmModal?.onConfirm || (() => {})}
+        onCancel={() => setConfirmModal(null)}
+      />
 
       <div className="fixed bottom-24 lg:bottom-8 right-4 lg:right-8 z-[1000] flex flex-col gap-2">
         {toasts.map(t => (
