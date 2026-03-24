@@ -160,16 +160,11 @@ const GenericTable: React.FC<GenericTableProps> = ({
       return `${numVal.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
     }
     if (lowerCol === 'estado') {
-      if (val === 'Pendiente') {
-        return <span className="text-blue-600 font-black">Pendiente</span>;
-      }
-      if (val === 'A Pagar') {
-        return <span className="text-orange-500 font-black">A Pagar</span>;
-      }
-      
       const colors: any = { 
         'Pagado': 'bg-emerald-600 text-white',
+        'A Pagar': 'bg-orange-500 text-white',
         'Pago Parcial': 'bg-blue-100 text-blue-700',
+        'Pendiente': 'bg-blue-600 text-white',
         'Anulado': 'bg-rose-100 text-rose-600',
         'Cobrado': 'bg-emerald-600 text-white',
         'Firmado': 'bg-purple-600 text-white',
@@ -177,10 +172,12 @@ const GenericTable: React.FC<GenericTableProps> = ({
       };
       
       const displayText = val === 'Saldo Pasado' ? 'PASADO A' : val;
+      const isPendiente = val === 'Pendiente';
+      const isAPagar = val === 'A Pagar';
       
       return (
-        <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest ${colors[val] || 'bg-gray-100 text-gray-500'} flex items-center justify-center gap-1.5 min-w-[90px]`}>
-          {String(displayText).toUpperCase()}
+        <span className={`px-3 py-1 rounded-full text-[9px] font-black tracking-widest ${colors[val] || 'bg-gray-100 text-gray-500'} flex items-center justify-center gap-1.5 min-w-[90px] ${(!isPendiente && !isAPagar) ? 'uppercase' : ''}`}>
+          {isPendiente ? 'Pendiente' : (isAPagar ? 'A Pagar' : String(displayText).toUpperCase())}
         </span>
       );
     }
