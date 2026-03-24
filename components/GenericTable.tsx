@@ -4,7 +4,7 @@ import React, { useState, useMemo, memo, useCallback, useEffect } from 'react';
 import { 
   Plus, Trash2, Edit, List, Calendar, FilterX, 
   ChevronRight, ChevronLeft, Search, X, CheckSquare, Square,
-  MoreVertical, Tag, CheckCircle2
+  MoreVertical, Tag, CheckCircle2, ArrowRightCircle
 } from 'lucide-react';
 
 interface GenericTableProps {
@@ -171,9 +171,11 @@ const GenericTable: React.FC<GenericTableProps> = ({
         'Saldo Pasado': 'bg-rose-600 text-white'
       };
       
+      const displayText = val === 'Saldo Pasado' ? 'PASADO A' : val;
+      
       return (
         <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest ${colors[val] || 'bg-gray-100 text-gray-500'} flex items-center justify-center gap-1.5 min-w-[90px]`}>
-          {val}
+          {displayText}
         </span>
       );
     }
@@ -236,7 +238,6 @@ const GenericTable: React.FC<GenericTableProps> = ({
             const rowId = getRowId(row, idx);
             const isSelected = selectedIds?.includes(rowId);
             const status = String(row.estado || '');
-            // REGLA DE BLOQUEO FINAL: Cobrado (Ventas), Pagado o Saldo Pasado (Compras)
             const isBlocked = status === 'Cobrado' || status === 'Pagado' || status === 'Saldo Pasado';
 
             return (
@@ -247,7 +248,12 @@ const GenericTable: React.FC<GenericTableProps> = ({
                     <h3 className="font-black text-slate-800 uppercase text-sm leading-tight truncate">{findValueByColumnName(row, columns[0])}</h3>
                   </div>
                   <div className="flex gap-2 shrink-0 ml-2">
-                    {isBlocked ? (
+                    {status === 'Saldo Pasado' ? (
+                       <div className="px-4 py-2 bg-rose-600 text-white rounded-2xl border border-rose-700 flex items-center gap-2">
+                          <ArrowRightCircle size={14} />
+                          <span className="text-[9px] font-black uppercase tracking-widest">Siguiente Boleta</span>
+                       </div>
+                    ) : isBlocked ? (
                       <div className="px-4 py-2 bg-emerald-900 text-white rounded-2xl border border-emerald-800 flex items-center gap-2">
                          <CheckCircle2 size={14} />
                          <span className="text-[9px] font-black uppercase tracking-widest">Finalizado</span>
@@ -308,7 +314,13 @@ const GenericTable: React.FC<GenericTableProps> = ({
                       );
                     })}
                     <td className="px-6 py-5 text-right">
-                      {isBlocked ? (
+                      {status === 'Saldo Pasado' ? (
+                        <div className="flex justify-end">
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-rose-600 text-white rounded-full text-[9px] font-black uppercase tracking-widest border border-rose-700 shadow-sm">
+                            <ArrowRightCircle size={12} /> SIGUIENTE BOLETA
+                          </span>
+                        </div>
+                      ) : isBlocked ? (
                         <div className="flex justify-end">
                           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-900 text-white rounded-full text-[9px] font-black uppercase tracking-widest border border-emerald-950">
                             <CheckCircle2 size={12} /> FINALIZADO
