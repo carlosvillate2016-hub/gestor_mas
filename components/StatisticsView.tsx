@@ -23,7 +23,6 @@ const PROVIDER_COLORS = [
   '#f97316', '#14b8a6', '#f43f5e', '#84cc16', '#a855f7', '#0ea5e9'
 ];
 
-// REGLA GLOBAL: Miles y 2 decimales
 const fN = (val: number) => val.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const getArgentinaDateStr = () => {
@@ -91,7 +90,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     const activeDaysSet = new Set<number>();
     let vAcc = 0, cAcc = 0;
 
-    // VENTAS: Filtro estricto de inventario
+    // 1. VENTAS (RESTA DEL BALANCE)
     budgets.forEach(b => {
       if (b.estado === 'Anulado' || !b.fecha) return;
       const parts = b.fecha.split('-');
@@ -99,8 +98,8 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       if (mIdx >= 0 && mIdx < 12) {
         const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
         
+        // Solo artículos de inventario (ignora carga manual)
         const invTotal = items.reduce((acc: number, it: any) => {
-          // Solo sumar si tiene ID de artículo y NO es manual
           const isInventory = it.articleId && it.articleId !== 'null' && !it.isManual;
           if (!isInventory) return acc;
           return acc + (Number(it.totalLinea) || 0);
@@ -109,13 +108,14 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         const factor = 1 - (Number(b.descuento_global || 0) / 100);
         const finalDocTotal = invTotal * factor;
 
-        months[mIdx][`d${dNum}`] += finalDocTotal;
+        // INSTRUCCIÓN RECIBIDA: Compras - Ventas. Restamos las ventas del balance diario.
+        months[mIdx][`d${dNum}`] -= finalDocTotal;
         if (finalDocTotal !== 0) activeDaysSet.add(dNum);
         if (b.fecha.startsWith(currentMonthStr)) vAcc += finalDocTotal;
       }
     });
 
-    // COMPRAS: Filtro estricto de inventario y resta de negativos
+    // 2. COMPRAS (SUMA AL BALANCE)
     orders.forEach(o => {
       if (o.estado === 'Anulado' || !o.fecha) return;
       const parts = o.fecha.split('-');
@@ -123,20 +123,18 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       if (mIdx >= 0 && mIdx < 12) {
         const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
         
-        // Calculamos el total neto recorriendo cada ítem
+        // Solo artículos de inventario (ignora carga manual)
         const inventoryNetTotal = items.reduce((acc: number, it: any) => {
-          // CRITERIO: Debe tener articleId Y NO ser manual
           const isInventory = it.articleId && it.articleId !== 'null' && !it.isManual;
-          
           if (isInventory) {
             const val = Number(it.total_costo) || Number(it.totalLinea) || 0;
-            // Si val es negativo (devolución), se restará del acumulador automáticamente
             return acc + val;
           }
           return acc;
         }, 0);
 
-        months[mIdx][`d${dNum}`] -= inventoryNetTotal;
+        // INSTRUCCIÓN RECIBIDA: Compras - Ventas. Sumamos las compras al balance diario.
+        months[mIdx][`d${dNum}`] += inventoryNetTotal;
         if (inventoryNetTotal !== 0) activeDaysSet.add(dNum);
         if (o.fecha.startsWith(currentMonthStr)) cAcc += inventoryNetTotal;
       }
@@ -182,13 +180,13 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     <div className="space-y-8 animate-m3-sheet max-w-7xl mx-auto px-1 sm:px-4 pb-32">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
         <StatWidget title="Ventas Mes" value={`$${fN(totalVentasMes)}`} subValue="Solo artículos de inventario" icon={TrendingUp} gradient="bg-gradient-to-br from-emerald-500 to-teal-700" borderShadow="border-teal-900 shadow-emerald-500/20" />
-        <StatWidget title="Compras Mes" value={`$${fN(totalComprasMes)}`} subValue="Neto inventario (resta negativos)" icon={ShoppingBag} gradient="bg-gradient-to-br from-blue-500 to-indigo-700" borderShadow="border-indigo-950 shadow-blue-500/20" />
+        <StatWidget title="Compras Mes" value={`$${fN(totalComprasMes)}`} subValue="Neto inventario" icon={ShoppingBag} gradient="bg-gradient-to-br from-blue-500 to-indigo-700" borderShadow="border-indigo-950 shadow-blue-500/20" />
         <StatWidget title="Clientes" value={clients.length.toLocaleString()} subValue="Cartera total" icon={Users} gradient="bg-gradient-to-br from-purple-500 to-indigo-800" borderShadow="border-indigo-950 shadow-purple-500/20" />
         <StatWidget title="Proveedores" value={providers.length.toLocaleString()} subValue="Red activa" icon={Truck} gradient="bg-gradient-to-br from-slate-600 to-slate-800" borderShadow="border-slate-950 shadow-slate-500/20" />
       </div>
 
       <div className="premium-card p-6 lg:p-10 bg-white shadow-2xl border border-black/5">
-        <div className="flex items-center gap-4 mb-8"><div className="p-3 bg-emerald-50 rounded-2xl text-emerald-600 shadow-sm"><Calendar size={24} /></div><div><h3 className="font-black text-slate-800 uppercase tracking-[0.2em]">Balance Diario</h3><p className="text-[8px] font-black text-emerald-600 uppercase tracking-widest">Excluye carga manual (Deudas/Pagos)</p></div></div>
+        <div className="flex items-center gap-4 mb-8"><div className="p-3 bg-emerald-50 rounded-2xl text-emerald-600 shadow-sm"><Calendar size={24} /></div><div><h3 className="font-black text-slate-800 uppercase tracking-[0.2em]">Balance Diario</h3><p className="text-[8px] font-black text-emerald-600 uppercase tracking-widest">Cálculo: Compras - Ventas (Solo Inventario)</p></div></div>
         <div className="h-[450px] lg:h-[600px] w-full overflow-x-auto scrollbar-hide">
           <div style={{ minWidth: '900px', height: '100%' }}>
             <ResponsiveContainer width="100%" height="100%">
