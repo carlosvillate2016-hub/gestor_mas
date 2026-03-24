@@ -49,7 +49,7 @@ const DetallePedidoCell: React.FC<DetallePedidoCellProps> = ({ items }) => {
                   {listaItems.map((item: any, idx: number) => (
                     <tr key={idx}>
                       <td className="py-2 font-bold text-slate-600">{item.cantidad}</td>
-                      <td className="py-2 font-bold text-slate-800 uppercase truncate max-w-[140px]">{item.descripcion}</td>
+                      <td className="py-2 font-bold text-slate-800 uppercase leading-normal">{item.descripcion}</td>
                       <td className="py-2 text-right font-black text-emerald-600">${Number(item.total_costo || item.totalLinea || 0).toLocaleString('es-AR', { minimumFractionDigits: 2 })}</td>
                     </tr>
                   ))}

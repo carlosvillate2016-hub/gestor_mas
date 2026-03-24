@@ -20,6 +20,7 @@ import CajaView from './components/CajaView';
 import ClientFollowUpView from './components/ClientFollowUpView';
 import PriceUpdatePanel from './components/PriceUpdatePanel';
 import BottomNav from './components/BottomNav';
+import DetallePedidoCell from './components/DetallePedidoCell';
 import { ViewState } from './types';
 import { Menu, RefreshCw, Loader2, LogOut, Printer, TrendingUp, DollarSign } from 'lucide-react';
 import { generateSalesPDF } from './lib/salesPdfGenerator';
@@ -305,7 +306,7 @@ const App: React.FC = () => {
         });
       }
       addToast("Precios actualizados masivamente");
-      // SE HA ELIMINADO setIsUpdatingPrices(false) PARA QUE EL PANEL SEA PERSISTENTE
+      setIsUpdatingPrices(false);
       await syncData();
     } catch (e: any) {
       addToast(e.message, "error");
@@ -391,7 +392,7 @@ const App: React.FC = () => {
                       currentPage={currentPage} 
                       onPageChange={setCurrentPage}
                       afterAddContent={
-                        <button onClick={() => setIsUpdatingPrices(true)} className="h-11 px-4 bg-slate-900 text-emerald-400 rounded-xl flex items-center justify-center shadow-xl active:scale-90 transition-all shrink-0">
+                        <button onClick={() => setIsUpdatingPrices(true)} className="h-11 px-4 bg-slate-900 text-emerald-400 rounded-xl flex items-center justify-center gap-2 shadow-xl active:scale-90 transition-all font-black text-[10px] uppercase tracking-widest shrink-0">
                            <TrendingUp size={18} />
                         </button>
                       }
@@ -410,7 +411,7 @@ const App: React.FC = () => {
                 {currentView === ViewState.VENTAS && (
                   <GenericTable 
                     title="Ventas y Presupuestos" 
-                    columns={['Nombre Comercial', 'Dirección', 'Teléfono', 'Localidad', 'Importe Total', 'Fecha', 'Estado']} 
+                    columns={['Nombre Comercial', 'Dirección', 'Productos', 'Importe Total', 'Fecha', 'Estado']} 
                     data={data.budgets.filter((b: any) => String(b.fecha || '').split(' ')[0] === selectedVentaDate)} 
                     onAdd={() => setIsCreating(true)} 
                     onEdit={setEditingItem} 
@@ -424,6 +425,10 @@ const App: React.FC = () => {
                     showSearch={true} 
                     currentPage={currentPage} 
                     onPageChange={setCurrentPage} 
+                    renderCell={(item, col) => {
+                      if (col === 'Productos') return <DetallePedidoCell items={item.items} />;
+                      return undefined;
+                    }}
                     beforeDateContent={
                       <div className="bg-white/10 px-4 py-2 rounded-xl border border-white/10 backdrop-blur-md flex flex-col items-center justify-center min-w-[100px] mr-2">
                         <span className="text-[7px] font-black uppercase tracking-widest opacity-60">Total Día</span>
@@ -436,7 +441,7 @@ const App: React.FC = () => {
                 {currentView === ViewState.PEDIDOS && (
                   <GenericTable 
                     title="Pedidos Compra" 
-                    columns={['Nombre', 'Dirección', 'Total', 'Fecha', 'Estado']} 
+                    columns={['Nombre', 'Dirección', 'Productos', 'Total', 'Fecha', 'Estado']} 
                     data={data.orders.filter((o: any) => String(o.fecha || '').split(' ')[0] === selectedOrderDate)} 
                     onEdit={setEditingItem} 
                     onDelete={(it) => handleDelete('pedidos', it.id)}
@@ -449,6 +454,10 @@ const App: React.FC = () => {
                     onSelectionChange={setSelectedOrderIds} 
                     currentPage={currentPage} 
                     onPageChange={setCurrentPage} 
+                    renderCell={(item, col) => {
+                      if (col === 'Productos') return <DetallePedidoCell items={item.items} />;
+                      return undefined;
+                    }}
                     beforeDateContent={
                       <div className="bg-white/10 px-4 py-2 rounded-xl border border-white/10 backdrop-blur-md flex flex-col items-center justify-center min-w-[100px] mr-2">
                         <span className="text-[7px] font-black uppercase tracking-widest opacity-60">Total Día</span>
