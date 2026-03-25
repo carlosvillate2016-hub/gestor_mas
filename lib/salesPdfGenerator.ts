@@ -40,7 +40,7 @@ export const generateSalesPDF = (saleOrSales: any | any[], options: { printOnly?
   const EMERALD_LIGHT = '#F0FDF4'; 
   const TEXT_BLACK = '#000000';
 
-  const FIXED_ROWS = 20; // Configurado a 20 filas por hoja
+  const FIXED_ROWS = 20; 
   const FOOTER_HEIGHT = 20; 
   const FOOTER_Y = PAGE_HEIGHT - MARGIN - FOOTER_HEIGHT; 
   
@@ -185,19 +185,20 @@ export const generateSalesPDF = (saleOrSales: any | any[], options: { printOnly?
         
         doc.setDrawColor(200, 200, 200);
         doc.setLineWidth(0.1);
-        
-        // Línea horizontal con espacio de 0.3mm respecto a los bordes verticales
         doc.line(MARGIN + 0.3, rowY + rowH, PAGE_WIDTH - MARGIN - 0.3, rowY + rowH);
 
         const item = itemsList[currentItemIdx];
         if (item) {
-          doc.setFontSize(12);
+          doc.setFontSize(10.5); // Ajustado para permitir más texto
           doc.setFont('helvetica', 'bold');
           doc.setTextColor(TEXT_BLACK);
 
           const desc = String(item.descripcion || '-').toUpperCase();
           const detailLines = doc.splitTextToSize(desc, colWidths[0] - 5);
-          doc.text(detailLines[0], colX[0] + 2.5, rowY + (rowH / 2) + 1.5);
+          
+          // Soporte para hasta 2 líneas de descripción si es necesario
+          const yPos = detailLines.length > 1 ? rowY + (rowH / 2) - 0.5 : rowY + (rowH / 2) + 1.5;
+          doc.text(detailLines.slice(0, 2), colX[0] + 2.5, yPos);
 
           const valueY = rowY + (rowH / 2) + 1.5;
           doc.text(String(item.bultos || '0'), colX[1] + (colWidths[1]/2), valueY, { align: 'center' });

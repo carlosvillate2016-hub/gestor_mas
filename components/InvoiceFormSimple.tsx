@@ -347,7 +347,13 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                     <GripVertical size={24} className="text-slate-300 cursor-grab shrink-0" />
                     <div className="flex-1">
                         <p className="text-[10px] font-black text-slate-400 uppercase mb-1">Producto</p>
-                        <input value={it.descripcion} onChange={e => updateItemField(idx, 'descripcion', e.target.value)} disabled={isLocked} className="w-full font-black text-sm uppercase bg-transparent outline-none text-slate-800" />
+                        <textarea 
+                          value={it.descripcion} 
+                          onChange={e => updateItemField(idx, 'descripcion', e.target.value)} 
+                          disabled={isLocked} 
+                          rows={2}
+                          className="w-full font-black text-sm uppercase bg-transparent outline-none text-slate-800 resize-none py-1" 
+                        />
                     </div>
                 </div>
 
@@ -428,7 +434,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                  </p>
                  <div className="flex gap-4 w-full">
                     <button 
-                      onClick={confirmCobrado}
+                      onClick={confirmCobrado} 
                       disabled={isSaving}
                       className="flex-1 py-5 bg-emerald-600 text-white font-black rounded-2xl text-[10px] uppercase shadow-xl active:scale-95 flex items-center justify-center gap-2"
                     >
