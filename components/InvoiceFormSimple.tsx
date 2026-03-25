@@ -26,7 +26,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   const [productSearch, setProductSearch] = useState('');
   const [showProductResults, setShowProductResults] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [isDirty, setIsDirty] = useState(false); // Nuevo: control de cambios
+  const [isDirty, setIsDirty] = useState(false);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [showCobradoModal, setShowCobradoModal] = useState(false);
   
@@ -58,47 +58,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   const [selection, setSelection] = useState<any>({ id: '', bultos: '', qty: 1, price: 0, disc: 0 });
 
   const isLocked = useMemo(() => formData.estado === 'Cobrado', [formData.estado]);
-
-  const [position, setPosition] = useState({ x: 0, y: 0 });
-  const [isDragging, setIsDragging] = useState(false);
-  const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
-
-  useEffect(() => {
-    const updatePosition = () => {
-      const formWidth = Math.min(window.innerWidth * 0.95, 1200);
-      const centerX = (window.innerWidth - formWidth) / 2;
-      setPosition({ x: Math.max(0, centerX), y: 20 });
-    };
-    updatePosition();
-    window.addEventListener('resize', updatePosition);
-    return () => window.removeEventListener('resize', updatePosition);
-  }, []);
-
-  const handleMouseDown = (e: React.MouseEvent) => {
-    if ((e.target as HTMLElement).closest('button') || (e.target as HTMLElement).closest('input') || (e.target as HTMLElement).closest('select') || (e.target as HTMLElement).closest('table')) return;
-    setIsDragging(true);
-    setDragStart({ x: e.clientX - position.x, y: e.clientY - position.y });
-  };
-
-  const handleMouseMove = useCallback((e: MouseEvent) => {
-    if (isDragging) setPosition({ x: e.clientX - dragStart.x, y: e.clientY - dragStart.y });
-  }, [isDragging, dragStart]);
-
-  const handleMouseUp = useCallback(() => setIsDragging(false), []);
-
-  useEffect(() => {
-    if (isDragging) {
-      document.addEventListener('mousemove', handleMouseMove);
-      document.addEventListener('mouseup', handleMouseUp);
-    } else {
-      document.removeEventListener('mousemove', handleMouseMove);
-      document.removeEventListener('mouseup', handleMouseUp);
-    }
-    return () => {
-      document.removeEventListener('mousemove', handleMouseMove);
-      document.removeEventListener('mouseup', handleMouseUp);
-    };
-  }, [isDragging, handleMouseMove, handleMouseUp]);
 
   const filteredArticles = useMemo(() => {
     const term = productSearch.toLowerCase().trim();
@@ -137,7 +96,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
         loadedItems = typeof initialData.items === 'string' ? JSON.parse(initialData.items) : (Array.isArray(initialData.items) ? initialData.items : []);
       } catch (e) { loadedItems = []; }
       setItems(loadedItems);
-      setIsDirty(false); // Asegurar que inicie como limpio al editar
+      setIsDirty(false);
     } else if (nextId) {
       setFormData(f => ({ 
         ...f, 
@@ -288,13 +247,11 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   };
 
   return (
-    <div className="fixed inset-0 z-[9999] bg-black/40 backdrop-blur-sm flex items-start justify-center overflow-hidden">
+    <div className="fixed inset-0 z-[9999] bg-black/40 backdrop-blur-sm flex items-center justify-center p-0 lg:p-2 overflow-hidden">
       <div 
-        className="w-full h-full lg:max-w-7xl lg:max-h-[95vh] bg-[#FAF3E1] lg:rounded-[1.5rem] shadow-2xl border border-white/20 overflow-hidden flex flex-col animate-m3-sheet"
-        style={{ position: 'absolute', left: `${position.x}px`, top: `${position.y}px`, cursor: isDragging ? 'grabbing' : 'default' }}
-        onMouseDown={handleMouseDown}
+        className="w-full h-full lg:max-w-[99vw] lg:max-h-[98vh] bg-[#FAF3E1] lg:rounded-[1.5rem] shadow-2xl border border-white/20 overflow-hidden flex flex-col animate-m3-sheet"
       >
-        <header className="px-6 py-4 flex justify-between items-center bg-[#2D3132] text-white shrink-0 cursor-move">
+        <header className="px-6 py-4 flex justify-between items-center bg-[#2D3132] text-white shrink-0">
           <div className="flex items-center gap-3">
             <div className="p-1.5 bg-[#417646] rounded-md shadow-sm"><Package size={16} /></div>
             <h2 className="text-[10px] font-black uppercase tracking-[0.2em] leading-none">Ventas y Presupuestos</h2>
@@ -417,7 +374,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                     </div>
                 </div>
                 
-                <button onClick={() => { setItems(items.filter((_, i) => i !== idx)); setIsDirty(true); }} disabled={isLocked} className="p-3 text-rose-300 hover:text-rose-500 hover:bg-rose-50 rounded-2xl self-end lg:self-center transition-all"><Trash2 size={20} /></button>
+                <button onClick={() => setItems(items.filter((_, i) => i !== idx))} disabled={isLocked} className="p-3 text-rose-300 hover:text-rose-500 hover:bg-rose-50 rounded-2xl self-end lg:self-center transition-all"><Trash2 size={20} /></button>
               </div>
             ))}
           </div>
@@ -433,7 +390,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                     <div>
                         <span className="text-[10px] font-black text-blue-600 uppercase mb-1 block">Desc. Global</span>
                         <div className="flex items-center gap-1">
-                            <input type="number" value={formData.descuento_global} onChange={e => { setFormData({...formData, descuento_global: Number(e.target.value)}); setIsDirty(true); }} className="w-14 bg-transparent font-black text-xl text-blue-700 outline-none" />
+                            <input type="number" value={formData.descuento_global} onChange={e => setFormData({...formData, descuento_global: Number(e.target.value), setIsDirty: true})} className="w-14 bg-transparent font-black text-xl text-blue-700 outline-none" />
                             <span className="font-black text-blue-700">%</span>
                         </div>
                     </div>
