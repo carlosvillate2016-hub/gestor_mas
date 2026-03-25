@@ -1,4 +1,3 @@
-
 import React, { useState, useMemo, useEffect } from 'react';
 import { 
   ArrowLeftRight, Calendar, RefreshCw, Loader2, Search, FilterX,
@@ -44,15 +43,6 @@ const CashMovementsView: React.FC<CashMovementsViewProps> = ({ budgets = [] }) =
     loadMovements();
   }, [selectedDate]);
 
-  const totalFacturadoDia = useMemo(() => {
-    return budgets.reduce((acc, b) => {
-      if (b.fecha === selectedDate && b.estado !== 'Anulado') {
-        return acc + (Number(b.total) || 0);
-      }
-      return acc;
-    }, 0);
-  }, [budgets, selectedDate]);
-
   const stats = useMemo(() => {
     const manualIngresos = movements
       .filter(m => m.tipo === 'Ingreso')
@@ -62,11 +52,11 @@ const CashMovementsView: React.FC<CashMovementsViewProps> = ({ budgets = [] }) =
       .filter(m => m.tipo === 'Egreso')
       .reduce((acc, curr) => acc + Number(curr.monto), 0);
     
-    const totalIngresos = manualIngresos + totalFacturadoDia;
+    const totalIngresos = manualIngresos; // Se eliminó totalFacturadoDia
     const balance = totalIngresos - egresos;
 
     return { totalIngresos, egresos, balance, manualIngresos };
-  }, [movements, totalFacturadoDia]);
+  }, [movements]);
 
   const handleDelete = async (id: number) => {
     if (!confirm('¿Eliminar este movimiento?')) return;
@@ -120,8 +110,6 @@ const CashMovementsView: React.FC<CashMovementsViewProps> = ({ budgets = [] }) =
            </div>
            <h3 className="text-2xl font-black text-emerald-700 tracking-tighter">$ {stats.totalIngresos.toLocaleString()}</h3>
            <div className="mt-2 flex gap-2 text-[7px] font-black uppercase text-slate-400">
-              <span>Sist: ${totalFacturadoDia.toLocaleString()}</span>
-              <span>•</span>
               <span>Man: ${stats.manualIngresos.toLocaleString()}</span>
            </div>
         </div>
@@ -151,23 +139,6 @@ const CashMovementsView: React.FC<CashMovementsViewProps> = ({ budgets = [] }) =
         </div>
         
         <div className="divide-y divide-slate-50">
-          {totalFacturadoDia > 0 && (
-            <div className="p-6 flex items-center justify-between bg-emerald-50/20 group">
-               <div className="flex items-center gap-4">
-                  <div className="p-3 bg-emerald-100 text-emerald-700 rounded-2xl">
-                     <ShoppingCart size={22} />
-                  </div>
-                  <div>
-                     <p className="text-[9px] font-black text-emerald-600 uppercase tracking-widest">SISTEMA</p>
-                     <h5 className="text-sm font-black text-slate-800 uppercase tracking-tight">Ventas Consolidadas del Día</h5>
-                  </div>
-               </div>
-               <div className="text-right">
-                  <span className="text-lg font-black text-emerald-700 tracking-tighter">+ $ {totalFacturadoDia.toLocaleString()}</span>
-               </div>
-            </div>
-          )}
-
           {movements.map(m => (
             <div key={m.id} className="p-6 flex items-center justify-between group hover:bg-slate-50/50 transition-all">
                <div className="flex items-center gap-4">
@@ -193,7 +164,7 @@ const CashMovementsView: React.FC<CashMovementsViewProps> = ({ budgets = [] }) =
             </div>
           ))}
 
-          {movements.length === 0 && totalFacturadoDia === 0 && !isLoading && (
+          {movements.length === 0 && !isLoading && (
             <div className="p-24 text-center">
                <FilterX size={48} className="mx-auto text-slate-100 mb-4" />
                <p className="text-[10px] font-black text-slate-300 uppercase tracking-widest">No se registran movimientos para esta fecha</p>

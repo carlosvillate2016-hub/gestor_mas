@@ -60,22 +60,20 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [], addToast }) => {
 
   useEffect(() => { loadMovements(); }, [selectedDate]);
 
-  const totalFacturadoDia = useMemo(() => {
-    return budgets.reduce((acc, b) => {
-      if (b.fecha === selectedDate && b.estado !== 'Anulado') return acc + (Number(b.total) || 0);
-      return acc;
-    }, 0);
-  }, [budgets, selectedDate]);
-
   const totals = useMemo(() => {
     const cashTotals = movements.reduce((acc, m) => {
       if (m.tipo === 'Ingreso') acc.ingresos += Number(m.monto);
       else acc.egresos += Number(m.monto);
       return acc;
     }, { ingresos: 0, egresos: 0 });
-    const totalIngresosGral = cashTotals.ingresos + totalFacturadoDia;
-    return { ingresos: totalIngresosGral, egresos: cashTotals.egresos, balance: totalIngresosGral - cashTotals.egresos };
-  }, [movements, totalFacturadoDia]);
+    
+    // Ahora solo consideramos ingresos manuales para el balance de caja
+    return { 
+      ingresos: cashTotals.ingresos, 
+      egresos: cashTotals.egresos, 
+      balance: cashTotals.ingresos - cashTotals.egresos 
+    };
+  }, [movements]);
 
   const handleAddMovement = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -140,21 +138,12 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [], addToast }) => {
                 <Loader2 className="animate-spin mb-4" size={40} />
                 <p className="text-[10px] font-black uppercase tracking-widest">Sincronizando caja...</p>
              </div>
-           ) : movements.length === 0 && totalFacturadoDia === 0 ? (
+           ) : movements.length === 0 ? (
              <div className="bg-white/50 border-2 border-dashed border-black/5 rounded-[3rem] py-20 text-center">
                 <p className="text-[10px] font-black text-slate-300 uppercase tracking-widest">No hay movimientos registrados para hoy</p>
              </div>
            ) : (
              <>
-               {totalFacturadoDia > 0 && (
-                 <div className="bg-emerald-50 p-6 rounded-[2rem] border border-emerald-100 flex items-center justify-between shadow-sm">
-                    <div className="flex items-center gap-4">
-                       <div className="p-3 bg-white rounded-2xl text-emerald-600 shadow-sm"><ShoppingCart size={20} /></div>
-                       <div><p className="text-[9px] font-black text-emerald-600 uppercase tracking-widest">SISTEMA</p><h4 className="text-sm font-black text-slate-800 uppercase tracking-tight">Ventas Consolidadas del Día</h4></div>
-                    </div>
-                    <span className="text-lg font-black text-emerald-700 tracking-tighter">+ $ {fN(totalFacturadoDia)}</span>
-                 </div>
-               )}
                {movements.map(m => (
                  <div key={m.id} className="bg-white p-6 rounded-[2rem] shadow-sm border border-black/5 flex items-center justify-between group hover:border-emerald-200 transition-all">
                     <div><p className={`text-[9px] font-black uppercase tracking-widest ${m.tipo === 'Ingreso' ? 'text-emerald-500' : 'text-rose-400'}`}>{m.categoria}</p><h4 className="text-sm font-black text-slate-800 uppercase tracking-tight">{m.descripcion || 'Sin detalle'}</h4></div>
