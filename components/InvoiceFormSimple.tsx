@@ -340,51 +340,56 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
             <button onClick={handleInsertItem} disabled={!selection.id || isLocked} className="w-full py-4 bg-slate-900/60 text-white rounded-xl font-black text-[10px] uppercase tracking-widest active:scale-95">INSERTAR EN LISTADO</button>
           </div>
 
-          <div className="space-y-4 pb-32">
+          <div className="space-y-2 pb-32">
+            {/* Cabecera de listado (solo desktop) */}
+            <div className="hidden lg:flex items-center gap-4 px-6 py-2 text-[10px] font-black text-slate-400 uppercase tracking-widest">
+               <div className="w-6" />
+               <div className="flex-1">Detalle / Producto</div>
+               <div className="w-16 text-center">Bultos</div>
+               <div className="w-16 text-center">Unid.</div>
+               <div className="w-24 text-center">P. Unidad</div>
+               <div className="w-16 text-center">Desc.</div>
+               <div className="w-28 text-right">Total</div>
+               <div className="w-10" />
+            </div>
+
             {items.map((it, idx) => (
-              <div key={idx} draggable onDragStart={() => handleDragStart(idx)} onDragOver={(e) => handleDragOver(e, idx)} onDragEnd={() => setDraggedIndex(null)} className={`bg-white p-5 rounded-[2rem] shadow-sm border flex flex-col items-stretch group transition-all ${draggedIndex === idx ? 'opacity-30 scale-95 border-emerald-500' : ''}`}>
+              <div key={idx} draggable onDragStart={() => handleDragStart(idx)} onDragOver={(e) => handleDragOver(e, idx)} onDragEnd={() => setDraggedIndex(null)} className={`bg-white p-3 lg:px-6 lg:py-2 rounded-2xl lg:rounded-xl shadow-sm border flex flex-col lg:flex-row items-center gap-3 lg:gap-4 transition-all ${draggedIndex === idx ? 'opacity-30 scale-95 border-emerald-500' : 'border-black/5 hover:border-emerald-200'}`}>
                 
-                {/* FILA 1: ARRASTRE, DESCRIPCIÓN Y ELIMINAR */}
-                <div className="flex items-start gap-4 mb-4">
-                    <GripVertical size={24} className="text-slate-300 cursor-grab shrink-0 mt-2" />
-                    <div className="flex-1">
-                        <p className="text-[9px] font-black text-slate-400 uppercase mb-1">Producto / Detalle Completo</p>
+                <div className="flex w-full lg:w-auto items-center gap-3">
+                    <GripVertical size={20} className="text-slate-300 cursor-grab shrink-0" />
+                    <div className="flex-1 min-w-0">
                         <textarea 
                           value={it.descripcion} 
                           onChange={e => updateItemField(idx, 'descripcion', e.target.value)} 
                           disabled={isLocked} 
-                          rows={2}
-                          className="w-full font-black text-sm uppercase bg-slate-50 p-3 rounded-xl border border-transparent focus:border-emerald-200 outline-none text-slate-800 resize-none transition-all" 
-                          placeholder="Nombre del producto..."
+                          rows={1}
+                          className="w-full font-black text-xs lg:text-sm uppercase bg-transparent outline-none text-slate-800 resize-none py-1 scrollbar-hide" 
                         />
                     </div>
-                    <button onClick={() => setItems(items.filter((_, i) => i !== idx))} disabled={isLocked} className="p-3 text-rose-300 hover:text-rose-500 hover:bg-rose-50 rounded-2xl transition-all shrink-0">
-                        <Trash2 size={20} />
-                    </button>
                 </div>
 
-                {/* FILA 2: CONTROLES NUMÉRICOS */}
-                <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-                    <div className="bg-slate-50/50 p-2.5 rounded-xl text-center border border-slate-100">
-                        <p className="text-[8px] font-black text-slate-400 uppercase mb-1">Bultos</p>
-                        <input type="text" value={it.bultos} onChange={e => updateItemField(idx, 'bultos', e.target.value)} className="w-full text-center font-black text-sm bg-transparent outline-none" />
+                <div className="flex flex-wrap lg:flex-nowrap items-center justify-between lg:justify-end gap-2 lg:gap-4 w-full lg:flex-1">
+                    <div className="flex items-center gap-1 w-[48%] lg:w-16">
+                        <span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Bult:</span>
+                        <input type="text" value={it.bultos} onChange={e => updateItemField(idx, 'bultos', e.target.value)} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" />
                     </div>
-                    <div className="bg-slate-50/50 p-2.5 rounded-xl text-center border border-slate-100">
-                        <p className="text-[8px] font-black text-slate-400 uppercase mb-1">Unid.</p>
-                        <input type="number" value={it.cantidad} onChange={e => updateItemField(idx, 'cantidad', e.target.value)} className="w-full text-center font-black text-sm bg-transparent outline-none" />
+                    <div className="flex items-center gap-1 w-[48%] lg:w-16">
+                        <span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Unid:</span>
+                        <input type="number" value={it.cantidad} onChange={e => updateItemField(idx, 'cantidad', e.target.value)} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" />
                     </div>
-                    <div className="bg-slate-50/50 p-2.5 rounded-xl text-center border border-slate-100">
-                        <p className="text-[8px] font-black text-slate-400 uppercase mb-1">Desc.%</p>
-                        <input type="number" value={it.descuento} onChange={e => updateItemField(idx, 'descuento', e.target.value)} className="w-full text-center font-black text-sm bg-transparent outline-none" />
+                    <div className="flex items-center gap-1 w-[48%] lg:w-24">
+                        <span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">P.Uni:</span>
+                        <input type="number" value={it.precioUnitario} onChange={e => updateItemField(idx, 'precioUnitario', e.target.value)} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" />
                     </div>
-                    <div className="bg-slate-50/50 p-2.5 rounded-xl text-center border border-slate-100">
-                        <p className="text-[8px] font-black text-slate-400 uppercase mb-1">Precio U.</p>
-                        <input type="number" value={it.precioUnitario} onChange={e => updateItemField(idx, 'precioUnitario', e.target.value)} className="w-full text-center font-black text-sm bg-transparent outline-none" />
+                    <div className="flex items-center gap-1 w-[20%] lg:w-16">
+                        <span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Desc:</span>
+                        <input type="number" value={it.descuento} onChange={e => updateItemField(idx, 'descuento', e.target.value)} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" />
                     </div>
-                    <div className="bg-emerald-50 p-2.5 rounded-xl text-center flex flex-col justify-center border border-emerald-100 col-span-2 md:col-span-1">
-                        <p className="text-[8px] font-black text-emerald-600 uppercase mb-0.5">Total</p>
-                        <p className="font-black text-sm text-emerald-700">$ {formatCurrency(Number(it.totalLinea))}</p>
+                    <div className="w-[70%] lg:w-28 text-right pr-2">
+                        <p className="font-black text-xs lg:text-sm text-emerald-700">$ {formatCurrency(Number(it.totalLinea))}</p>
                     </div>
+                    <button onClick={() => setItems(items.filter((_, i) => i !== idx))} disabled={isLocked} className="p-2 text-rose-300 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-all shrink-0"><Trash2 size={16} /></button>
                 </div>
               </div>
             ))}
