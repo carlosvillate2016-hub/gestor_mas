@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Wallet, TrendingUp, TrendingDown, DollarSign, Plus, 
   Calendar, Trash2, ArrowUpCircle, ArrowDownCircle, RefreshCw, Loader2,
-  CheckCircle2, ShoppingCart, AlertCircle, Scale, Edit2, XCircle
+  CheckCircle2, ShoppingCart, AlertCircle, Scale, Edit2, XCircle, CreditCard
 } from 'lucide-react';
 import ConfirmDialog from './ConfirmDialog';
 
@@ -61,19 +61,28 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [], addToast }) => {
   useEffect(() => { loadMovements(); }, [selectedDate]);
 
   const totals = useMemo(() => {
-    const cashTotals = movements.reduce((acc, m) => {
+    // 1. Calcular ventas automáticas del día
+    const totalVentasDia = budgets
+      .filter((b: any) => String(b.fecha || '').split(' ')[0] === selectedDate && b.estado !== 'Anulado')
+      .reduce((acc: number, curr: any) => acc + (Number(curr.total) || 0), 0);
+
+    // 2. Calcular movimientos manuales
+    const manualTotals = movements.reduce((acc, m) => {
       if (m.tipo === 'Ingreso') acc.ingresos += Number(m.monto);
       else acc.egresos += Number(m.monto);
       return acc;
     }, { ingresos: 0, egresos: 0 });
     
-    // Ahora solo consideramos ingresos manuales para el balance de caja
+    const ingresosTotales = manualTotals.ingresos + totalVentasDia;
+    
     return { 
-      ingresos: cashTotals.ingresos, 
-      egresos: cashTotals.egresos, 
-      balance: cashTotals.ingresos - cashTotals.egresos 
+      ventasAuto: totalVentasDia,
+      ingresosManual: manualTotals.ingresos,
+      ingresosTotales: ingresosTotales, 
+      egresos: manualTotals.egresos, 
+      balance: ingresosTotales - manualTotals.egresos 
     };
-  }, [movements]);
+  }, [movements, budgets, selectedDate]);
 
   const handleAddMovement = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -108,14 +117,43 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [], addToast }) => {
   return (
     <div className="space-y-6 animate-m3-sheet pb-40 lg:pb-12 px-2 sm:px-0">
       <header className="bg-emerald-700 p-6 sm:p-8 rounded-[2rem] sm:rounded-[3rem] text-white shadow-xl flex flex-col md:flex-row justify-between items-center gap-6 relative overflow-hidden">
-        <div className="flex items-center gap-4 relative z-10 w-full md:w-auto"><div className="p-3 sm:p-4 bg-white/20 rounded-2xl sm:rounded-3xl backdrop-blur-md shadow-lg border border-white/10 shrink-0"><Wallet size={28}/></div><div><h2 className="text-xl sm:text-2xl font-black tracking-tighter uppercase leading-tight">Control de Caja MySQL</h2><p className="text-[10px] font-bold opacity-70 uppercase tracking-widest">Balance del día seleccionado</p></div></div>
+        <div className="flex items-center gap-4 relative z-10 w-full md:w-auto"><div className="p-3 sm:p-4 bg-white/20 rounded-2xl sm:rounded-3xl backdrop-blur-md shadow-lg border border-white/10 shrink-0"><Wallet size={28}/></div><div><h2 className="text-xl sm:text-2xl font-black tracking-tighter uppercase leading-tight">Control de Caja</h2><p className="text-[10px] font-bold opacity-70 uppercase tracking-widest">Balance del día seleccionado</p></div></div>
         <div className="flex items-center gap-2 relative z-10 w-full md:w-auto"><input type="date" value={selectedDate} onChange={e => setSelectedDate(e.target.value)} className="pl-4 pr-4 py-3 bg-white/10 border border-white/20 rounded-2xl font-black text-[11px] outline-none text-white uppercase" /></div>
       </header>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="bg-white p-8 rounded-[2.5rem] shadow-xl border border-black/5 flex flex-col justify-between h-40"><p className="text-[9px] font-black text-slate-400 uppercase tracking-[0.2em]">Ingresos Totales</p><h3 className="text-3xl font-black text-emerald-700 tracking-tighter">$ {fN(totals.ingresos)}</h3></div>
-        <div className="bg-white p-8 rounded-[2.5rem] shadow-xl border border-black/5 flex flex-col justify-between h-40"><p className="text-[9px] font-black text-slate-400 uppercase tracking-[0.2em]">Egresos Totales</p><h3 className="text-3xl font-black text-rose-600 tracking-tighter">$ {fN(totals.egresos)}</h3></div>
-        <div className={`p-8 rounded-[2.5rem] shadow-2xl text-white flex flex-col justify-between h-40 ${totals.balance >= 0 ? 'bg-slate-900' : 'bg-rose-700'}`}><p className="text-[9px] font-black text-white/50 uppercase tracking-[0.2em]">Saldo Neto Final</p><h3 className="text-4xl font-black tracking-tighter">$ {fN(totals.balance)}</h3></div>
+        <div className="bg-white p-8 rounded-[2.5rem] shadow-xl border border-black/5 flex flex-col justify-between min-h-[160px]">
+           <div>
+              <p className="text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] mb-1">Ingresos Totales</p>
+              <h3 className="text-3xl font-black text-emerald-700 tracking-tighter">$ {fN(totals.ingresosTotales)}</h3>
+           </div>
+           <div className="flex gap-4 mt-4 pt-4 border-t border-slate-50">
+              <div className="flex flex-col">
+                 <span className="text-[7px] font-black text-slate-400 uppercase">Ventas (Auto)</span>
+                 <span className="text-[11px] font-black text-emerald-600">$ {fN(totals.ventasAuto)}</span>
+              </div>
+              <div className="flex flex-col">
+                 <span className="text-[7px] font-black text-slate-400 uppercase">Manual</span>
+                 <span className="text-[11px] font-black text-slate-600">$ {fN(totals.ingresosManual)}</span>
+              </div>
+           </div>
+        </div>
+
+        <div className="bg-white p-8 rounded-[2.5rem] shadow-xl border border-black/5 flex flex-col justify-between min-h-[160px]">
+           <div>
+              <p className="text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] mb-1">Egresos Totales</p>
+              <h3 className="text-3xl font-black text-rose-600 tracking-tighter">$ {fN(totals.egresos)}</h3>
+           </div>
+           <p className="text-[8px] font-bold text-slate-300 uppercase mt-4">Gastos y pagos manuales</p>
+        </div>
+
+        <div className={`p-8 rounded-[2.5rem] shadow-2xl text-white flex flex-col justify-between min-h-[160px] relative overflow-hidden ${totals.balance >= 0 ? 'bg-slate-900' : 'bg-rose-700'}`}>
+           <div className="relative z-10">
+              <p className="text-[9px] font-black text-white/50 uppercase tracking-[0.2em] mb-1">Saldo Neto Final</p>
+              <h3 className="text-4xl font-black tracking-tighter">$ {fN(totals.balance)}</h3>
+           </div>
+           <Scale size={80} className="absolute -right-4 -bottom-4 opacity-10 text-white transform rotate-12" />
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -138,18 +176,34 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [], addToast }) => {
                 <Loader2 className="animate-spin mb-4" size={40} />
                 <p className="text-[10px] font-black uppercase tracking-widest">Sincronizando caja...</p>
              </div>
-           ) : movements.length === 0 ? (
-             <div className="bg-white/50 border-2 border-dashed border-black/5 rounded-[3rem] py-20 text-center">
-                <p className="text-[10px] font-black text-slate-300 uppercase tracking-widest">No hay movimientos registrados para hoy</p>
-             </div>
            ) : (
              <>
-               {movements.map(m => (
-                 <div key={m.id} className="bg-white p-6 rounded-[2rem] shadow-sm border border-black/5 flex items-center justify-between group hover:border-emerald-200 transition-all">
-                    <div><p className={`text-[9px] font-black uppercase tracking-widest ${m.tipo === 'Ingreso' ? 'text-emerald-500' : 'text-rose-400'}`}>{m.categoria}</p><h4 className="text-sm font-black text-slate-800 uppercase tracking-tight">{m.descripcion || 'Sin detalle'}</h4></div>
-                    <div className="flex items-center gap-4"><span className={`text-lg font-black tracking-tighter ${m.tipo === 'Ingreso' ? 'text-emerald-700' : 'text-rose-600'}`}>{m.tipo === 'Ingreso' ? '+' : '-'} $ {fN(Number(m.monto))}</span><button onClick={() => setConfirmDeleteId(m.id)} className="p-2.5 text-slate-200 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all opacity-0 group-hover:opacity-100"><Trash2 size={16} /></button></div>
+               {/* Sección de Ventas Automáticas */}
+               {totals.ventasAuto > 0 && (
+                 <div className="bg-emerald-50/50 p-6 rounded-[2rem] border border-emerald-100 flex items-center justify-between mb-4">
+                    <div className="flex items-center gap-4">
+                       <div className="p-3 bg-emerald-600 text-white rounded-2xl shadow-lg"><CreditCard size={22} /></div>
+                       <div>
+                          <p className="text-[9px] font-black text-emerald-600 uppercase tracking-widest">Ventas del Día (Automático)</p>
+                          <h4 className="text-sm font-black text-slate-800 uppercase tracking-tight">Total facturado en presupuestos</h4>
+                       </div>
+                    </div>
+                    <span className="text-lg font-black text-emerald-700 tracking-tighter">+ $ {fN(totals.ventasAuto)}</span>
                  </div>
-               ))}
+               )}
+
+               {movements.length === 0 && totals.ventasAuto === 0 ? (
+                 <div className="bg-white/50 border-2 border-dashed border-black/5 rounded-[3rem] py-20 text-center">
+                    <p className="text-[10px] font-black text-slate-300 uppercase tracking-widest">No hay movimientos registrados para hoy</p>
+                 </div>
+               ) : (
+                 movements.map(m => (
+                   <div key={m.id} className="bg-white p-6 rounded-[2rem] shadow-sm border border-black/5 flex items-center justify-between group hover:border-emerald-200 transition-all">
+                      <div><p className={`text-[9px] font-black uppercase tracking-widest ${m.tipo === 'Ingreso' ? 'text-emerald-500' : 'text-rose-400'}`}>{m.categoria}</p><h4 className="text-sm font-black text-slate-800 uppercase tracking-tight">{m.descripcion || 'Sin detalle'}</h4></div>
+                      <div className="flex items-center gap-4"><span className={`text-lg font-black tracking-tighter ${m.tipo === 'Ingreso' ? 'text-emerald-700' : 'text-rose-600'}`}>{m.tipo === 'Ingreso' ? '+' : '-'} $ {fN(Number(m.monto))}</span><button onClick={() => setConfirmDeleteId(m.id)} className="p-2.5 text-slate-200 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all opacity-0 group-hover:opacity-100"><Trash2 size={16} /></button></div>
+                   </div>
+                 ))
+               )}
              </>
            )}
         </div>
