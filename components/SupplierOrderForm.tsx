@@ -28,7 +28,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const [items, setItems] = useState<any[]>([]);
   const [selectedArtId, setSelectedArtId] = useState('');
   const [isSaving, setIsSaving] = useState(false);
-  const [isDirty, setIsDirty] = useState(false); // Nuevo estado para controlar cambios
+  const [isDirty, setIsDirty] = useState(false);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [showSaldoModal, setShowSaldoModal] = useState(false);
   const [showPagadoModal, setShowPagadoModal] = useState(false);
@@ -111,6 +111,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       });
       
       setItems(consolidateItems(mapped));
+      setIsDirty(false);
     }
   }, [initialData, articles, artMap]);
 
@@ -282,8 +283,8 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   };
 
   return (
-    <div className="fixed inset-0 z-[100] bg-black/40 backdrop-blur-sm flex items-center justify-center p-0 lg:p-4 animate-m3-sheet">
-      <div className="w-full h-full lg:max-w-7xl lg:max-h-[92vh] bg-[#FAF3E1] lg:rounded-[3rem] shadow-2xl overflow-hidden flex flex-col relative border border-white/20">
+    <div className="fixed inset-0 z-[100] bg-black/40 backdrop-blur-sm flex items-center justify-center p-0 lg:p-2 overflow-hidden">
+      <div className="w-full h-full lg:max-w-[99vw] lg:max-h-[98vh] bg-[#FAF3E1] lg:rounded-[1.5rem] shadow-2xl overflow-hidden flex flex-col relative border border-white/20 animate-m3-sheet">
         <header className="px-6 py-4 flex justify-between items-center bg-slate-800 text-white shrink-0">
           <div className="flex items-center gap-3">
             <div className="p-2 bg-emerald-600 rounded-xl"><ShoppingCart size={18} /></div>
