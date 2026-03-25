@@ -40,7 +40,7 @@ export const generateSalesPDF = (saleOrSales: any | any[], options: { printOnly?
   const EMERALD_LIGHT = '#F0FDF4'; 
   const TEXT_BLACK = '#000000';
 
-  const FIXED_ROWS = 19; // 19 filas solicitadas
+  const FIXED_ROWS = 20; // Actualizado a 20 filas por hoja
   const FOOTER_HEIGHT = 20; 
   const FOOTER_Y = PAGE_HEIGHT - MARGIN - FOOTER_HEIGHT; 
   
@@ -51,7 +51,6 @@ export const generateSalesPDF = (saleOrSales: any | any[], options: { printOnly?
   const drawHeader = (d: jsPDF, sale: any, startY: number) => {
     let y = startY;
     
-    // 1. ENCABEZADO (Altura optimizada para 19 filas)
     const headerH = 30; 
     d.setFillColor(EMERALD_DARK);
     drawRoundedRect(d, MARGIN, y, CONTENT_WIDTH, headerH, 4, 'F');
@@ -80,9 +79,8 @@ export const generateSalesPDF = (saleOrSales: any | any[], options: { printOnly?
     d.setFont('helvetica', 'normal');
     d.text("DOCUMENTO NO VALIDO COMO FACTURA", PAGE_WIDTH / 2, y + 28, { align: 'center' });
 
-    y += headerH + 0.5; // Espacio corregido a 0.5mm
+    y += headerH + 0.5;
 
-    // 2. DATOS DEL CLIENTE
     const clientH = 22; 
     d.setDrawColor(EMERALD_DARK);
     d.setLineWidth(0.3);
@@ -98,9 +96,8 @@ export const generateSalesPDF = (saleOrSales: any | any[], options: { printOnly?
     d.text(`DIRECCIÓN: ${(sale.direccion || 'S/D').toUpperCase()}`, MARGIN + 5, y + 18);
     d.text(`HORARIO: ${(sale.cliente_horario || sale.horario || 'S/D').toUpperCase()}`, PAGE_WIDTH - MARGIN - 5, y + 18, { align: 'right' });
 
-    y += clientH + 0.5; // Espacio corregido a 0.5mm
+    y += clientH + 0.5;
 
-    // 3. SECCIÓN AGENTE / LOGÍSTICA
     const agentH = 10;
     d.setFillColor(EMERALD_LIGHT);
     drawRoundedRect(d, MARGIN, y, CONTENT_WIDTH, agentH, 2, 'F');
@@ -117,10 +114,8 @@ export const generateSalesPDF = (saleOrSales: any | any[], options: { printOnly?
     const logistica = (sale.transportista_nombre || sale.transportista || 'REPARTO PROPIO').toUpperCase();
     d.text(`LOGÍSTICA: ${logistica}`, PAGE_WIDTH - MARGIN - 5, y + 6.5, { align: 'right' });
 
-    y += agentH + 0.5; // Espacio corregido a 0.5mm
+    y += agentH + 0.5;
 
-    // 4. CABECERA DE LA TABLA (AJUSTE SOLICITADO: MAXIMIZAR DETALLE, MINIMIZAR NÚMEROS)
-    // Detalle: 118, Bult: 10, Cant: 10, P.Unit: 26, D-%: 9, Total: 27. Total: 200mm
     const tableHeaderH = 9;
     d.setFillColor(EMERALD_DARK);
     d.roundedRect(MARGIN, y, CONTENT_WIDTH, tableHeaderH, 2, 2, 'F');
@@ -179,29 +174,26 @@ export const generateSalesPDF = (saleOrSales: any | any[], options: { printOnly?
     }
     const itemsList = Array.isArray(rawItems) ? rawItems : [];
 
-    const availableTableHeight = FOOTER_Y - 0.5 - tableStartY; // Gap tabla-footer ajustado a 0.5mm
+    const availableTableHeight = FOOTER_Y - 0.5 - tableStartY; 
     const rowH = availableTableHeight / FIXED_ROWS;
     
     let currentItemIdx = 0;
 
-    // Bucle por páginas basado en 19 filas fijas
     while (currentItemIdx < itemsList.length || (saleIndex === 0 && currentItemIdx === 0)) {
       for (let i = 0; i < FIXED_ROWS; i++) {
         const rowY = tableStartY + (i * rowH);
         
-        // Mantener líneas horizontales divisorias
         doc.setDrawColor(200, 200, 200);
         doc.setLineWidth(0.1);
-        doc.line(MARGIN, rowY + rowH, PAGE_WIDTH - MARGIN, rowY + rowH);
+        // Línea horizontal con espacio de 0.3mm respecto a los bordes verticales
+        doc.line(MARGIN + 0.3, rowY + rowH, PAGE_WIDTH - MARGIN - 0.3, rowY + rowH);
 
         const item = itemsList[currentItemIdx];
         if (item) {
-          // CONTENIDO: TAMAÑO 12 Y NEGRITA SOLICITADO
           doc.setFontSize(12);
           doc.setFont('helvetica', 'bold');
           doc.setTextColor(TEXT_BLACK);
 
-          // Ajuste de texto descripción (margen interno de 2.5mm)
           const desc = String(item.descripcion || '-').toUpperCase();
           const detailLines = doc.splitTextToSize(desc, colWidths[0] - 5);
           doc.text(detailLines[0], colX[0] + 2.5, rowY + (rowH / 2) + 1.5);
@@ -210,7 +202,6 @@ export const generateSalesPDF = (saleOrSales: any | any[], options: { printOnly?
           doc.text(String(item.bultos || '0'), colX[1] + (colWidths[1]/2), valueY, { align: 'center' });
           doc.text(String(item.cantidad || '0'), colX[2] + (colWidths[2]/2), valueY, { align: 'center' });
           
-          // Precios y Totales con margen interno para no tocar bordes verticales
           doc.text(formatN(item.precioUnitario || 0), colX[3] + colWidths[3] - 2, valueY, { align: 'right' });
           doc.text(`${item.descuento || '0'}%`, colX[4] + (colWidths[4]/2), valueY, { align: 'center' });
           doc.text(formatN(item.totalLinea || 0), colX[5] + colWidths[5] - 2, valueY, { align: 'right' });
@@ -219,7 +210,6 @@ export const generateSalesPDF = (saleOrSales: any | any[], options: { printOnly?
         }
       }
 
-      // Cerrar cuadrícula vertical con los nuevos anchos
       doc.setDrawColor(EMERALD_DARK);
       doc.setLineWidth(0.4);
       doc.line(MARGIN, tableStartY, MARGIN, FOOTER_Y - 0.5);
@@ -229,7 +219,7 @@ export const generateSalesPDF = (saleOrSales: any | any[], options: { printOnly?
 
       if (currentItemIdx < itemsList.length) {
         doc.addPage();
-        const nextH = drawHeader(doc, sale, MARGIN);
+        drawHeader(doc, sale, MARGIN);
       } else {
         break;
       }
@@ -241,7 +231,7 @@ export const generateSalesPDF = (saleOrSales: any | any[], options: { printOnly?
   if (options.printOnly) {
     doc.autoPrint();
     const pdfBlob = doc.output('bloburl');
-    window.open(pdfBlob, '_blank')?.focus();
+    window.open(pdf, '_blank')?.focus();
   } else {
     doc.save(`VENTA_${Date.now()}.pdf`);
   }
