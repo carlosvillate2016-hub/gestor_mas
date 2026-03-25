@@ -171,7 +171,7 @@ const App: React.FC = () => {
         
         // Agrupar items por proveedor
         const itemsByProvider = payload.items.reduce((acc: any, item: any) => {
-          // NUEVO: Filtro para NO cargar artículos con saldo negativo al pedido de proveedor
+          // Filtro para NO cargar artículos con saldo negativo al pedido de proveedor
           if (Number(item.cantidad) < 0) return acc;
 
           const nombreProv = item.proveedor || "Sin Proveedor";
@@ -226,13 +226,14 @@ const App: React.FC = () => {
             if (mergedItemsMap.has(key)) {
               const existing = mergedItemsMap.get(key);
               existing.cantidad = Number(existing.cantidad) + Number(it.cantidad);
-              const art = data.articles.find((a:any) => String(a.id) === String(it.articleId));
-              const ub = Number(art?.unidad_bulto || 0);
-              if (ub > 0) {
-                existing.bultos = (existing.cantidad % ub === 0) ? existing.cantidad / ub : Math.floor(existing.cantidad / ub);
-              } else {
-                existing.bultos = (Number(existing.bultos) || 0) + (Number(it.bultos) || 0);
-              }
+              
+              // CORRECCIÓN: Sumar bultos directamente del origen, no recalcular por unidad_bulto maestro
+              // Esto asegura que la cantidad de bultos en el pedido sea idéntica a la suma de los presupuestos.
+              const b1 = (it.bultos === '' || it.bultos === null) ? 0 : Number(it.bultos);
+              const b2 = (existing.bultos === '' || existing.bultos === null) ? 0 : Number(existing.bultos);
+              const sumBultos = b1 + b2;
+              existing.bultos = sumBultos > 0 ? sumBultos : '';
+
               existing.total_costo = Math.round(existing.cantidad * Number(existing.costo_unitario) * 100) / 100;
             } else {
               mergedItemsMap.set(key, { ...it });
