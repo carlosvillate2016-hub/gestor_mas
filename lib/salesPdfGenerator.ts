@@ -40,7 +40,7 @@ export const generateSalesPDF = (saleOrSales: any | any[], options: { printOnly?
   const EMERALD_LIGHT = '#F0FDF4'; 
   const TEXT_BLACK = '#000000';
 
-  const FIXED_ROWS = 20; // Actualizado a 20 filas por hoja
+  const FIXED_ROWS = 20; // Configurado a 20 filas por hoja
   const FOOTER_HEIGHT = 20; 
   const FOOTER_Y = PAGE_HEIGHT - MARGIN - FOOTER_HEIGHT; 
   
@@ -185,6 +185,7 @@ export const generateSalesPDF = (saleOrSales: any | any[], options: { printOnly?
         
         doc.setDrawColor(200, 200, 200);
         doc.setLineWidth(0.1);
+        
         // Línea horizontal con espacio de 0.3mm respecto a los bordes verticales
         doc.line(MARGIN + 0.3, rowY + rowH, PAGE_WIDTH - MARGIN - 0.3, rowY + rowH);
 
@@ -231,7 +232,7 @@ export const generateSalesPDF = (saleOrSales: any | any[], options: { printOnly?
   if (options.printOnly) {
     doc.autoPrint();
     const pdfBlob = doc.output('bloburl');
-    window.open(pdf, '_blank')?.focus();
+    window.open(pdfBlob, '_blank')?.focus();
   } else {
     doc.save(`VENTA_${Date.now()}.pdf`);
   }
