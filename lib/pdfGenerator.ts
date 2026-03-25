@@ -1,7 +1,7 @@
 /* 
  * ATENTION DEVELOPER: Strictly modified Order PDF Generator.
- * - Removed automatic sorting to respect the UI item positions.
- * - Adjusted table body line spacing to 0.3mm.
+ * - Set FIXED_ROWS to 25 per page.
+ * - Adjusted table body line spacing to 0.3mm from vertical borders.
  */
 
 import jsPDF from 'jspdf';
@@ -46,7 +46,7 @@ export const generateOrderPDF = (orderOrOrders: any | any[], options: { printOnl
   const APP_COLOR = '#059669'; 
   const DARK_APP_COLOR = '#065f46'; 
 
-  const FIXED_ROWS = 19; 
+  const FIXED_ROWS = 25; // Actualizado a 25 filas por hoja
   const FOOTER_HEIGHT = 12; 
   const GAP_TABLE_FOOTER = 0.3; 
   
@@ -114,7 +114,7 @@ export const generateOrderPDF = (orderOrOrders: any | any[], options: { printOnl
     const headers = ["PRODUCTO", "BULTO", "CANT", "PRECIO U.", "TOTAL"];
     headers.forEach((h, i) => d.text(h, colPos[i] + (colWidths[i] / 2), y + 6, { align: 'center' }));
 
-    y += tableHeaderHeight + 0.3; // Espacio de 0.3mm entre cabecera y cuerpo
+    y += tableHeaderHeight + 0.3; 
 
     return { y, colWidths, colPos };
   };
@@ -171,12 +171,12 @@ export const generateOrderPDF = (orderOrOrders: any | any[], options: { printOnl
         doc.setDrawColor(DARK_APP_COLOR);
         doc.setLineWidth(0.1);
         
-        // Dibujar línea horizontal con espacio de 0.3mm respecto a los bordes verticales
+        // Línea horizontal con espacio de 0.3mm respecto a los bordes verticales
         doc.line(MARGIN + 0.3, rowY + rowH, PAGE_WIDTH - MARGIN - 0.3, rowY + rowH);
 
         const item = itemsList[currentItemIdx];
         if (item) {
-          doc.setFontSize(12);
+          doc.setFontSize(11); // Reducido ligeramente para acomodar 25 filas
           doc.setFont('helvetica', 'bold');
           doc.setTextColor(30, 41, 59);
           
