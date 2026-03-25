@@ -1,206 +1,169 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { 
-  ArrowLeftRight, Calendar, RefreshCw, Loader2, Search, FilterX,
-  TrendingUp, TrendingDown, DollarSign, ArrowUpCircle, ArrowDownCircle, Trash2, ShoppingCart, Scale} from 'lucide-react';
-import { supabase } from '../lib/supabaseClient';
+  Wallet, TrendingUp, TrendingDown, DollarSign, Plus, 
+  Calendar, Trash2, ArrowUpCircle, ArrowDownCircle, RefreshCw, Loader2,
+  CheckCircle2, ShoppingCart, AlertCircle, Scale, Edit2, XCircle
+} from 'lucide-react';
+import ConfirmDialog from './ConfirmDialog';
 
-const getLocalDate = () => {
+const getArgentinaDate = () => {
   return new Intl.DateTimeFormat('sv-SE', { 
     timeZone: 'America/Argentina/Buenos_Aires' 
   }).format(new Date());
 };
 
-interface CashMovementsViewProps {
+const fN = (val: number) => val.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+interface CajaViewProps {
   budgets?: any[];
+  addToast: (msg: string, type?: 'success' | 'error') => void;
 }
 
-const CashView: React.FC<CashMovementsViewProps> = ({ budgets = [] }) => {
+const CajaView: React.FC<CajaViewProps> = ({ budgets = [], addToast }) => {
   const [movements, setMovements] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [selectedDate, setSelectedDate] = useState(getLocalDate());
+  const [isSaving, setIsSaving] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [selectedDate, setSelectedDate] = useState(getArgentinaDate());
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+
+  const [newMovement, setNewMovement] = useState({
+    tipo: 'Ingreso', categoria: 'Ventas', descripcion: '', monto: '', metodo_pago: 'Efectivo'
+  });
+
+  const categories = {
+    Ingreso: ['Ventas', 'Cobros', 'Inicio de Caja'],
+    Egreso: ['Gastos', 'Pago a Proveedor', 'Otros']
+  };
 
   const loadMovements = async () => {
     setIsLoading(true);
     setMovements([]);
     try {
-      const { data: { user } } = await (supabase.auth as any).getUser();
-      if (!user) return;
-      
-      const { data, error } = await supabase
-        .from('caja')
-        .select('*')
-        .eq('admin_id', user.id)
-        .eq('fecha', selectedDate)
-        .order('created_at', { ascending: false });
-      
-      if (!error) setMovements(data || []);
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setIsLoading(false);
+      const session = JSON.parse(localStorage.getItem('gestor_mas_session') || '{}');
+      if (!session.admin_id) return;
+      const res = await fetch(`./api.php?action=fetch&table=caja&admin_id=${session.admin_id}&fecha=${selectedDate}`);
+      const data = await res.json();
+      if (Array.isArray(data)) {
+        const filtered = data.filter(m => m.fecha === selectedDate);
+        setMovements(filtered);
+      } else {
+        setMovements([]);
+      }
+    } catch (e) { 
+      console.error(e); 
+      setMovements([]);
+    } finally { 
+      setIsLoading(false); 
     }
   };
 
-  useEffect(() => {
-    loadMovements();
-  }, [selectedDate]);
+  useEffect(() => { loadMovements(); }, [selectedDate]);
 
-  // Calculate totals correctly
   const totals = useMemo(() => {
-    const ingresos = movements      .filter(m => m.tipo === 'Ingreso')
-      .reduce((acc, m) => acc + Number(m.monto || 0), 0);
+    const cashTotals = movements.reduce((acc, m) => {
+      if (m.tipo === 'Ingreso') acc.ingresos += Number(m.monto);
+      else acc.egresos += Number(m.monto);
+      return acc;
+    }, { ingresos: 0, egresos: 0 });
     
-    const egresos = movements
-      .filter(m => m.tipo === 'Egreso')
-      .reduce((acc, m) => acc + Number(m.monto || 0), 0);
-    
-    const balance = ingresos - egresos;
-    
-    return {
-      ingresos: ingresos,
-      egresos: egresos,
-      netoFinal: balance,
-      manualIngresos: movements
-        .filter(m => m.tipo === 'Ingreso' && m.descripcion?.includes('Manual'))
-        .reduce((acc, m) => acc + Number(m.monto || 0), 0)
+    // Ahora solo consideramos ingresos manuales para el balance de caja
+    return { 
+      ingresos: cashTotals.ingresos, 
+      egresos: cashTotals.egresos, 
+      balance: cashTotals.ingresos - cashTotals.egresos 
     };
   }, [movements]);
 
-  const handleDelete = async (id: number) => {
-    if (!confirm('¿Eliminar este movimiento?')) return;
-    const { data: { user } } = await (supabase.auth as any).getUser();
-    if (!user) return;
-    
-    const { error } = await supabase.from('caja')
-      .delete()
-      .eq('id', id)
-      .eq('admin_id', user.id);
-      
-    if (!error) loadMovements();
+  const handleAddMovement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newMovement.monto || Number(newMovement.monto) <= 0) {
+        addToast("Ingrese un monto válido", "error");
+        return;
+    }
+    setIsSaving(true);
+    try {
+      const session = JSON.parse(localStorage.getItem('gestor_mas_session') || '{}');
+      await fetch(`./api.php?action=save&table=caja&admin_id=${session.admin_id}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...newMovement, monto: Number(newMovement.monto), fecha: selectedDate, id: editingId })
+      });
+      setEditingId(null);
+      setNewMovement({ tipo: 'Ingreso', categoria: 'Ventas', descripcion: '', monto: '', metodo_pago: 'Efectivo' });
+      addToast("Movimiento registrado correctamente");
+      loadMovements();
+    } catch (e) { console.error(e); } finally { setIsSaving(false); }
+  };
+
+  const executeDelete = async () => {
+    if (!confirmDeleteId) return;
+    const session = JSON.parse(localStorage.getItem('gestor_mas_session') || '{}');
+    await fetch(`./api.php?action=delete&table=caja&id=${confirmDeleteId}&admin_id=${session.admin_id}`);
+    setConfirmDeleteId(null);
+    addToast("Movimiento eliminado");
+    loadMovements();
   };
 
   return (
     <div className="space-y-6 animate-m3-sheet pb-40 lg:pb-12 px-2 sm:px-0">
-      <header className="bg-slate-800 p-6 sm:p-8 rounded-[2rem] sm:rounded-[3rem] text-white shadow-xl flex flex-col md:flex-row justify-between items-center gap-6 relative overflow-hidden">
-        <div className="absolute top-0 right-0 p-8 opacity-10 rotate-12 pointer-events-none">
-            <ArrowLeftRight size={180} />
-        </div>
-        <div className="flex items-center gap-4 relative z-10 w-full md:w-auto">
-          <div className="p-3 sm:p-4 bg-white/20 rounded-2xl sm:rounded-3xl backdrop-blur-md shadow-lg border border-white/10 shrink-0">
-            <ArrowLeftRight size={28}/>
-          </div>
-          <div>
-            <h2 className="text-xl sm:text-2xl font-black text-white uppercase tracking-tighter">Movimientos de Caja</h2>
-            <p className="text-[9px] font-bold opacity-80 uppercase tracking-widest">Auditoría y Reporte Diario</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2 relative z-10 w-full md:w-auto">
-          <div className="relative flex-1 md:flex-none">
-            <Calendar className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
-            <input 
-              type="date" 
-              value={selectedDate}               onChange={e => setSelectedDate(e.target.value)}
-              className="w-full pl-11 pr-4 py-3.5 bg-white/10 border border-white/20 rounded-2xl font-black text-[11px] outline-none text-white backdrop-blur-md shadow-inner uppercase"
-            />
-          </div>
-          <button onClick={loadMovements} className="p-3.5 bg-white/20 rounded-2xl text-white active:scale-95 transition-all shadow-lg border border-white/10 shrink-0">
-             <RefreshCw size={18} className={isLoading ? 'animate-spin' : ''} />
-          </button>
-        </div>
+      <header className="bg-emerald-700 p-6 sm:p-8 rounded-[2rem] sm:rounded-[3rem] text-white shadow-xl flex flex-col md:flex-row justify-between items-center gap-6 relative overflow-hidden">
+        <div className="flex items-center gap-4 relative z-10 w-full md:w-auto"><div className="p-3 sm:p-4 bg-white/20 rounded-2xl sm:rounded-3xl backdrop-blur-md shadow-lg border border-white/10 shrink-0"><Wallet size={28}/></div><div><h2 className="text-xl sm:text-2xl font-black tracking-tighter uppercase leading-tight">Control de Caja MySQL</h2><p className="text-[10px] font-bold opacity-70 uppercase tracking-widest">Balance del día seleccionado</p></div></div>
+        <div className="flex items-center gap-2 relative z-10 w-full md:w-auto"><input type="date" value={selectedDate} onChange={e => setSelectedDate(e.target.value)} className="pl-4 pr-4 py-3 bg-white/10 border border-white/20 rounded-2xl font-black text-[11px] outline-none text-white uppercase" /></div>
       </header>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {/* INGRESOS TOTALES */}
-        <div className="bg-white p-6 rounded-[2rem] shadow-xl border border-black/5">
-           <div className="flex justify-between items-start mb-4">
-              <div className="p-3 bg-emerald-50 text-emerald-600 rounded-2xl"><TrendingUp size={20}/></div>
-              <div>
-                 <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Ingresos Totales</p>
-                 <h3 className="text-2xl font-black text-emerald-700 tracking-tighter">
-                   $ {Number(totals.ingresos).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                 </h3>
-              </div>
-           </div>
-           <div className="mt-2 flex gap-2 text-[7px] font-black uppercase text-slate-400">
-              <span>Manual: ${Number(totals.manualIngresos).toLocaleString()}</span>
-           </div>
-        </div>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="bg-white p-8 rounded-[2.5rem] shadow-xl border border-black/5 flex flex-col justify-between h-40"><p className="text-[9px] font-black text-slate-400 uppercase tracking-[0.2em]">Ingresos Totales</p><h3 className="text-3xl font-black text-emerald-700 tracking-tighter">$ {fN(totals.ingresos)}</h3></div>
+        <div className="bg-white p-8 rounded-[2.5rem] shadow-xl border border-black/5 flex flex-col justify-between h-40"><p className="text-[9px] font-black text-slate-400 uppercase tracking-[0.2em]">Egresos Totales</p><h3 className="text-3xl font-black text-rose-600 tracking-tighter">$ {fN(totals.egresos)}</h3></div>
+        <div className={`p-8 rounded-[2.5rem] shadow-2xl text-white flex flex-col justify-between h-40 ${totals.balance >= 0 ? 'bg-slate-900' : 'bg-rose-700'}`}><p className="text-[9px] font-black text-white/50 uppercase tracking-[0.2em]">Saldo Neto Final</p><h3 className="text-4xl font-black tracking-tighter">$ {fN(totals.balance)}</h3></div>
+      </div>
 
-        {/* EGRESOS TOTALES */}
-        <div className="bg-white p-6 rounded-[2rem] shadow-xl border border-black/5">
-           <div className="flex justify-between items-start mb-4">
-              <div className="p-3 bg-rose-50 text-rose-600 rounded-2xl"><TrendingDown size={20}/></div>
-              <div>
-                 <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Egresos Totales</p>
-                 <h3 className="text-2xl font-black text-rose-600 tracking-tighter">
-                   $ {Number(totals.egresos).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                 </h3>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <div className="lg:col-span-4 bg-white p-8 rounded-[3rem] shadow-xl border border-black/5">
+           <h3 className="text-[10px] font-black text-slate-900 uppercase tracking-widest mb-6">Registro Manual</h3>
+           <form onSubmit={handleAddMovement} className="space-y-4">
+              <div className="flex bg-slate-100 p-1.5 rounded-[1.5rem] mb-4">
+                 <button type="button" onClick={() => setNewMovement({...newMovement, tipo: 'Ingreso', categoria: 'Ventas'})} className={`flex-1 py-3.5 rounded-[1.2rem] font-black text-[10px] uppercase tracking-widest transition-all ${newMovement.tipo === 'Ingreso' ? 'bg-emerald-600 text-white shadow-lg' : 'text-slate-400'}`}>Ingreso</button>
+                 <button type="button" onClick={() => setNewMovement({...newMovement, tipo: 'Egreso', categoria: 'Gastos'})} className={`flex-1 py-3.5 rounded-[1.2rem] font-black text-[10px] uppercase tracking-widest transition-all ${newMovement.tipo === 'Egreso' ? 'bg-rose-600 text-white shadow-lg' : 'text-slate-400'}`}>Egreso</button>
               </div>
-           </div>
+              <div className="space-y-1"><label className="text-[8px] font-black text-slate-400 uppercase tracking-widest ml-2">Categoría</label><select value={newMovement.categoria} onChange={e => setNewMovement({...newMovement, categoria: e.target.value})} className="w-full px-5 py-4 bg-slate-50 border-2 border-transparent focus:border-emerald-500 rounded-2xl font-black text-xs outline-none transition-all appearance-none">{(newMovement.tipo === 'Ingreso' ? categories.Ingreso : categories.Egreso).map(cat => <option key={cat} value={cat}>{cat}</option>)}</select></div>
+              <div className="space-y-1"><label className="text-[8px] font-black text-slate-400 uppercase tracking-widest ml-2">Monto</label><input type="number" step="0.01" value={newMovement.monto} onChange={e => setNewMovement({...newMovement, monto: e.target.value})} className="w-full px-5 py-4 bg-slate-50 border-2 border-transparent focus:border-emerald-500 rounded-2xl font-black text-lg outline-none transition-all" placeholder="0.00" required /></div>
+              <div className="space-y-1"><label className="text-[8px] font-black text-slate-400 uppercase tracking-widest ml-2">Descripción</label><textarea value={newMovement.descripcion} onChange={e => setNewMovement({...newMovement, descripcion: e.target.value})} className="w-full px-5 py-4 bg-slate-50 border-2 border-transparent focus:border-emerald-500 rounded-2xl font-bold text-[11px] outline-none transition-all" rows={3} placeholder="Detalle..." /></div>
+              <button disabled={isSaving} className={`w-full py-5 text-white rounded-[1.8rem] font-black text-[10px] uppercase tracking-widest shadow-xl flex items-center justify-center gap-2 transition-all active:scale-95 ${newMovement.tipo === 'Ingreso' ? 'bg-emerald-600' : 'bg-rose-600'}`}>{isSaving ? <Loader2 className="animate-spin" /> : <CheckCircle2 />} Guardar {newMovement.tipo}</button>
+           </form>
         </div>
-
-        {/* NETO FINAL */}
-        <div className={`p-6 rounded-[2rem] shadow-2xl text-white flex flex-col justify-between relative overflow-hidden ${totals.netoFinal >= 0 ? 'bg-slate-900' : 'bg-rose-700'}`}>
-           <div className="flex justify-between items-start mb-4">
-              <div className="p-3 bg-white/10 text-white rounded-2xl border border-white/10">
-                 <Scale size={20} />
-              </div>
-              <span className="text-[8px] font-black text-white/50 uppercase tracking-widest">Neto Final</span>
-           </div>
-           <h3 className="text-3xl font-black tracking-tighter">
-             $ {Number(totals.netoFinal).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-           </h3>
+        <div className="lg:col-span-8 space-y-4">
+           {isLoading ? (
+             <div className="flex flex-col items-center justify-center py-20 opacity-20">
+                <Loader2 className="animate-spin mb-4" size={40} />
+                <p className="text-[10px] font-black uppercase tracking-widest">Sincronizando caja...</p>
+             </div>
+           ) : movements.length === 0 ? (
+             <div className="bg-white/50 border-2 border-dashed border-black/5 rounded-[3rem] py-20 text-center">
+                <p className="text-[10px] font-black text-slate-300 uppercase tracking-widest">No hay movimientos registrados para hoy</p>
+             </div>
+           ) : (
+             <>
+               {movements.map(m => (
+                 <div key={m.id} className="bg-white p-6 rounded-[2rem] shadow-sm border border-black/5 flex items-center justify-between group hover:border-emerald-200 transition-all">
+                    <div><p className={`text-[9px] font-black uppercase tracking-widest ${m.tipo === 'Ingreso' ? 'text-emerald-500' : 'text-rose-400'}`}>{m.categoria}</p><h4 className="text-sm font-black text-slate-800 uppercase tracking-tight">{m.descripcion || 'Sin detalle'}</h4></div>
+                    <div className="flex items-center gap-4"><span className={`text-lg font-black tracking-tighter ${m.tipo === 'Ingreso' ? 'text-emerald-700' : 'text-rose-600'}`}>{m.tipo === 'Ingreso' ? '+' : '-'} $ {fN(Number(m.monto))}</span><button onClick={() => setConfirmDeleteId(m.id)} className="p-2.5 text-slate-200 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all opacity-0 group-hover:opacity-100"><Trash2 size={16} /></button></div>
+                 </div>
+               ))}
+             </>
+           )}
         </div>
       </div>
 
-      <div className="bg-white rounded-[2.5rem] shadow-xl border border-black/5 overflow-hidden">
-        <div className="p-6 border-b border-slate-50 flex items-center gap-3">
-          <ArrowLeftRight size={18} className="text-slate-400" />
-          <h4 className="text-[10px] font-black text-slate-900 uppercase tracking-widest">Cronología de Movimientos</h4>
-        </div>
-        
-        <div className="divide-y divide-slate-50">
-          {movements.map(m => (
-            <div key={m.id} className="p-6 flex items-center justify-between group hover:bg-slate-50/50 transition-all">
-               <div className="flex items-center gap-4">
-                  <div className={`p-3 rounded-2xl ${m.tipo === 'Ingreso' ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-500'}`}>
-                     {m.tipo === 'Ingreso' ? <ArrowUpCircle size={22}/> : <ArrowDownCircle size={22}/>}
-                  </div>
-                  <div>
-                     <p className={`text-[9px] font-black uppercase tracking-widest ${m.tipo === 'Ingreso' ? 'text-emerald-500' : 'text-rose-400'}`}>{m.categoria}</p>
-                     <h5 className="text-sm font-black text-slate-800 uppercase tracking-tight">{m.descripcion || 'Sin detalle'}</h5>
-                     <p className="text-[8px] font-bold text-slate-300 uppercase tracking-widest mt-0.5">{m.metodo_pago}</p>
-                  </div>
-               </div>
-               <div className="flex items-center gap-6">
-                  <div className="text-right">
-                     <span className={`text-lg font-black tracking-tighter ${m.tipo === 'Ingreso' ? 'text-emerald-700' : 'text-rose-600'}`}>
-                       {m.tipo === 'Ingreso' ? '+' : '-'} $ {Number(m.monto).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                     </span>
-                  </div>
-                  <button onClick={() => handleDelete(m.id)} className="p-2.5 text-slate-200 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all opacity-0 group-hover:opacity-100">
-                     <Trash2 size={16} />
-                  </button>
-               </div>
-            </div>
-          ))}
-
-          {movements.length === 0 && !isLoading && (
-            <div className="p-24 text-center">
-               <Scale size={48} className="mx-auto text-slate-100 mb-4" />
-               <p className="text-[10px] font-black text-slate-300 uppercase tracking-widest">No se registran movimientos para esta fecha</p>
-            </div>
-          )}
-
-          {isLoading && (
-            <div className="p-24 flex justify-center">
-               <Loader2 size={32} className="animate-spin text-slate-200" />
-            </div>
-          )}
-        </div>
-      </div>
+      <ConfirmDialog 
+        isOpen={confirmDeleteId !== null}
+        title="Eliminar Movimiento"
+        message="¿Seguro que desea borrar este registro de caja? El balance se recalculará inmediatamente."
+        onConfirm={executeDelete}
+        onCancel={() => setConfirmDeleteId(null)}
+      />
     </div>
   );
 };
 
-export default CashView;
+export default CajaView;
