@@ -190,7 +190,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const handleAddItem = () => {
     if (!selectedArtId || isLocked) return;
     if (selectedArtId === 'manual_blank') {
-      const newItem = { articleId: null, descripcion: 'NUEVO ÍTEM MANUAL...', cantidad: 1, bultos: '', costo_unitario: 0, total_costo: 0, categoria: 'MANUAL', isManual: true };
+      const newItem = { articleId: null, descripcion: 'NUEVO ÍTEM MANUAL...', cantidad: 1, bultos: 1, costo_unitario: 0, total_costo: 0, categoria: 'MANUAL', isManual: true };
       setItems(prev => consolidateItems([...prev, newItem]));
     } else {
       const art = artMap.get(selectedArtId);
@@ -219,18 +219,29 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     if (isLocked) return;
     const newItems = [...items];
     const it = { ...newItems[index] };
-    if (field === 'descripcion') { it.descripcion = value; it.isManual = true; } 
-    else {
+    
+    if (field === 'descripcion') { 
+      it.descripcion = value; 
+      it.isManual = true; 
+    } else {
       const rawVal = value === '' ? '' : Number(value);
       it[field] = rawVal;
+      
+      // Lógica de sincronización Bultos <-> Unidades
       if (it.articleId) {
         const art = artMap.get(String(it.articleId));
         const ub = Number(art?.unidad_bulto || 0);
         if (field === 'bultos' && ub > 0 && rawVal !== '') it.cantidad = Number(rawVal) * ub;
         else if (field === 'cantidad' && ub > 0 && rawVal !== '') it.bultos = (Number(rawVal) % ub === 0) ? Number(rawVal) / ub : '';
+      } else {
+        // Para carga manual sin artículo vinculado, asumimos relación 1:1 si se edita bultos
+        if (field === 'bultos' && rawVal !== '') it.cantidad = Number(rawVal);
+        else if (field === 'cantidad' && rawVal !== '') it.bultos = Number(rawVal);
       }
+      
       it.total_costo = Math.round((Number(it.cantidad) || 0) * (Number(it.costo_unitario) || 0) * 100) / 100;
     }
+    
     newItems[index] = it;
     setItems(newItems);
     setIsDirty(true);
@@ -366,7 +377,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
                     <input value={it.descripcion} onChange={e => updateItem(idx, 'descripcion', e.target.value)} disabled={isLocked} className="w-full font-black text-sm uppercase outline-none bg-transparent text-slate-800" />
                   </div>
                 </div>
-                {/* AJUSTADO: Se amplió el ancho lg:w-[650px] y el espaciado para evitar cortes de texto */}
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4 w-full lg:w-[650px]">
                   <div className="bg-slate-50 p-3 rounded-2xl text-center border border-slate-100 flex flex-col items-center"><p className="text-[10px] font-black text-slate-400 mb-1 uppercase">Bultos</p><input type="text" value={it.bultos} onChange={e => updateItem(idx, 'bultos', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" /></div>
                   <div className="bg-slate-50 p-3 rounded-2xl text-center border border-slate-100 flex flex-col items-center"><p className="text-[10px] font-black text-slate-400 mb-1 uppercase">Unidades</p><input type="text" value={it.cantidad} onChange={e => updateItem(idx, 'cantidad', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" /></div>
