@@ -2,13 +2,11 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Wallet, TrendingUp, TrendingDown, DollarSign, Plus, 
   Calendar, Trash2, ArrowUpCircle, ArrowDownCircle, RefreshCw, Loader2,
-  CheckCircle2, ShoppingCart, AlertCircle, Scale, Edit2, XCircle
-} from 'lucide-react';
+  CheckCircle2, ShoppingCart, AlertCircle, Scale, Edit2, XCircle} from 'lucide-react';
 import ConfirmDialog from './ConfirmDialog';
 
 const getArgentinaDate = () => {
-  return new Intl.DateTimeFormat('sv-SE', { 
-    timeZone: 'America/Argentina/Buenos_Aires' 
+  return new Intl.DateTimeFormat('sv-SE', {     timeZone: 'America/Argentina/Buenos_Aires' 
   }).format(new Date());
 };
 
@@ -61,19 +59,27 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [], addToast }) => {
   useEffect(() => { loadMovements(); }, [selectedDate]);
 
   const totals = useMemo(() => {
+    // Calculate income from caja movements
     const cashTotals = movements.reduce((acc, m) => {
       if (m.tipo === 'Ingreso') acc.ingresos += Number(m.monto);
       else acc.egresos += Number(m.monto);
       return acc;
     }, { ingresos: 0, egresos: 0 });
     
-    // Ahora solo consideramos ingresos manuales para el balance de caja
+    // Calculate income from sales (presupuestos) for the selected date
+    const salesIncome = (budgets || [])
+      .filter((b: any) => String(b.fecha || '').split(' ')[0] === selectedDate && b.estado !== 'Anulado')
+      .reduce((acc: number, curr: any) => acc + (Number(curr.total) || 0), 0);
+    
+    // Total income is cash income + sales income
+    const totalIngresos = cashTotals.ingresos + salesIncome;
+    
     return { 
-      ingresos: cashTotals.ingresos, 
+      ingresos: totalIngresos, 
       egresos: cashTotals.egresos, 
-      balance: cashTotals.ingresos - cashTotals.egresos 
+      balance: totalIngresos - cashTotals.egresos 
     };
-  }, [movements]);
+  }, [movements, budgets, selectedDate]);
 
   const handleAddMovement = async (e: React.FormEvent) => {
     e.preventDefault();
