@@ -171,6 +171,9 @@ const App: React.FC = () => {
         
         // Agrupar items por proveedor
         const itemsByProvider = payload.items.reduce((acc: any, item: any) => {
+          // NUEVO: Filtro para NO cargar artículos con saldo negativo al pedido de proveedor
+          if (Number(item.cantidad) < 0) return acc;
+
           const nombreProv = item.proveedor || "Sin Proveedor";
           if (!acc[nombreProv]) acc[nombreProv] = [];
           
