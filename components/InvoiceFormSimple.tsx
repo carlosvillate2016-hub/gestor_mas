@@ -342,45 +342,50 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
 
           <div className="space-y-4 pb-32">
             {items.map((it, idx) => (
-              <div key={idx} draggable onDragStart={() => handleDragStart(idx)} onDragOver={(e) => handleDragOver(e, idx)} onDragEnd={() => setDraggedIndex(null)} className={`bg-white p-5 rounded-[2rem] shadow-sm border flex flex-col lg:flex-row items-center gap-6 group transition-all ${draggedIndex === idx ? 'opacity-30 scale-95 border-emerald-500' : ''}`}>
-                <div className="flex w-full lg:w-auto items-center gap-4">
-                    <GripVertical size={24} className="text-slate-300 cursor-grab shrink-0" />
+              <div key={idx} draggable onDragStart={() => handleDragStart(idx)} onDragOver={(e) => handleDragOver(e, idx)} onDragEnd={() => setDraggedIndex(null)} className={`bg-white p-5 rounded-[2rem] shadow-sm border flex flex-col items-stretch group transition-all ${draggedIndex === idx ? 'opacity-30 scale-95 border-emerald-500' : ''}`}>
+                
+                {/* FILA 1: ARRASTRE, DESCRIPCIÓN Y ELIMINAR */}
+                <div className="flex items-start gap-4 mb-4">
+                    <GripVertical size={24} className="text-slate-300 cursor-grab shrink-0 mt-2" />
                     <div className="flex-1">
-                        <p className="text-[10px] font-black text-slate-400 uppercase mb-1">Producto</p>
+                        <p className="text-[9px] font-black text-slate-400 uppercase mb-1">Producto / Detalle Completo</p>
                         <textarea 
                           value={it.descripcion} 
                           onChange={e => updateItemField(idx, 'descripcion', e.target.value)} 
                           disabled={isLocked} 
                           rows={2}
-                          className="w-full font-black text-sm uppercase bg-transparent outline-none text-slate-800 resize-none py-1" 
+                          className="w-full font-black text-sm uppercase bg-slate-50 p-3 rounded-xl border border-transparent focus:border-emerald-200 outline-none text-slate-800 resize-none transition-all" 
+                          placeholder="Nombre del producto..."
                         />
                     </div>
+                    <button onClick={() => setItems(items.filter((_, i) => i !== idx))} disabled={isLocked} className="p-3 text-rose-300 hover:text-rose-500 hover:bg-rose-50 rounded-2xl transition-all shrink-0">
+                        <Trash2 size={20} />
+                    </button>
                 </div>
 
-                <div className="grid grid-cols-2 md:grid-cols-5 gap-4 w-full lg:w-[650px]">
-                    <div className="bg-slate-50 p-3 rounded-2xl text-center border border-slate-100">
-                        <p className="text-[10px] font-black text-slate-400 uppercase mb-1">Bultos</p>
+                {/* FILA 2: CONTROLES NUMÉRICOS */}
+                <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                    <div className="bg-slate-50/50 p-2.5 rounded-xl text-center border border-slate-100">
+                        <p className="text-[8px] font-black text-slate-400 uppercase mb-1">Bultos</p>
                         <input type="text" value={it.bultos} onChange={e => updateItemField(idx, 'bultos', e.target.value)} className="w-full text-center font-black text-sm bg-transparent outline-none" />
                     </div>
-                    <div className="bg-slate-50 p-3 rounded-2xl text-center border border-slate-100">
-                        <p className="text-[10px] font-black text-slate-400 uppercase mb-1">Unid.</p>
+                    <div className="bg-slate-50/50 p-2.5 rounded-xl text-center border border-slate-100">
+                        <p className="text-[8px] font-black text-slate-400 uppercase mb-1">Unid.</p>
                         <input type="number" value={it.cantidad} onChange={e => updateItemField(idx, 'cantidad', e.target.value)} className="w-full text-center font-black text-sm bg-transparent outline-none" />
                     </div>
-                    <div className="bg-slate-50 p-3 rounded-2xl text-center border border-slate-100">
-                        <p className="text-[10px] font-black text-slate-400 uppercase mb-1">Desc.%</p>
+                    <div className="bg-slate-50/50 p-2.5 rounded-xl text-center border border-slate-100">
+                        <p className="text-[8px] font-black text-slate-400 uppercase mb-1">Desc.%</p>
                         <input type="number" value={it.descuento} onChange={e => updateItemField(idx, 'descuento', e.target.value)} className="w-full text-center font-black text-sm bg-transparent outline-none" />
                     </div>
-                    <div className="bg-slate-50 p-3 rounded-2xl text-center border border-slate-100">
-                        <p className="text-[10px] font-black text-slate-400 uppercase mb-1">Precio U.</p>
+                    <div className="bg-slate-50/50 p-2.5 rounded-xl text-center border border-slate-100">
+                        <p className="text-[8px] font-black text-slate-400 uppercase mb-1">Precio U.</p>
                         <input type="number" value={it.precioUnitario} onChange={e => updateItemField(idx, 'precioUnitario', e.target.value)} className="w-full text-center font-black text-sm bg-transparent outline-none" />
                     </div>
-                    <div className="bg-emerald-50 p-3 rounded-2xl text-center flex flex-col justify-center border border-emerald-100 col-span-2 md:col-span-1">
-                        <p className="text-[10px] font-black text-emerald-600 uppercase mb-1">Total</p>
+                    <div className="bg-emerald-50 p-2.5 rounded-xl text-center flex flex-col justify-center border border-emerald-100 col-span-2 md:col-span-1">
+                        <p className="text-[8px] font-black text-emerald-600 uppercase mb-0.5">Total</p>
                         <p className="font-black text-sm text-emerald-700">$ {formatCurrency(Number(it.totalLinea))}</p>
                     </div>
                 </div>
-                
-                <button onClick={() => setItems(items.filter((_, i) => i !== idx))} disabled={isLocked} className="p-3 text-rose-300 hover:text-rose-500 hover:bg-rose-50 rounded-2xl self-end lg:self-center transition-all"><Trash2 size={20} /></button>
               </div>
             ))}
           </div>

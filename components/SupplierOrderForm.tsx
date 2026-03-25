@@ -227,14 +227,12 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const rawVal = value === '' ? '' : Number(value);
       it[field] = rawVal;
       
-      // Lógica de sincronización Bultos <-> Unidades
       if (it.articleId) {
         const art = artMap.get(String(it.articleId));
         const ub = Number(art?.unidad_bulto || 0);
         if (field === 'bultos' && ub > 0 && rawVal !== '') it.cantidad = Number(rawVal) * ub;
         else if (field === 'cantidad' && ub > 0 && rawVal !== '') it.bultos = (Number(rawVal) % ub === 0) ? Number(rawVal) / ub : '';
       } else {
-        // Para carga manual sin artículo vinculado, asumimos relación 1:1 si se edita bultos
         if (field === 'bultos' && rawVal !== '') it.cantidad = Number(rawVal);
         else if (field === 'cantidad' && rawVal !== '') it.bultos = Number(rawVal);
       }
@@ -367,23 +365,47 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
           <div className="space-y-4 pb-32">
             {items.map((it, idx) => (
-              <div key={it.id || idx} draggable={true} onDragStart={() => handleDragStart(idx)} onDragOver={(e) => handleDragOver(e, idx)} onDragEnd={handleDragEnd} className={`bg-white p-5 rounded-[2.5rem] shadow-sm border border-black/5 transition-all flex flex-col lg:flex-row justify-between items-center gap-6 cursor-move active:cursor-grabbing ${draggedIndex === idx ? 'opacity-30 scale-95 border-emerald-500 ring-2 ring-emerald-200' : 'hover:border-emerald-200'}`}>
-                <div className="flex-1 w-full lg:w-auto flex items-center gap-4">
-                  <div className="p-3 bg-slate-50 rounded-2xl text-slate-300 group-hover:text-emerald-500 transition-colors"><GripVertical size={24} /></div>
+              <div key={it.id || idx} draggable={true} onDragStart={() => handleDragStart(idx)} onDragOver={(e) => handleDragOver(e, idx)} onDragEnd={handleDragEnd} className={`bg-white p-5 rounded-[2.5rem] shadow-sm border flex flex-col items-stretch cursor-move active:cursor-grabbing transition-all ${draggedIndex === idx ? 'opacity-30 scale-95 border-emerald-500 ring-2 ring-emerald-200' : 'hover:border-emerald-200'}`}>
+                
+                {/* FILA 1: ARRASTRE, CATEGORÍA, DESCRIPCIÓN Y ELIMINAR */}
+                <div className="flex items-start gap-4 mb-4">
+                  <div className="p-3 bg-slate-50 rounded-2xl text-slate-300 group-hover:text-emerald-500 transition-colors shrink-0 mt-2"><GripVertical size={24} /></div>
                   <div className="flex-1">
                     <div className="flex items-center gap-3 mb-1.5">
-                      <span className="text-[10px] font-black uppercase text-emerald-600 bg-emerald-50 px-3 py-1 rounded-lg border border-emerald-100">{it.categoria || 'S/C'}</span>
+                      <span className="text-[9px] font-black uppercase text-emerald-600 bg-emerald-50 px-3 py-1 rounded-lg border border-emerald-100">{it.categoria || 'S/C'}</span>
                     </div>
-                    <input value={it.descripcion} onChange={e => updateItem(idx, 'descripcion', e.target.value)} disabled={isLocked} className="w-full font-black text-sm uppercase outline-none bg-transparent text-slate-800" />
+                    <textarea 
+                      value={it.descripcion} 
+                      onChange={e => updateItem(idx, 'descripcion', e.target.value)} 
+                      disabled={isLocked} 
+                      rows={2}
+                      className="w-full font-black text-sm uppercase bg-slate-50 p-3 rounded-xl border border-transparent focus:border-emerald-200 outline-none text-slate-800 resize-none transition-all" 
+                    />
+                  </div>
+                  <button onClick={() => { setItems(items.filter((_, i) => i !== idx)); setIsDirty(true); }} disabled={isLocked} className="p-3 text-rose-300 hover:text-rose-500 hover:bg-rose-50 rounded-2xl transition-all shrink-0 mt-2">
+                    <Trash2 size={20} />
+                  </button>
+                </div>
+
+                {/* FILA 2: CONTROLES NUMÉRICOS */}
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  <div className="bg-slate-50/50 p-2.5 rounded-xl text-center border border-slate-100 flex flex-col items-center">
+                    <p className="text-[8px] font-black text-slate-400 mb-1 uppercase">Bultos</p>
+                    <input type="text" value={it.bultos} onChange={e => updateItem(idx, 'bultos', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" />
+                  </div>
+                  <div className="bg-slate-50/50 p-2.5 rounded-xl text-center border border-slate-100 flex flex-col items-center">
+                    <p className="text-[8px] font-black text-slate-400 mb-1 uppercase">Unidades</p>
+                    <input type="text" value={it.cantidad} onChange={e => updateItem(idx, 'cantidad', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" />
+                  </div>
+                  <div className="bg-slate-50/50 p-2.5 rounded-xl text-center border border-slate-100 flex flex-col items-center">
+                    <p className="text-[8px] font-black text-slate-400 mb-1 uppercase">Costo U.</p>
+                    <input type="number" value={it.costo_unitario} onChange={e => updateItem(idx, 'costo_unitario', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" />
+                  </div>
+                  <div className="bg-emerald-50 p-2.5 rounded-xl text-center flex flex-col items-center justify-center border border-emerald-100 col-span-2 md:col-span-1 min-w-[120px]">
+                    <p className="text-[8px] font-black text-emerald-600 mb-0.5 uppercase">Subtotal</p>
+                    <p className="font-black text-sm text-emerald-700 tracking-tighter">$ {Number(it.total_costo).toLocaleString('es-AR', {minimumFractionDigits: 2})}</p>
                   </div>
                 </div>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 w-full lg:w-[650px]">
-                  <div className="bg-slate-50 p-3 rounded-2xl text-center border border-slate-100 flex flex-col items-center"><p className="text-[10px] font-black text-slate-400 mb-1 uppercase">Bultos</p><input type="text" value={it.bultos} onChange={e => updateItem(idx, 'bultos', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" /></div>
-                  <div className="bg-slate-50 p-3 rounded-2xl text-center border border-slate-100 flex flex-col items-center"><p className="text-[10px] font-black text-slate-400 mb-1 uppercase">Unidades</p><input type="text" value={it.cantidad} onChange={e => updateItem(idx, 'cantidad', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" /></div>
-                  <div className="bg-slate-50 p-3 rounded-2xl text-center border border-slate-100 flex flex-col items-center"><p className="text-[10px] font-black text-slate-400 mb-1 uppercase">Costo U.</p><input type="number" value={it.costo_unitario} onChange={e => updateItem(idx, 'costo_unitario', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" /></div>
-                  <div className="bg-emerald-50 p-3 rounded-2xl text-center flex flex-col items-center justify-center border border-emerald-100 col-span-2 md:col-span-1 min-w-[120px]"><p className="text-[10px] font-black text-emerald-600 mb-1 uppercase">Subtotal</p><p className="font-black text-sm text-emerald-700 tracking-tighter">$ {Number(it.total_costo).toLocaleString('es-AR', {minimumFractionDigits: 2})}</p></div>
-                </div>
-                <button onClick={() => { setItems(items.filter((_, i) => i !== idx)); setIsDirty(true); }} disabled={isLocked} className="p-3 text-rose-300 hover:text-rose-500 hover:bg-rose-50 rounded-2xl transition-all self-end lg:self-center"><Trash2 size={20} /></button>
               </div>
             ))}
           </div>
