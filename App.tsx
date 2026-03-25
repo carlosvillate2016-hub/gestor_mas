@@ -132,11 +132,12 @@ const App: React.FC = () => {
       if (remainingItems.length === 0) {
         await safeFetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
       } else {
-        const newTotal = remainingItems.reduce((sum: number, i: any) => sum + (Number(i.totalLinea || i.total_costo) || 0), 0);
+        // CORRECCIÓN: Para un pedido a proveedor, debemos usar total_costo, NO totalLinea (que es precio de venta)
+        const newTotal = remainingItems.reduce((sum: number, i: any) => sum + (Number(i.total_costo || i.totalLinea || 0)), 0);
         await safeFetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...order, items: remainingItems, total: newTotal })
+          body: JSON.stringify({ ...order, items: remainingItems, total: Math.round(newTotal * 100) / 100 })
         });
       }
     }
@@ -146,7 +147,6 @@ const App: React.FC = () => {
     if (!session?.admin_id) return;
     setIsSyncing(true);
     try {
-      // 1. Si es un presupuesto y tiene ID (es una edición), limpiamos los pedidos actuales antes de guardar
       const isBudget = (table === 'presupuestos' || table === 'presupuesto');
       const budgetId = payload.presupuesto_id || payload.id;
       
@@ -154,7 +154,6 @@ const App: React.FC = () => {
         await cleanupOrdersFromBudget(budgetId);
       }
 
-      // 2. Guardar el presupuesto (o cualquier otra entidad)
       const result = await safeFetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, { 
         method: 'POST', 
         headers: { 'Content-Type': 'application/json' }, 
@@ -163,17 +162,13 @@ const App: React.FC = () => {
       
       if (result.error) throw new Error(result.error);
 
-      // 3. Si es presupuesto y NO está anulado, regeneramos los pedidos de compra
       if (isBudget && payload.estado !== 'Anulado' && (payload.tipo === 'Venta' || payload.tipo === 'Presupuesto')) {
         
         const pId = result.last_id || budgetId;
         const targetDate = payload.fecha || getArgentinaDate();
         
-        // Agrupar items por proveedor
         const itemsByProvider = payload.items.reduce((acc: any, item: any) => {
-          // Filtro para NO cargar artículos con saldo negativo al pedido de proveedor
-          if (Number(item.cantidad) < 0) return acc;
-
+          // Ya no filtramos negativos: permitimos que resten del pedido al proveedor
           const nombreProv = item.proveedor || "Sin Proveedor";
           if (!acc[nombreProv]) acc[nombreProv] = [];
           
@@ -210,7 +205,7 @@ const App: React.FC = () => {
                 ? JSON.parse(existingOrder.items) 
                 : (Array.isArray(existingOrder.items) ? existingOrder.items : []);
             } catch(e) { currentOrderItems = []; }
-            // Filtrar cualquier item previo de este mismo presupuesto (doble seguridad)
+            
             const itemsFromOtherSources = currentOrderItems.filter((it: any) => 
               Number(it.origin_presupuesto_id) !== Number(pId)
             );
@@ -219,7 +214,6 @@ const App: React.FC = () => {
             finalItems = newItemsFromThisBudget;
           }
 
-          // Consolidar items duplicados en el pedido
           const mergedItemsMap = new Map();
           finalItems.forEach(it => {
             const key = it.articleId ? `id_${it.articleId}` : `desc_${it.descripcion.trim().toUpperCase()}`;
@@ -227,12 +221,11 @@ const App: React.FC = () => {
               const existing = mergedItemsMap.get(key);
               existing.cantidad = Number(existing.cantidad) + Number(it.cantidad);
               
-              // CORRECCIÓN: Sumar bultos directamente del origen, no recalcular por unidad_bulto maestro
-              // Esto asegura que la cantidad de bultos en el pedido sea idéntica a la suma de los presupuestos.
               const b1 = (it.bultos === '' || it.bultos === null) ? 0 : Number(it.bultos);
               const b2 = (existing.bultos === '' || existing.bultos === null) ? 0 : Number(existing.bultos);
               const sumBultos = b1 + b2;
-              existing.bultos = sumBultos > 0 ? sumBultos : '';
+              // Permitimos 0 o negativo si es una devolución
+              existing.bultos = sumBultos;
 
               existing.total_costo = Math.round(existing.cantidad * Number(existing.costo_unitario) * 100) / 100;
             } else {
@@ -249,7 +242,7 @@ const App: React.FC = () => {
             admin_id: session.admin_id,
             proveedor: nombreProv,       
             items: consolidatedItems,       
-            total: totalConsolidado,
+            total: Math.round(totalConsolidado * 100) / 100,
             fecha: targetDate,
             presupuesto_id: pId,
             estado: 'Pendiente', 
