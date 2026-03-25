@@ -119,7 +119,8 @@ const GenericTable: React.FC<GenericTableProps> = ({
       const term = searchTerm.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
       result = result.filter(row => {
         const searchFields = [
-          row.descripcion, row.categoria, row.razon_social, row.nombre_comercial,           row.nombre, row.cliente, row.direccion, row.proveedor_direccion, 
+          row.descripcion, row.categoria, row.razon_social, row.nombre_comercial, 
+          row.nombre, row.cliente, row.direccion, row.proveedor_direccion, 
           row.localidad, row.empresa, row.proveedor
         ];
         return searchFields.some(field => {
@@ -217,7 +218,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
             {beforeDateContent}
             {enableDateFilter && onDateChange && (
               <div className="relative flex-1 min-w-[130px] md:flex-none md:w-40">
-                <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-400" size={16} />
+                <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-300" size={16} />
                 <input type="date" value={selectedDate || ""} onChange={(e) => onDateChange(e.target.value)} className="w-full pl-9 pr-3 py-2.5 bg-black/20 border border-white/10 rounded-xl font-black text-[10px] outline-none text-white uppercase" />
               </div>
             )}
