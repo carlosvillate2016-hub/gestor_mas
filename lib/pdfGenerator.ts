@@ -1,6 +1,7 @@
 /* 
  * ATENTION DEVELOPER: Strictly modified Order PDF Generator.
  * - Removed automatic sorting to respect the UI item positions.
+ * - Adjusted table body line spacing to 0.3mm.
  */
 
 import jsPDF from 'jspdf';
@@ -113,7 +114,7 @@ export const generateOrderPDF = (orderOrOrders: any | any[], options: { printOnl
     const headers = ["PRODUCTO", "BULTO", "CANT", "PRECIO U.", "TOTAL"];
     headers.forEach((h, i) => d.text(h, colPos[i] + (colWidths[i] / 2), y + 6, { align: 'center' }));
 
-    y += tableHeaderHeight;
+    y += tableHeaderHeight + 0.3; // Espacio de 0.3mm entre cabecera y cuerpo
 
     return { y, colWidths, colPos };
   };
@@ -162,8 +163,6 @@ export const generateOrderPDF = (orderOrOrders: any | any[], options: { printOnl
     if (typeof rawItems === 'string') { try { rawItems = JSON.parse(rawItems); } catch (e) { rawItems = []; } }
     const itemsList = Array.isArray(rawItems) ? [...rawItems] : [];
     
-    // SE HA ELIMINADO EL ORDENAMIENTO AUTOMÁTICO PARA RESPETAR LA POSICIÓN DE LA UI
-
     let currentItemIdx = 0;
 
     while (currentItemIdx < itemsList.length || (orderIndex === 0 && currentItemIdx === 0)) {
@@ -171,7 +170,9 @@ export const generateOrderPDF = (orderOrOrders: any | any[], options: { printOnl
         const rowY = tableStartY + (i * rowH);
         doc.setDrawColor(DARK_APP_COLOR);
         doc.setLineWidth(0.1);
-        doc.line(MARGIN, rowY + rowH, PAGE_WIDTH - MARGIN, rowY + rowH);
+        
+        // Dibujar línea horizontal con espacio de 0.3mm respecto a los bordes verticales
+        doc.line(MARGIN + 0.3, rowY + rowH, PAGE_WIDTH - MARGIN - 0.3, rowY + rowH);
 
         const item = itemsList[currentItemIdx];
         if (item) {
