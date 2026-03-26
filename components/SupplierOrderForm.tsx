@@ -163,33 +163,31 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const desc = (item.descripcion || '').toUpperCase();
       const qty = Number(item.cantidad) || 0;
 
-      // 1. SALDO / ANTERIOR (Prioridad absoluta arriba)
+      // 1. SALDO / ANTERIOR (Prioridad absoluta arriba - basado en descripción)
       if (desc.includes('SALDO') || desc.includes('ANTERIOR')) return 10;
 
       // 5. NEGATIVOS (Al final de todo)
       if (qty < 0) return 10000;
 
-      // 4. DEVOLUCION (Arriba de negativos)
+      // 4. DEVOLUCION (Arriba de negativos - basado en descripción)
       if (desc.includes('DEVOLUCION')) return 9000;
 
-      // 3. ENTREGA / TRANSFERENCIA (Arriba de devoluciones)
+      // 3. ENTREGA / TRANSFERENCIA (Arriba de devoluciones - basado en descripción)
       if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 8000;
 
-      // 2. CATEGORÍAS (Análisis de 1ra y 2da palabra)
-      const itemWords2 = getFirstTwoWords(item.descripcion);
+      // 2. CATEGORÍAS (Uso exclusivo de las 2 primeras palabras de la CATEGORIA)
       const itemCat2 = getFirstTwoWords(item.categoria || '');
 
       for (let i = 0; i < categoryOrder.length; i++) {
         const catRef = categoryOrder[i].toUpperCase();
-        const catWords2 = getFirstTwoWords(catRef);
+        const catRefWords2 = getFirstTwoWords(catRef);
 
-        // Si las primeras dos palabras coinciden exactamente con la categoría de referencia
-        if (itemWords2 === catWords2 || itemCat2 === catWords2 || desc.startsWith(catRef)) {
+        if (itemCat2 === catRefWords2) {
           return 100 + i;
         }
       }
 
-      // Otros (entre categorías y entregas)
+      // Otros (si la categoría no coincide)
       return 5000;
     };
 
@@ -386,53 +384,61 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
               <div className="md:col-span-4 flex gap-2">
                 <button onClick={handleAddItem} disabled={!selectedArtId || isLocked} className="flex-1 py-4 bg-slate-900 text-emerald-400 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-xl active:scale-95 transition-all">Añadir</button>
                 <button onClick={handleSortByCategory} disabled={items.length < 2 || isLocked} className="px-5 py-4 bg-white/10 hover:bg-white/20 text-white rounded-xl active:scale-95 transition-all border border-white/20 flex items-center justify-center gap-2" title="Ordenar por Categoría">
+                   <span className="text-[10px] font-black uppercase hidden sm:block">Ordenar Categorías</span>
                    <ListFilter size={20} />
-                   <span className="text-[10px] font-black uppercase hidden sm:block">Ordenar</span>
                 </button>
               </div>
             </div>
           </div>
 
-          <div className="space-y-4 pb-32">
+          <div className="space-y-2 pb-32">
+            <div className="hidden lg:flex items-center gap-4 px-6 py-2 text-[10px] font-black text-slate-400 uppercase tracking-widest">
+               <div className="w-6" />
+               <div className="flex-1">Detalle / Producto</div>
+               <div className="w-16 text-center">Bultos</div>
+               <div className="w-16 text-center">Unid.</div>
+               <div className="w-24 text-center">Costo U.</div>
+               <div className="w-28 text-right">Subtotal</div>
+               <div className="w-10" />
+            </div>
+
             {items.map((it, idx) => (
-              <div key={it.id || idx} draggable={true} onDragStart={() => handleDragStart(idx)} onDragOver={(e) => handleDragOver(e, idx)} onDragEnd={handleDragEnd} className={`bg-white p-5 rounded-[2.5rem] shadow-sm border flex flex-col items-stretch cursor-move active:cursor-grabbing transition-all ${draggedIndex === idx ? 'opacity-30 scale-95 border-emerald-500 ring-2 ring-emerald-200' : 'hover:border-emerald-200'}`}>
+              <div key={it.id || idx} draggable={true} onDragStart={() => handleDragStart(idx)} onDragOver={(e) => handleDragOver(e, idx)} onDragEnd={handleDragEnd} className={`bg-white p-3 lg:px-6 lg:py-2 rounded-2xl lg:rounded-xl shadow-sm border flex flex-col lg:flex-row items-center gap-3 lg:gap-4 transition-all ${draggedIndex === idx ? 'opacity-30 scale-95 border-emerald-500' : 'border-black/5 hover:border-emerald-200'}`}>
                 
-                <div className="flex items-start gap-4 mb-4">
-                  <div className="p-3 bg-slate-50 rounded-2xl text-slate-300 group-hover:text-emerald-500 transition-colors shrink-0 mt-2"><GripVertical size={24} /></div>
-                  <div className="flex-1">
-                    <div className="flex items-center gap-3 mb-1.5">
-                      <span className="text-[9px] font-black uppercase text-emerald-600 bg-emerald-50 px-3 py-1 rounded-lg border border-emerald-100">{it.categoria || 'S/C'}</span>
+                <div className="flex flex-1 items-center gap-3 min-w-0">
+                    <GripVertical size={20} className="text-slate-300 cursor-grab shrink-0" />
+                    <div className="flex-1 min-w-0">
+                        <textarea 
+                          value={it.descripcion} 
+                          onChange={e => updateItem(idx, 'descripcion', e.target.value)} 
+                          disabled={isLocked} 
+                          rows={1}
+                          onInput={(e: any) => {
+                            e.target.style.height = 'auto';
+                            e.target.style.height = e.target.scrollHeight + 'px';
+                          }}
+                          className="w-full font-black text-xs lg:text-sm uppercase bg-transparent outline-none text-slate-800 resize-none py-1 scrollbar-hide block" 
+                        />
                     </div>
-                    <textarea 
-                      value={it.descripcion} 
-                      onChange={e => updateItem(idx, 'descripcion', e.target.value)} 
-                      disabled={isLocked} 
-                      rows={2}
-                      className="w-full font-black text-sm uppercase bg-slate-50 p-3 rounded-xl border border-transparent focus:border-emerald-200 outline-none text-slate-800 resize-none transition-all" 
-                    />
-                  </div>
-                  <button onClick={() => { setItems(items.filter((_, i) => i !== idx)); setIsDirty(true); }} disabled={isLocked} className="p-3 text-rose-300 hover:text-rose-500 hover:bg-rose-50 rounded-2xl transition-all shrink-0 mt-2">
-                    <Trash2 size={20} />
-                  </button>
                 </div>
 
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                  <div className="bg-slate-50/50 p-2.5 rounded-xl text-center border border-slate-100 flex flex-col items-center">
-                    <p className="text-[8px] font-black text-slate-400 mb-1 uppercase">Bultos</p>
-                    <input type="text" value={it.bultos} onChange={e => updateItem(idx, 'bultos', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" />
-                  </div>
-                  <div className="bg-slate-50/50 p-2.5 rounded-xl text-center border border-slate-100 flex flex-col items-center">
-                    <p className="text-[8px] font-black text-slate-400 mb-1 uppercase">Unidades</p>
-                    <input type="text" value={it.cantidad} onChange={e => updateItem(idx, 'cantidad', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" />
-                  </div>
-                  <div className="bg-slate-50/50 p-2.5 rounded-xl text-center border border-slate-100 flex flex-col items-center">
-                    <p className="text-[8px] font-black text-slate-400 mb-1 uppercase">Costo U.</p>
-                    <input type="number" value={it.costo_unitario} onChange={e => updateItem(idx, 'costo_unitario', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-sm bg-transparent outline-none" />
-                  </div>
-                  <div className="bg-emerald-50 p-2.5 rounded-xl text-center flex flex-col items-center justify-center border border-emerald-100 col-span-2 md:col-span-1 min-w-[120px]">
-                    <p className="text-[8px] font-black text-emerald-600 mb-0.5 uppercase">Subtotal</p>
-                    <p className="font-black text-sm text-emerald-700 tracking-tighter">$ {Number(it.total_costo).toLocaleString('es-AR', {minimumFractionDigits: 2})}</p>
-                  </div>
+                <div className="flex flex-wrap lg:flex-nowrap items-center justify-between lg:justify-end gap-2 lg:gap-4 w-full lg:w-auto shrink-0">
+                    <div className="flex items-center gap-1 w-[48%] lg:w-16">
+                        <span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Bult:</span>
+                        <input type="text" value={it.bultos} onChange={e => updateItem(idx, 'bultos', e.target.value)} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" />
+                    </div>
+                    <div className="flex items-center gap-1 w-[48%] lg:w-16">
+                        <span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Unid:</span>
+                        <input type="text" value={it.cantidad} onChange={e => updateItem(idx, 'cantidad', e.target.value)} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" />
+                    </div>
+                    <div className="flex items-center gap-1 w-[48%] lg:w-24">
+                        <span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Costo:</span>
+                        <input type="number" value={it.costo_unitario} onChange={e => updateItem(idx, 'costo_unitario', e.target.value)} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" />
+                    </div>
+                    <div className="w-[48%] lg:w-28 text-right pr-2">
+                        <p className="font-black text-xs lg:text-sm text-emerald-700">$ {fN(Number(it.total_costo))}</p>
+                    </div>
+                    <button onClick={() => { setItems(items.filter((_, i) => i !== idx)); setIsDirty(true); }} disabled={isLocked} className="p-2 text-rose-300 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-all shrink-0"><Trash2 size={16} /></button>
                 </div>
               </div>
             ))}
