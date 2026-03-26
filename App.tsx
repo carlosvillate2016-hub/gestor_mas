@@ -407,7 +407,7 @@ const App: React.FC = () => {
                 {currentView === ViewState.VENTAS && (
                   <GenericTable 
                     title="Ventas y Presupuestos" 
-                    columns={['Nombre Comercial', 'Dirección', 'Productos', 'Total', 'Fecha', 'Estado']} 
+                    columns={['Nombre Comercial', 'Dirección', 'Localidad', 'Total', 'Fecha', 'Estado']} 
                     data={data.budgets.filter((b: any) => String(b.fecha || '').split(' ')[0] === selectedVentaDate)} 
                     onAdd={() => setIsCreating(true)} 
                     onEdit={setEditingItem} 
@@ -421,7 +421,6 @@ const App: React.FC = () => {
                     showSearch={true} 
                     currentPage={currentPage} 
                     onPageChange={setCurrentPage} 
-                    renderCell={(item, col) => col === 'Productos' ? <DetallePedidoCell items={item.items} /> : undefined}
                     beforeDateContent={
                       <div className="bg-white/10 px-4 py-2 rounded-xl border border-white/10 backdrop-blur-md flex flex-col items-center justify-center min-w-[100px] mr-2">
                         <span className="text-[7px] font-black uppercase tracking-widest opacity-60">Total Día</span>
@@ -434,7 +433,7 @@ const App: React.FC = () => {
                 {currentView === ViewState.PEDIDOS && (
                   <GenericTable 
                     title="Pedidos Compra" 
-                    columns={['Nombre', 'Dirección', 'Productos', 'Total', 'Fecha', 'Estado']} 
+                    columns={['Nombre', 'Dirección', 'Localidad', 'Total', 'Fecha', 'Estado']} 
                     data={data.orders.filter((o: any) => String(o.fecha || '').split(' ')[0] === selectedOrderDate)} 
                     onEdit={setEditingItem} 
                     onDelete={(it) => handleDelete('pedidos', it.id)}
@@ -447,7 +446,6 @@ const App: React.FC = () => {
                     onSelectionChange={setSelectedOrderIds} 
                     currentPage={currentPage} 
                     onPageChange={setCurrentPage} 
-                    renderCell={(item, col) => col === 'Productos' ? <DetallePedidoCell items={item.items} /> : undefined}
                     beforeDateContent={
                       <div className="bg-white/10 px-4 py-2 rounded-xl border border-white/10 backdrop-blur-md flex flex-col items-center justify-center min-w-[100px] mr-2">
                         <span className="text-[7px] font-black uppercase tracking-widest opacity-60">Total Día</span>
