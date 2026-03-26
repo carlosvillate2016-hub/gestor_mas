@@ -46,6 +46,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const key = it.descripcion.trim().toUpperCase();
       if (map.has(key)) {
         const existing = map.get(key);
+        // Si el ítem ya existe, solo sumamos cantidades si NO es una edición manual pura
         existing.cantidad = Number(existing.cantidad) + Number(it.cantidad);
         const b1 = it.bultos === '' ? 0 : Number(it.bultos);
         const b2 = existing.bultos === '' ? 0 : Number(existing.bultos);
@@ -96,21 +97,25 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
       const mapped = loadedItems.map((it: any) => {
         const art = it.articleId ? artMap.get(String(it.articleId)) : null;
-        const costoCorrecto = Number(it.costo_unitario || art?.costo || 0);
+        
+        // CORRECCIÓN CRÍTICA: Respetar el valor guardado aunque sea 0, no hacer fallback al catálogo si existe en el ítem
+        const costoCorrecto = (it.costo_unitario !== undefined && it.costo_unitario !== null) 
+          ? Number(it.costo_unitario) 
+          : Number(art?.costo || 0);
 
         return {
           ...it,
           articleId: it.articleId || it.id || null,
           costo_unitario: costoCorrecto,
-          total_costo: Math.round(Number(it.cantidad || 0) * costoCorrecto * 100) / 100,
+          total_costo: it.total_costo !== undefined ? Number(it.total_costo) : Math.round(Number(it.cantidad || 0) * costoCorrecto * 100) / 100,
           cantidad: Number(it.cantidad || 0),
-          bultos: it.bultos === 0 ? '' : (it.bultos || ''),
+          bultos: (it.bultos === 0 || it.bultos === '0') ? '0' : (it.bultos || ''),
           categoria: it.categoria || art?.categoria || 'S/C',
           isManual: it.isManual || false
         };
       });
       
-      setItems(consolidateItems(mapped));
+      setItems(mapped); // Cargamos tal cual sin consolidar para no perder ediciones individuales
       setIsDirty(false);
     }
   }, [initialData, articles, artMap]);
@@ -162,32 +167,16 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     const getPriorityScore = (item: any) => {
       const desc = (item.descripcion || '').toUpperCase();
       const qty = Number(item.cantidad) || 0;
-
-      // 1. SALDO / ANTERIOR (Prioridad absoluta arriba - basado en descripción)
       if (desc.includes('SALDO') || desc.includes('ANTERIOR')) return 10;
-
-      // 5. NEGATIVOS (Al final de todo)
       if (qty < 0) return 10000;
-
-      // 4. DEVOLUCION (Arriba de negativos - basado en descripción)
       if (desc.includes('DEVOLUCION')) return 9000;
-
-      // 3. ENTREGA / TRANSFERENCIA (Arriba de devoluciones - basado en descripción)
       if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 8000;
-
-      // 2. CATEGORÍAS (Uso exclusivo de las 2 primeras palabras de la CATEGORIA)
       const itemCat2 = getFirstTwoWords(item.categoria || '');
-
       for (let i = 0; i < categoryOrder.length; i++) {
         const catRef = categoryOrder[i].toUpperCase();
         const catRefWords2 = getFirstTwoWords(catRef);
-
-        if (itemCat2 === catRefWords2) {
-          return 100 + i;
-        }
+        if (itemCat2 === catRefWords2) return 100 + i;
       }
-
-      // Otros (si la categoría no coincide)
       return 5000;
     };
 
@@ -219,25 +208,13 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     if (!selectedArtId || isLocked) return;
     if (selectedArtId === 'manual_blank') {
       const newItem = { articleId: null, descripcion: 'NUEVO ÍTEM MANUAL...', cantidad: 1, bultos: 1, costo_unitario: 0, total_costo: 0, categoria: 'MANUAL', isManual: true };
-      setItems(prev => consolidateItems([...prev, newItem]));
+      setItems(prev => [...prev, newItem]);
     } else {
       const art = artMap.get(selectedArtId);
       if (!art) return;
-      const existingIdx = items.findIndex(it => (it.articleId && String(it.articleId) === String(selectedArtId)) || (it.descripcion.trim().toUpperCase() === art.descripcion.trim().toUpperCase()));
-      if (existingIdx > -1) {
-        const newItems = [...items];
-        const it = { ...newItems[existingIdx] };
-        const ub = Number(art.unidad_bulto || 1);
-        it.cantidad = Number(it.cantidad) + ub;
-        it.bultos = (it.bultos === '' ? 0 : Number(it.bultos)) + 1;
-        it.total_costo = Math.round(it.cantidad * it.costo_unitario * 100) / 100;
-        newItems[existingIdx] = it;
-        setItems(newItems);
-      } else {
-        const ub = Number(art.unidad_bulto || 1);
-        const newItem = { articleId: art.id, descripcion: art.descripcion, cantidad: ub, bultos: 1, costo_unitario: Number(art.costo || 0), total_costo: Math.round(ub * Number(art.costo || 0) * 100) / 100, categoria: (art.categoria || 'S/C').toUpperCase(), isManual: false };
-        setItems(prev => consolidateItems([...prev, newItem]));
-      }
+      const ub = Number(art.unidad_bulto || 1);
+      const newItem = { articleId: art.id, descripcion: art.descripcion, cantidad: ub, bultos: 1, costo_unitario: Number(art.costo || 0), total_costo: Math.round(ub * Number(art.costo || 0) * 100) / 100, categoria: (art.categoria || 'S/C').toUpperCase(), isManual: true }; // Marcamos como manual para protegerlo
+      setItems(prev => [...prev, newItem]);
     }
     setSelectedArtId('');
     setIsDirty(true);
@@ -248,9 +225,11 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     const newItems = [...items];
     const it = { ...newItems[index] };
     
+    // Al modificar cualquier campo, marcamos el ítem como manual para protegerlo de recalculos automáticos
+    it.isManual = true;
+
     if (field === 'descripcion') { 
       it.descripcion = value; 
-      it.isManual = true; 
     } else {
       const rawVal = value === '' ? '' : Number(value);
       it[field] = rawVal;
@@ -260,9 +239,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         const ub = Number(art?.unidad_bulto || 0);
         if (field === 'bultos' && ub > 0 && rawVal !== '') it.cantidad = Number(rawVal) * ub;
         else if (field === 'cantidad' && ub > 0 && rawVal !== '') it.bultos = (Number(rawVal) % ub === 0) ? Number(rawVal) / ub : '';
-      } else {
-        if (field === 'bultos' && rawVal !== '') it.cantidad = Number(rawVal);
-        else if (field === 'cantidad' && rawVal !== '') it.bultos = Number(rawVal);
       }
       
       it.total_costo = Math.round((Number(it.cantidad) || 0) * (Number(it.costo_unitario) || 0) * 100) / 100;
@@ -347,7 +323,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
                 />
               </div>
               {showProviderResults && !isLocked && (
-                <div className="absolute left-0 right-0 top-full mt-2 z-[150] bg-white rounded-xl shadow-2xl border border-slate-100 max-h-[200px] overflow-y-auto scrollbar-hide">
+                <div className="absolute left-0 right-0 top-full mt-1 z-[150] bg-white rounded-xl shadow-2xl border border-slate-100 max-h-[200px] overflow-y-auto scrollbar-hide">
                   {filteredProviders.map((p: any) => (
                     <button key={p.id} onClick={() => selectProvider(p)} className="w-full text-left p-4 hover:bg-emerald-50 border-b border-slate-50 flex flex-col gap-1 transition-colors">
                       <span className="text-[11px] font-black uppercase text-slate-700">{p.razon_social}</span>
