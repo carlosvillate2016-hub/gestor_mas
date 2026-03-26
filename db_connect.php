@@ -8,7 +8,7 @@ $host = '127.0.0.1';
 $db   = 'u573652235_gestor_mas';
 $user = 'u573652235_gestor';
 // Se utiliza la contraseña correcta definida en la configuración del servidor
-$pass = 'Jesus1980eduardo'; 
+$pass = 'W:Fr5B|7y7i'; 
 $port = 3306;
 $charset = 'utf8mb4';
 
