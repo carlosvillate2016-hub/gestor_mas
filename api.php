@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v143) - ENHANCED MAPPING & SECURITY
+ * GESTOR_MAS - API Bridge (v146) - INTELLIGENT TABLE MAPPING
  */
 ob_start();
 error_reporting(E_ALL);
@@ -40,12 +40,15 @@ $providedAdminId = $_GET['admin_id'] ?? $input['admin_id'] ?? '';
 try {
     if (!file_exists('db_connect.php')) throw new Exception("Archivo db_connect.php no encontrado.");
     require_once 'db_connect.php';
-    if (!isset($pdo)) throw new Exception("Error de conexión a la base de datos.");
+    if (!isset($pdo)) {
+        $msg = isset($database_connection_error) ? $database_connection_error : "No se pudo establecer conexión.";
+        throw new Exception("Error de base de datos: $msg");
+    }
 
     // --- ACCIONES PÚBLICAS ---
 
     if ($action === 'test') {
-        sendJson(["status" => "online", "v" => 143]);
+        sendJson(["status" => "online", "v" => 146, "db" => "connected"]);
     }
 
     if ($action === 'get_administradores') {
@@ -57,17 +60,14 @@ try {
         $email = trim($input['email'] ?? '');
         $pass = trim($input['password'] ?? '');
         
-        if (empty($email) || empty($pass)) {
-            sendJson(["error" => "Email y contraseña son requeridos"], 400);
-        }
+        if (empty($email) || empty($pass)) sendJson(["error" => "Campos requeridos"], 400);
 
         $stmt = $pdo->prepare("SELECT * FROM usuarios WHERE email = ? OR username = ? LIMIT 1");
         $stmt->execute([$email, $email]);
         $user = $stmt->fetch();
         
         if ($user) {
-            $isValid = ($pass === $user['password']) || (password_verify($pass, $user['password']));
-            if ($isValid) {
+            if ($pass === $user['password'] || password_verify($pass, $user['password'])) {
                 unset($user['password']);
                 sendJson($user);
             }
@@ -75,60 +75,50 @@ try {
         sendJson(["error" => "Credenciales incorrectas."], 401);
     }
 
-    if ($action === 'signup') {
-        $email = trim($input['email'] ?? '');
-        $pass = trim($input['password'] ?? '');
-        $nombre = trim($input['nombre'] ?? '');
-        $rol = $input['rol'] ?? 'Vendedor';
-        $admin_code = trim($input['admin_code'] ?? '');
-        $admin_id_asignado = $input['admin_id_asignado'] ?? '';
-
-        if (empty($email) || empty($pass) || empty($nombre)) throw new Exception("Campos obligatorios vacíos.");
-
-        // Validación de código para nuevos administradores
-        if ($rol === 'Administrador') {
-            if ($admin_code !== 'GESTOR2025') {
-                throw new Exception("Código de verificación de Administrador incorrecto.");
-            }
-        } else {
-            if (empty($admin_id_asignado)) throw new Exception("Debe seleccionar un administrador para vincular su cuenta.");
-        }
-
-        $stmt = $pdo->prepare("SELECT id FROM usuarios WHERE email = ?");
-        $stmt->execute([$email]);
-        if ($stmt->fetch()) throw new Exception("El email ya está registrado.");
-
-        $adminId = ($rol === 'Administrador') ? substr(md5(uniqid($email, true)), 0, 12) : $admin_id_asignado;
-        
-        $stmt = $pdo->prepare("INSERT INTO usuarios (admin_id, username, email, password, nombre, rol) VALUES (?, ?, ?, ?, ?, ?)");
-        $stmt->execute([$adminId, $email, $email, $pass, $nombre, $rol]);
-        sendJson(["status" => "success", "admin_id" => $adminId]);
-    }
-
     // --- ACCIONES PRIVADAS ---
 
     $adminId = trim((string)$providedAdminId);
     if (empty($adminId)) throw new Exception("Sesión no válida.");
 
+    // Mapeo de sufijos (b904c8f47786 usa _n por defecto al no estar en la lista _j)
     $j_users = ['0ca6373096fdcc9b858b2edc942e0284', '1', '573652235', 'c2e0ab9bcd978e1560f67ec35772851dd880'];
     $suffix = in_array($adminId, $j_users) ? '_j' : '_n';
+
+    // Función para encontrar la tabla correcta (con sufijo o base)
+    $allTables = $pdo->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN);
+    function getRealTable($base, $suffix, $allTables) {
+        $target = $base . $suffix;
+        if (in_array($target, $allTables)) return $target;
+        if (in_array($base, $allTables)) return $base;
+        return $target; // Fallback al nombre con sufijo aunque no exista (para el error de SQL)
+    }
 
     $nameMap = [
         'articulos'=>'articulo', 'presupuestos'=>'presupuesto', 'pedidos'=>'pedidos', 
         'clientes'=>'clientes', 'proveedores'=>'proveedores', 'usuarios'=>'usuarios', 
         'agentes'=>'agentes', 'transportistas'=>'transportistas', 'empresa' => 'empresa', 'caja' => 'caja'
     ];
+    
     $baseName = $nameMap[$baseTable] ?? $baseTable;
     $dynamicTables = ['articulo', 'presupuesto', 'pedidos', 'clientes', 'proveedores'];
-    $tableName = in_array($baseName, $dynamicTables) ? ($baseName . $suffix) : $baseName;
+    
+    if (in_array($baseName, $dynamicTables)) {
+        $tableName = getRealTable($baseName, $suffix, $allTables);
+    } else {
+        $tableName = $baseName;
+    }
 
     if ($action === 'sync_all') {
         $syncMap = [
             'agents' => 'agentes', 'transporters' => 'transportistas', 
-            'clients' => 'clientes' . $suffix, 'providers' => 'proveedores' . $suffix, 
-            'articles' => 'articulo' . $suffix, 'budgets' => 'presupuesto' . $suffix, 
-            'orders' => 'pedidos' . $suffix, 'users' => 'usuarios', 'empresa' => 'empresa'
+            'clients' => getRealTable('clientes', $suffix, $allTables),
+            'providers' => getRealTable('proveedores', $suffix, $allTables),
+            'articles' => getRealTable('articulo', $suffix, $allTables),
+            'budgets' => getRealTable('presupuesto', $suffix, $allTables),
+            'orders' => getRealTable('pedidos', $suffix, $allTables),
+            'users' => 'usuarios', 'empresa' => 'empresa'
         ];
+        
         $res = [];
         foreach ($syncMap as $key => $t) {
             try {
@@ -139,9 +129,12 @@ try {
                 if (in_array('admin_id', $cols)) { $sql .= " AND admin_id = ?"; $params[] = $adminId; }
                 $idF = in_array('id', $cols) ? 'id' : (in_array('presupuesto_id', $cols) ? 'presupuesto_id' : '');
                 if ($idF) $sql .= " ORDER BY `$idF` DESC";
-                $stmt = $pdo->prepare($sql); $stmt->execute($params);
+                $stmt = $pdo->prepare($sql);
+                $stmt->execute($params);
                 $res[$key] = ["data" => $stmt->fetchAll() ?: []];
-            } catch (Exception $e) { $res[$key] = ["data" => [], "error" => "Tabla $t no disponible"]; }
+            } catch (Exception $e) { 
+                $res[$key] = ["data" => [], "error" => $e->getMessage()]; 
+            }
         }
         sendJson($res);
     }
@@ -152,7 +145,7 @@ try {
         $idField = in_array('id', $validCols) ? 'id' : (in_array('presupuesto_id', $validCols) ? 'presupuesto_id' : 'admin_id');
 
         $idVal = $input[$idField] ?? $input['id'] ?? null;
-        $isUpdate = ($idVal !== null && $idVal !== '' && $idVal !== 'null' && $idVal !== 'undefined');
+        $isUpdate = ($idVal !== null && $idVal !== '' && $idVal !== 'null');
 
         $dataToSet = [];
         $inputLower = array_change_key_case($input, CASE_LOWER);
@@ -162,24 +155,8 @@ try {
             if ($colLower === strtolower($idField) || $colLower === 'created_at' || $colLower === 'updated_at') continue;
             if ($colLower === 'admin_id') { $dataToSet[$col] = $adminId; continue; }
 
-            if ($baseName === 'pedidos') {
-                if ($colLower === 'proveedor' && isset($input['proveedor'])) { $dataToSet[$col] = $input['proveedor']; continue; }
-                if ($colLower === 'proveedor' && isset($input['cliente'])) { $dataToSet[$col] = $input['cliente']; continue; }
-                if ($colLower === 'proveedor_id' && isset($input['cliente_id'])) { $dataToSet[$col] = $input['cliente_id']; continue; }
-                if ($colLower === 'proveedor_direccion' && isset($input['direccion'])) { $dataToSet[$col] = $input['direccion']; continue; }
-                if ($colLower === 'proveedor_localidad' && isset($input['localidad'])) { $dataToSet[$col] = $input['localidad']; continue; }
-                if ($colLower === 'proveedor_telefono' && isset($input['telefono'])) { $dataToSet[$col] = $input['telefono']; continue; }
-                if ($colLower === 'articulos' && isset($input['items'])) { 
-                    $dataToSet[$col] = (is_array($input['items']) || is_object($input['items'])) ? json_encode($input['items']) : $input['items']; 
-                    continue; 
-                }
-            }
-
             if (array_key_exists($colLower, $inputLower)) {
                 $val = $inputLower[$colLower];
-                if (in_array($colLower, ['total', 'monto', 'costo', 'precio_venta', 'porcentaje', 'comision']) && is_string($val)) {
-                    $val = str_replace(',', '.', $val);
-                }
                 $dataToSet[$col] = (is_array($val) || is_object($val)) ? json_encode($val) : $val;
             }
         }
@@ -204,11 +181,13 @@ try {
     }
 
     if ($action === 'delete') {
+        $idD = $_GET['id'] ?? $input['id'] ?? null;
+        if (!$idD) throw new Exception("ID no proporcionado.");
+        
         $qCols = $pdo->query("DESCRIBE `$tableName` ");
         $validCols = $qCols->fetchAll(PDO::FETCH_COLUMN);
         $idField = in_array('id', $validCols) ? 'id' : (in_array('presupuesto_id', $validCols) ? 'presupuesto_id' : 'id');
-        $idD = $_GET['id'] ?? $input['id'] ?? null;
-        if (!$idD) throw new Exception("ID no proporcionado para eliminación.");
+        
         $sql = "DELETE FROM `$tableName` WHERE `$idField` = ?";
         $params = [$idD];
         if (in_array('admin_id', $validCols)) { $sql .= " AND admin_id = ?"; $params[] = $adminId; }
@@ -216,7 +195,7 @@ try {
         sendJson(["status" => "success"]);
     }
 
-    throw new Exception("Acción no reconocida: $action");
+    throw new Exception("Acción no reconocida.");
 
 } catch (Exception $e) { 
     sendJson(["error" => $e->getMessage()], 500); 
