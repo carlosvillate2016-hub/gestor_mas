@@ -136,7 +136,7 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, se
           {expandedMenus['CONFIGURACION'] && (
             <div className="space-y-1 px-3">
               <SubMenuItem label="Datos Empresa" view={ViewState.EMPRESA} icon={Building} />
-              <SubMenuItem label="Usuarios" view={ViewState.USUARIOS} icon={Users} />
+              {/* Ocultado el acceso a Usuarios */}
             </div>
           )}
 
