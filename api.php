@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v142) - ENHANCED MAPPING & DATA CLEANING
+ * GESTOR_MAS - API Bridge (v143) - ENHANCED MAPPING & SECURITY
  */
 ob_start();
 error_reporting(E_ALL);
@@ -45,7 +45,7 @@ try {
     // --- ACCIONES PÚBLICAS ---
 
     if ($action === 'test') {
-        sendJson(["status" => "online", "v" => 142]);
+        sendJson(["status" => "online", "v" => 143]);
     }
 
     if ($action === 'get_administradores') {
@@ -80,9 +80,19 @@ try {
         $pass = trim($input['password'] ?? '');
         $nombre = trim($input['nombre'] ?? '');
         $rol = $input['rol'] ?? 'Vendedor';
+        $admin_code = trim($input['admin_code'] ?? '');
         $admin_id_asignado = $input['admin_id_asignado'] ?? '';
 
         if (empty($email) || empty($pass) || empty($nombre)) throw new Exception("Campos obligatorios vacíos.");
+
+        // Validación de código para nuevos administradores
+        if ($rol === 'Administrador') {
+            if ($admin_code !== 'GESTOR2025') {
+                throw new Exception("Código de verificación de Administrador incorrecto.");
+            }
+        } else {
+            if (empty($admin_id_asignado)) throw new Exception("Debe seleccionar un administrador para vincular su cuenta.");
+        }
 
         $stmt = $pdo->prepare("SELECT id FROM usuarios WHERE email = ?");
         $stmt->execute([$email]);
@@ -103,7 +113,6 @@ try {
     $j_users = ['0ca6373096fdcc9b858b2edc942e0284', '1', '573652235', 'c2e0ab9bcd978e1560f67ec35772851dd880'];
     $suffix = in_array($adminId, $j_users) ? '_j' : '_n';
 
-    // Mapeo centralizado de nombres de tabla
     $nameMap = [
         'articulos'=>'articulo', 'presupuestos'=>'presupuesto', 'pedidos'=>'pedidos', 
         'clientes'=>'clientes', 'proveedores'=>'proveedores', 'usuarios'=>'usuarios', 
@@ -150,50 +159,27 @@ try {
 
         foreach ($validCols as $col) {
             $colLower = strtolower($col);
-            
-            // Saltamos campos automáticos
             if ($colLower === strtolower($idField) || $colLower === 'created_at' || $colLower === 'updated_at') continue;
-            
-            // REGLA 1: Forzar el admin_id de la sesión
-            if ($colLower === 'admin_id') {
-                $dataToSet[$col] = $adminId; 
-                continue;
-            }
+            if ($colLower === 'admin_id') { $dataToSet[$col] = $adminId; continue; }
 
-            // REGLA 2: Mapeo de Venta -> Pedido (Nombres de columnas proveedor_xxx)
             if ($baseName === 'pedidos') {
-                // Prioridad 1: Si enviamos 'proveedor' directamente (nuevo código)
-                if ($colLower === 'proveedor' && isset($input['proveedor'])) { 
-                    $dataToSet[$col] = $input['proveedor']; 
-                    continue; 
-                }
-                // Prioridad 2: Si no hay proveedor pero hay cliente (viejo código)
-                if ($colLower === 'proveedor' && isset($input['cliente'])) { 
-                    $dataToSet[$col] = $input['cliente']; 
-                    continue; 
-                }
-
+                if ($colLower === 'proveedor' && isset($input['proveedor'])) { $dataToSet[$col] = $input['proveedor']; continue; }
+                if ($colLower === 'proveedor' && isset($input['cliente'])) { $dataToSet[$col] = $input['cliente']; continue; }
                 if ($colLower === 'proveedor_id' && isset($input['cliente_id'])) { $dataToSet[$col] = $input['cliente_id']; continue; }
                 if ($colLower === 'proveedor_direccion' && isset($input['direccion'])) { $dataToSet[$col] = $input['direccion']; continue; }
                 if ($colLower === 'proveedor_localidad' && isset($input['localidad'])) { $dataToSet[$col] = $input['localidad']; continue; }
                 if ($colLower === 'proveedor_telefono' && isset($input['telefono'])) { $dataToSet[$col] = $input['telefono']; continue; }
-                
-                // Mapeo de items si la columna se llama articulos
                 if ($colLower === 'articulos' && isset($input['items'])) { 
                     $dataToSet[$col] = (is_array($input['items']) || is_object($input['items'])) ? json_encode($input['items']) : $input['items']; 
                     continue; 
                 }
             }
 
-            // REGLA 3: Datos directos (presupuesto_id, total, fecha, items, etc.)
             if (array_key_exists($colLower, $inputLower)) {
                 $val = $inputLower[$colLower];
-                
-                // Limpieza de números (coma por punto) para evitar rechazo de MySQL
                 if (in_array($colLower, ['total', 'monto', 'costo', 'precio_venta', 'porcentaje', 'comision']) && is_string($val)) {
                     $val = str_replace(',', '.', $val);
                 }
-
                 $dataToSet[$col] = (is_array($val) || is_object($val)) ? json_encode($val) : $val;
             }
         }
@@ -204,25 +190,14 @@ try {
             $sql = "UPDATE `$tableName` SET " . implode(", ", $sets) . " WHERE `$idField` = ?";
             $params[] = $idVal;
             if (in_array('admin_id', $validCols)) { $sql .= " AND admin_id = ?"; $params[] = $adminId; }
-            
             $stmt = $pdo->prepare($sql);
-            $success = $stmt->execute($params);
-            if (!$success) {
-                $errorInfo = $stmt->errorInfo();
-                sendJson(["error" => "Error en UPDATE SQL: " . $errorInfo[2], "sql" => $sql], 500);
-            }
+            $stmt->execute($params);
             $finalId = $idVal;
         } else {
             $cols = array_keys($dataToSet);
             $sql = "INSERT INTO `$tableName` (`" . implode("`, `", $cols) . "`) VALUES (" . implode(", ", array_fill(0, count($cols), "?")) . ")";
             $stmt = $pdo->prepare($sql);
-            $success = $stmt->execute(array_values($dataToSet));
-            
-            if (!$success) {
-                $errorInfo = $stmt->errorInfo();
-                sendJson(["error" => "Error en INSERT SQL: " . $errorInfo[2], "sql" => $sql], 500);
-            }
-            
+            $stmt->execute(array_values($dataToSet));
             $finalId = $pdo->lastInsertId();
         }
         sendJson(["status" => "success", "last_id" => $finalId]);
@@ -232,10 +207,8 @@ try {
         $qCols = $pdo->query("DESCRIBE `$tableName` ");
         $validCols = $qCols->fetchAll(PDO::FETCH_COLUMN);
         $idField = in_array('id', $validCols) ? 'id' : (in_array('presupuesto_id', $validCols) ? 'presupuesto_id' : 'id');
-        
         $idD = $_GET['id'] ?? $input['id'] ?? null;
         if (!$idD) throw new Exception("ID no proporcionado para eliminación.");
-
         $sql = "DELETE FROM `$tableName` WHERE `$idField` = ?";
         $params = [$idD];
         if (in_array('admin_id', $validCols)) { $sql .= " AND admin_id = ?"; $params[] = $adminId; }
