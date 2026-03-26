@@ -20,6 +20,7 @@ import CajaView from './components/CajaView';
 import ClientFollowUpView from './components/ClientFollowUpView';
 import PriceUpdatePanel from './components/PriceUpdatePanel';
 import BottomNav from './components/BottomNav';
+import DetallePedidoCell from './components/DetallePedidoCell';
 import { ViewState } from './types';
 import { Menu, RefreshCw, Loader2, LogOut, Printer, TrendingUp, DollarSign } from 'lucide-react';
 import { generateSalesPDF } from './lib/salesPdfGenerator';
@@ -132,7 +133,6 @@ const App: React.FC = () => {
       if (remainingItems.length === 0) {
         await safeFetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
       } else {
-        // CORRECCIÓN: Para un pedido a proveedor, debemos usar total_costo, NO totalLinea (que es precio de venta)
         const newTotal = remainingItems.reduce((sum: number, i: any) => sum + (Number(i.total_costo || i.totalLinea || 0)), 0);
         await safeFetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
           method: 'POST',
@@ -168,7 +168,6 @@ const App: React.FC = () => {
         const targetDate = payload.fecha || getArgentinaDate();
         
         const itemsByProvider = payload.items.reduce((acc: any, item: any) => {
-          // Ya no filtramos negativos: permitimos que resten del pedido al proveedor
           const nombreProv = item.proveedor || "Sin Proveedor";
           if (!acc[nombreProv]) acc[nombreProv] = [];
           
@@ -220,13 +219,9 @@ const App: React.FC = () => {
             if (mergedItemsMap.has(key)) {
               const existing = mergedItemsMap.get(key);
               existing.cantidad = Number(existing.cantidad) + Number(it.cantidad);
-              
               const b1 = (it.bultos === '' || it.bultos === null) ? 0 : Number(it.bultos);
               const b2 = (existing.bultos === '' || existing.bultos === null) ? 0 : Number(existing.bultos);
-              const sumBultos = b1 + b2;
-              // Permitimos 0 o negativo si es una devolución
-              existing.bultos = sumBultos;
-
+              existing.bultos = (b1 + b2) || '';
               existing.total_costo = Math.round(existing.cantidad * Number(existing.costo_unitario) * 100) / 100;
             } else {
               mergedItemsMap.set(key, { ...it });
@@ -412,7 +407,7 @@ const App: React.FC = () => {
                 {currentView === ViewState.VENTAS && (
                   <GenericTable 
                     title="Ventas y Presupuestos" 
-                    columns={['Nombre Comercial', 'Dirección', 'Teléfono', 'Localidad', 'Importe Total', 'Fecha de Modificación', 'Estado']} 
+                    columns={['Nombre Comercial', 'Dirección', 'Productos', 'Total', 'Fecha', 'Estado']} 
                     data={data.budgets.filter((b: any) => String(b.fecha || '').split(' ')[0] === selectedVentaDate)} 
                     onAdd={() => setIsCreating(true)} 
                     onEdit={setEditingItem} 
@@ -426,6 +421,7 @@ const App: React.FC = () => {
                     showSearch={true} 
                     currentPage={currentPage} 
                     onPageChange={setCurrentPage} 
+                    renderCell={(item, col) => col === 'Productos' ? <DetallePedidoCell items={item.items} /> : undefined}
                     beforeDateContent={
                       <div className="bg-white/10 px-4 py-2 rounded-xl border border-white/10 backdrop-blur-md flex flex-col items-center justify-center min-w-[100px] mr-2">
                         <span className="text-[7px] font-black uppercase tracking-widest opacity-60">Total Día</span>
@@ -438,7 +434,7 @@ const App: React.FC = () => {
                 {currentView === ViewState.PEDIDOS && (
                   <GenericTable 
                     title="Pedidos Compra" 
-                    columns={['Nombre', 'Dirección', 'Total', 'Fecha', 'Estado']} 
+                    columns={['Nombre', 'Dirección', 'Productos', 'Total', 'Fecha', 'Estado']} 
                     data={data.orders.filter((o: any) => String(o.fecha || '').split(' ')[0] === selectedOrderDate)} 
                     onEdit={setEditingItem} 
                     onDelete={(it) => handleDelete('pedidos', it.id)}
@@ -451,6 +447,7 @@ const App: React.FC = () => {
                     onSelectionChange={setSelectedOrderIds} 
                     currentPage={currentPage} 
                     onPageChange={setCurrentPage} 
+                    renderCell={(item, col) => col === 'Productos' ? <DetallePedidoCell items={item.items} /> : undefined}
                     beforeDateContent={
                       <div className="bg-white/10 px-4 py-2 rounded-xl border border-white/10 backdrop-blur-md flex flex-col items-center justify-center min-w-[100px] mr-2">
                         <span className="text-[7px] font-black uppercase tracking-widest opacity-60">Total Día</span>
