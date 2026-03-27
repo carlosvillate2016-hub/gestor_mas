@@ -29,6 +29,7 @@ const CompanyForm: React.FC<CompanyFormProps> = ({ session, addToast }) => {
     setIsLoading(true);
     try {
       const res = await fetch(`./api.php?action=fetch&table=empresa&admin_id=${session.admin_id}`);
+      if (!res.ok) throw new Error('Error al obtener datos');
       const data = await res.json();
       
       if (data.error) throw new Error(data.error);
@@ -47,7 +48,8 @@ const CompanyForm: React.FC<CompanyFormProps> = ({ session, addToast }) => {
         setIsEditing(true);
       }
     } catch (e) { 
-      console.error("Error al cargar datos de empresa:", e); 
+      console.error('Error cargando empresa:', e);
+      addToast('No se pudieron cargar los datos de la empresa', 'error');
     } finally { 
       setIsLoading(false); 
     }
@@ -63,13 +65,14 @@ const CompanyForm: React.FC<CompanyFormProps> = ({ session, addToast }) => {
         body: JSON.stringify(formData)
       });
       const result = await res.json();
-      if (result.error) throw new Error(result.error);
       
-      setIsEditing(false);
-      addToast("Datos de empresa actualizados correctamente.");
-      loadCompanyData();
+      if (result.error) throw new Error(result.error);
+            setIsEditing(false);
+      addToast('Datos de empresa actualizados correctamente.', 'success');
+      loadCompanyData(); // Refresh data after save
     } catch (e: any) { 
-      addToast("Error al guardar: " + e.message, "error"); 
+      console.error('Error al guardar empresa:', e);
+      addToast('Error al guardar: ' + e.message, 'error');
     } finally { 
       setIsSaving(false); 
     }
@@ -78,7 +81,9 @@ const CompanyForm: React.FC<CompanyFormProps> = ({ session, addToast }) => {
   if (isLoading) return (
     <div className="h-96 flex flex-col items-center justify-center gap-4">
       <Loader2 className="animate-spin text-emerald-600" size={48} />
-      <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Cargando perfil corporativo...</p>
+      <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+        Cargando perfil corporativo...
+      </p>
     </div>
   );
 
@@ -109,17 +114,14 @@ const CompanyForm: React.FC<CompanyFormProps> = ({ session, addToast }) => {
               type="text" 
               value={formData.nombre} 
               onChange={e => setFormData({...formData, nombre: e.target.value})} 
-              disabled={!isEditing} 
-              className="w-full px-6 py-5 rounded-[2rem] font-black text-sm outline-none border-2 border-slate-50 focus:border-emerald-500 disabled:bg-slate-50 disabled:text-slate-400 transition-all" 
-              placeholder="Nombre Comercial" 
-            />
+              disabled={!isEditing}               className="w-full px-6 py-5 rounded-[2rem] font-black text-sm outline-none border-2 border-slate-50 focus:border-emerald-500 disabled:bg-slate-50 disabled:text-slate-400 transition-all" 
+              placeholder="Nombre Comercial"             />
           </div>
           <div className="space-y-1">
             <label className="text-[9px] font-black text-slate-400 uppercase ml-4">Dirección</label>
             <input 
               type="text" 
-              value={formData.direccion} 
-              onChange={e => setFormData({...formData, direccion: e.target.value})} 
+              value={formData.direccion}               onChange={e => setFormData({...formData, direccion: e.target.value})} 
               disabled={!isEditing} 
               className="w-full px-6 py-5 rounded-[2rem] font-black text-sm outline-none border-2 border-slate-50 focus:border-emerald-500 disabled:bg-slate-50 disabled:text-slate-400 transition-all" 
               placeholder="Calle y Número" 
@@ -162,7 +164,9 @@ const CompanyForm: React.FC<CompanyFormProps> = ({ session, addToast }) => {
         {!isEditing && (
            <div className="flex items-center gap-3 p-6 bg-slate-50 rounded-[2rem] border border-black/5">
               <AlertCircle className="text-emerald-600" size={20} />
-              <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Los datos mostrados arriba se utilizan automáticamente en la generación de PDFs y reportes.</p>
+              <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">
+                Los datos mostrados arriba se utilizan automáticamente en la generación de PDFs y reportes.
+              </p>
            </div>
         )}
       </div>
