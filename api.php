@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v146) - INTELLIGENT TABLE MAPPING
+ * GESTOR_MAS - API Bridge (v147) - INTELLIGENT TABLE MAPPING + FETCH
  */
 ob_start();
 error_reporting(E_ALL);
@@ -48,7 +48,7 @@ try {
     // --- ACCIONES PÚBLICAS ---
 
     if ($action === 'test') {
-        sendJson(["status" => "online", "v" => 146, "db" => "connected"]);
+        sendJson(["status" => "online", "v" => 147, "db" => "connected"]);
     }
 
     if ($action === 'get_administradores') {
@@ -80,23 +80,24 @@ try {
     $adminId = trim((string)$providedAdminId);
     if (empty($adminId)) throw new Exception("Sesión no válida.");
 
-    // Mapeo de sufijos (b904c8f47786 usa _n por defecto al no estar en la lista _j)
+    // Mapeo de sufijos
     $j_users = ['0ca6373096fdcc9b858b2edc942e0284', '1', '573652235', 'c2e0ab9bcd978e1560f67ec35772851dd880'];
     $suffix = in_array($adminId, $j_users) ? '_j' : '_n';
 
-    // Función para encontrar la tabla correcta (con sufijo o base)
+    // Función para encontrar la tabla correcta
     $allTables = $pdo->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN);
     function getRealTable($base, $suffix, $allTables) {
         $target = $base . $suffix;
         if (in_array($target, $allTables)) return $target;
         if (in_array($base, $allTables)) return $base;
-        return $target; // Fallback al nombre con sufijo aunque no exista (para el error de SQL)
+        return $target;
     }
 
     $nameMap = [
         'articulos'=>'articulo', 'presupuestos'=>'presupuesto', 'pedidos'=>'pedidos', 
         'clientes'=>'clientes', 'proveedores'=>'proveedores', 'usuarios'=>'usuarios', 
-        'agentes'=>'agentes', 'transportistas'=>'transportistas', 'empresa' => 'empresa', 'caja' => 'caja'
+        'agentes'=>'agentes', 'transportistas'=>'transportistas', 'empresa' => 'empresa', 'caja' => 'caja',
+        'configuracion' => 'configuracion'
     ];
     
     $baseName = $nameMap[$baseTable] ?? $baseTable;
@@ -137,6 +138,18 @@ try {
             }
         }
         sendJson($res);
+    }
+
+    if ($action === 'fetch') {
+        $q = $pdo->query("DESCRIBE `$tableName` ");
+        $cols = $q->fetchAll(PDO::FETCH_COLUMN);
+        $sql = "SELECT * FROM `$tableName` WHERE 1=1";
+        $params = [];
+        if (in_array('admin_id', $cols)) { $sql .= " AND admin_id = ?"; $params[] = $adminId; }
+        
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        sendJson($stmt->fetchAll());
     }
 
     if ($action === 'save') {

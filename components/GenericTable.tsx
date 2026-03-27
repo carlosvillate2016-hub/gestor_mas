@@ -247,7 +247,9 @@ const GenericTable: React.FC<GenericTableProps> = ({
                 <div className="flex justify-between items-start mb-5 pb-4 border-b border-slate-50">
                   <div className="flex items-center gap-3 flex-1 min-w-0">
                     {enableSelection && <button onClick={() => toggleSelectRow(rowId)} className="text-emerald-600 shrink-0">{isSelected ? <CheckSquare size={26}/> : <Square size={26} className="text-slate-200"/>}</button>}
-                    <h3 className="font-black text-slate-800 uppercase text-sm leading-tight truncate">{findValueByColumnName(row, columns[0])}</h3>
+                    <h3 className="font-black text-slate-800 uppercase text-sm leading-tight">
+                      {findValueByColumnName(row, columns[0])}
+                    </h3>
                   </div>
                   <div className="flex gap-2 shrink-0 ml-2">
                     {status === 'Saldo Pasado' ? (
@@ -273,8 +275,8 @@ const GenericTable: React.FC<GenericTableProps> = ({
                     const customCell = renderCell ? renderCell(row, col) : undefined;
                     return (
                       <div key={cIdx} className="bg-slate-50/80 px-4 py-3 rounded-2xl border border-slate-100 flex items-center justify-between">
-                        <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{col}</span>
-                        <span className="text-[11px] font-black text-slate-700 uppercase">
+                        <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0 mr-4">{col}</span>
+                        <span className="text-[11px] font-black text-slate-700 uppercase text-right">
                           {customCell !== undefined ? customCell : formatCellValue(findValueByColumnName(row, col), col)}
                         </span>
                       </div>

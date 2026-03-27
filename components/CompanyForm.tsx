@@ -6,9 +6,10 @@ import {
 
 interface CompanyFormProps {
   session: any;
+  addToast: (msg: string, type?: 'success' | 'error') => void;
 }
 
-const CompanyForm: React.FC<CompanyFormProps> = ({ session }) => {
+const CompanyForm: React.FC<CompanyFormProps> = ({ session, addToast }) => {
   const [formData, setFormData] = useState({ 
     nombre: '', 
     direccion: '', 
@@ -27,7 +28,6 @@ const CompanyForm: React.FC<CompanyFormProps> = ({ session }) => {
   const loadCompanyData = async () => {
     setIsLoading(true);
     try {
-      // Ahora consultamos directamente la tabla 'empresa'
       const res = await fetch(`./api.php?action=fetch&table=empresa&admin_id=${session.admin_id}`);
       const data = await res.json();
       
@@ -44,7 +44,6 @@ const CompanyForm: React.FC<CompanyFormProps> = ({ session }) => {
         });
         setIsEditing(false);
       } else {
-        // Si no hay datos, habilitamos edición para el primer registro
         setIsEditing(true);
       }
     } catch (e) { 
@@ -58,7 +57,6 @@ const CompanyForm: React.FC<CompanyFormProps> = ({ session }) => {
     if (!session?.admin_id) return;
     setIsSaving(true);
     try {
-      // El payload ahora son las columnas directas
       const res = await fetch(`./api.php?action=save&table=empresa&admin_id=${session.admin_id}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -68,9 +66,10 @@ const CompanyForm: React.FC<CompanyFormProps> = ({ session }) => {
       if (result.error) throw new Error(result.error);
       
       setIsEditing(false);
-      alert("Datos de empresa actualizados correctamente en MySQL.");
+      addToast("Datos de empresa actualizados correctamente.");
+      loadCompanyData();
     } catch (e: any) { 
-      alert("Error al guardar: " + e.message); 
+      addToast("Error al guardar: " + e.message, "error"); 
     } finally { 
       setIsSaving(false); 
     }
@@ -91,7 +90,7 @@ const CompanyForm: React.FC<CompanyFormProps> = ({ session }) => {
             <Building size={32}/>
           </div>
           <div>
-            <h2 className="text-2xl font-black tracking-tighter uppercase">Perfil de Empresa MySQL</h2>
+            <h2 className="text-2xl font-black tracking-tighter uppercase">Perfil de Empresa</h2>
           </div>
         </div>
         <button 
