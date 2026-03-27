@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v147) - INTELLIGENT TABLE MAPPING + FETCH
+ * GESTOR_MAS - API Bridge (v148) - FIXED ADMIN_ID HANDLING IN SAVE
  */
 ob_start();
 error_reporting(E_ALL);
@@ -45,10 +45,8 @@ try {
         throw new Exception("Error de base de datos: $msg");
     }
 
-    // --- ACCIONES PÚBLICAS ---
-
-    if ($action === 'test') {
-        sendJson(["status" => "online", "v" => 147, "db" => "connected"]);
+    // --- ACCIONES PÚBLICAS ---    if ($action === 'test') {
+        sendJson(["status" => "online", "v" => 148, "db" => "connected"]);
     }
 
     if ($action === 'get_administradores') {
@@ -84,8 +82,7 @@ try {
     $j_users = ['0ca6373096fdcc9b858b2edc942e0284', '1', '573652235', 'c2e0ab9bcd978e1560f67ec35772851dd880'];
     $suffix = in_array($adminId, $j_users) ? '_j' : '_n';
 
-    // Función para encontrar la tabla correcta
-    $allTables = $pdo->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN);
+    // Función para encontrar la tabla correcta    $allTables = $pdo->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN);
     function getRealTable($base, $suffix, $allTables) {
         $target = $base . $suffix;
         if (in_array($target, $allTables)) return $target;
@@ -165,9 +162,15 @@ try {
 
         foreach ($validCols as $col) {
             $colLower = strtolower($col);
-            if ($colLower === strtolower($idField) || $colLower === 'created_at' || $colLower === 'updated_at') continue;
-            if ($colLower === 'admin_id') { $dataToSet[$col] = $adminId; continue; }
-
+            // Handle admin_id first: set it to session admin_id and skip input processing
+            if ($colLower === 'admin_id') {
+                $dataToSet[$col] = $adminId;
+                continue;
+            }
+            // Skip primary key column (if not admin_id) and system columns            if ($colLower === strtolower($idField) || $colLower === 'created_at' || $colLower === 'updated_at') {
+                continue;
+            }
+            // Process input fields
             if (array_key_exists($colLower, $inputLower)) {
                 $val = $inputLower[$colLower];
                 $dataToSet[$col] = (is_array($val) || is_object($val)) ? json_encode($val) : $val;
