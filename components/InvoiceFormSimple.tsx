@@ -364,7 +364,11 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                           onChange={e => updateItemField(idx, 'descripcion', e.target.value)} 
                           disabled={isLocked} 
                           rows={1}
-                          className="w-full font-black text-xs lg:text-sm uppercase bg-transparent outline-none text-slate-800 resize-none py-1 scrollbar-hide" 
+                          onInput={(e: any) => {
+                            e.target.style.height = 'auto';
+                            e.target.style.height = e.target.scrollHeight + 'px';
+                          }}
+                          className="w-full font-black text-xs lg:text-sm uppercase bg-transparent outline-none text-slate-800 resize-none py-1 scrollbar-hide block" 
                         />
                     </div>
                 </div>
