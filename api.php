@@ -51,7 +51,7 @@ try {
 
     // --- ACCIONES PÚBLICAS ---
     if ($action === 'test') {
-        sendJson(["status" => "online", "v" => 148, "db" => "connected"]);
+        sendJson(["status" => "online", "v" => 149, "db" => "connected"]);
     }
 
     if ($action === 'get_administradores') {
@@ -83,16 +83,17 @@ try {
         throw new Exception("Sesión no válida.");
     }
 
-    // Mapeo de sufijos: j_users son los admin_id que usan sufijo _j
+    // Mapeo de sufijos
     $j_users = ['0ca6373096fdcc9b858b2edc942e0284', '1', '573652235', 'c2e0ab9bcd978e1560f67ec35772851dd880'];
     $suffix = in_array($adminId, $j_users) ? '_j' : '_n';
 
-    // Función para obtener el nombre real de la tabla (con sufijo si aplica)
+    $allTables = $pdo->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN);
+
     function getRealTable($base, $suffix, $allTables) {
         $target = $base . $suffix;
         if (in_array($target, $allTables)) return $target;
         if (in_array($base, $allTables)) return $base;
-        return $target; // devolver el con sufijo por defecto
+        return $target;
     }
 
     $nameMap = [
@@ -109,14 +110,13 @@ try {
         'configuracion' => 'configuracion'
     ];
 
-    $allTables = $pdo->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN);
     $baseName = $nameMap[$baseTable] ?? $baseTable;
     $dynamicTables = ['articulo', 'presupuesto', 'pedidos', 'clientes', 'proveedores'];
 
     if (in_array($baseName, $dynamicTables)) {
         $tableName = getRealTable($baseName, $suffix, $allTables);
     } else {
-        $tableName = $baseName; // tablas globales no usan sufijo
+        $tableName = $baseName;
     }
 
     // --- SYNC ALL ---
@@ -135,8 +135,12 @@ try {
 
         $res = [];
         foreach ($syncMap as $key => $t) {
+            if (!in_array($t, $allTables)) {
+                $res[$key] = ["data" => []];
+                continue;
+            }
             try {
-                $q = $pdo->query("DESCRIBE `$t`");
+                $q = $pdo->query("DESCRIBE `$t` ");
                 $cols = $q->fetchAll(PDO::FETCH_COLUMN);
                 $sql = "SELECT * FROM `$t` WHERE 1=1";
                 $params = [];
@@ -145,9 +149,8 @@ try {
                     $params[] = $adminId;
                 }
                 $idF = in_array('id', $cols) ? 'id' : (in_array('presupuesto_id', $cols) ? 'presupuesto_id' : '');
-                if ($idF) {
-                    $sql .= " ORDER BY `$idF` DESC";
-                }
+                if ($idF) $sql .= " ORDER BY `$idF` DESC";
+                
                 $stmt = $pdo->prepare($sql);
                 $stmt->execute($params);
                 $res[$key] = ["data" => $stmt->fetchAll() ?: []];
@@ -160,7 +163,8 @@ try {
 
     // --- FETCH ---
     if ($action === 'fetch') {
-        $q = $pdo->query("DESCRIBE `$tableName`");
+        if (!in_array($tableName, $allTables)) sendJson([]);
+        $q = $pdo->query("DESCRIBE `$tableName` ");
         $cols = $q->fetchAll(PDO::FETCH_COLUMN);
         $sql = "SELECT * FROM `$tableName` WHERE 1=1";
         $params = [];
@@ -175,81 +179,76 @@ try {
 
     // --- SAVE ---
     if ($action === 'save') {
-        $qCols = $pdo->query("DESCRIBE `$tableName`");
+        if (!in_array($tableName, $allTables)) throw new Exception("La tabla $tableName no existe.");
+        
+        $qCols = $pdo->query("DESCRIBE `$tableName` ");
         $validCols = $qCols->fetchAll(PDO::FETCH_COLUMN);
 
-        // Determinar la columna de clave primaria para la tabla
-        $primaryKey = 'id'; // valor por defecto
+        // Determinar PK
+        $primaryKey = 'id';
         if ($tableName === 'empresa') {
-            // La tabla empresa usa auto-increment 'id' como PK
-            $primaryKey = 'id';
-        } elseif (in_array($tableName, ['articulo', 'presupuesto', 'pedidos', 'clientes', 'proveedores'])) {
-            // Estas tablas usan el admin_id con sufijo como parte de su PK
             $primaryKey = 'admin_id';
-        } elseif (in_array($tableName, $validCols)) {
-            // Si la tabla tiene una columna con el mismo nombre que la tabla (caso raro)
-            $primaryKey = $tableName;
+        } elseif (in_array('presupuesto_id', $validCols)) {
+            $primaryKey = 'presupuesto_id';
+        } elseif (in_array('id', $validCols)) {
+            $primaryKey = 'id';
         }
 
         $idVal = $input[$primaryKey] ?? $input['id'] ?? null;
-        $isUpdate = ($idVal !== null && $idVal !== '' && $idVal !== 'null');
+        
+        // Para 'empresa', siempre tratamos de ver si ya existe para ese admin_id
+        if ($tableName === 'empresa') {
+            $check = $pdo->prepare("SELECT 1 FROM empresa WHERE admin_id = ?");
+            $check->execute([$adminId]);
+            $isUpdate = (bool)$check->fetch();
+            $idVal = $adminId;
+        } else {
+            $isUpdate = ($idVal !== null && $idVal !== '' && $idVal !== 'null');
+        }
 
         $dataToSet = [];
         $inputLower = array_change_key_case($input, CASE_LOWER);
 
         foreach ($validCols as $col) {
             $colLower = strtolower($col);
-            // Forzar admin_id a la sesión actual (seguridad de nivel de fila)
             if ($colLower === 'admin_id') {
                 $dataToSet[$col] = $adminId;
                 continue;
             }
-            // Saltar columnas del sistema que no deben modificarse directamente            if (in_array($colLower, ['created_at', 'updated_at'])) {
-                continue;
-            }
-            // Capturar valores proporcionados por el usuario
+            if (in_array($colLower, ['created_at', 'updated_at'])) continue;
+            
             if (array_key_exists($colLower, $inputLower)) {
                 $val = $inputLower[$colLower];
-                $dataToSet[$col] = (is_array($val) || is_object($val))
-                    ? json_encode($val)
-                    : $val;
+                $dataToSet[$col] = (is_array($val) || is_object($val)) ? json_encode($val) : $val;
             }
         }
 
         if ($isUpdate) {
-            // ----- ACTUALIZAR -----
             $sets = [];
             $params = [];
             foreach ($dataToSet as $c => $v) {
+                if ($c === $primaryKey && $tableName !== 'empresa') continue;
                 $sets[] = "`$c` = ?";
                 $params[] = $v;
             }
             $sql = "UPDATE `$tableName` SET " . implode(", ", $sets) . " WHERE `$primaryKey` = ?";
             $params[] = $idVal;
-            // Condición adicional de admin_id para seguridad
-            if (in_array('admin_id', $validCols)) {
-                $sql .= " AND admin_id = ?";
-                $params[] = $adminId;
-            }
+            
             $stmt = $pdo->prepare($sql);
             $stmt->execute($params);
             $finalId = $idVal;
         } else {
-            // ----- INSERTAR -----
-            // Construir lista de columnas excluyendo la clave primaria
             $colList = [];
-            $valueList = [];
+            $params = [];
             foreach ($dataToSet as $c => $v) {
-                if ($c === $primaryKey) {
-                    continue; // Nunca insertar en la columna de clave primaria
-                }
+                if ($c === $primaryKey && $tableName !== 'empresa') continue;
                 $colList[] = "`$c`";
-                $valueList[] = "?";
+                $params[] = $v;
             }
             $sql = "INSERT INTO `$tableName` (" . implode(", ", $colList) . ") VALUES (" . implode(", ", array_fill(0, count($colList), "?")) . ")";
             $stmt = $pdo->prepare($sql);
-            $stmt->execute(array_values($dataToSet));
-            $finalId = $pdo->lastInsertId();
+            $stmt->execute($params);
+            $finalId = ($tableName === 'empresa') ? $adminId : $pdo->lastInsertId();
         }
 
         sendJson(["status" => "success", "last_id" => $finalId]);
@@ -258,22 +257,14 @@ try {
     // --- DELETE ---
     if ($action === 'delete') {
         $idD = $_GET['id'] ?? $input['id'] ?? null;
-        if ($idD === null) {
-            throw new Exception("ID no proporcionado.");
-        }
+        if ($idD === null) throw new Exception("ID no proporcionado.");
 
-        $qCols = $pdo->query("DESCRIBE `$tableName`");
+        $qCols = $pdo->query("DESCRIBE `$tableName` ");
         $validCols = $qCols->fetchAll(PDO::FETCH_COLUMN);
-
-        // Determinar la columna de clave primaria para la tabla
-        $primaryKey = 'id'; // valor por defecto
-        if ($tableName === 'empresa') {
-            $primaryKey = 'id';
-        } elseif (in_array($tableName, ['articulo', 'presupuesto', 'pedidos', 'clientes', 'proveedores'])) {
-            $primaryKey = 'admin_id';
-        } elseif (in_array($tableName, $validCols)) {
-            $primaryKey = $tableName;
-        }
+        
+        $primaryKey = 'id';
+        if ($tableName === 'empresa') $primaryKey = 'admin_id';
+        elseif (in_array('presupuesto_id', $validCols)) $primaryKey = 'presupuesto_id';
 
         $sql = "DELETE FROM `$tableName` WHERE `$primaryKey` = ?";
         $params = [$idD];
@@ -285,7 +276,7 @@ try {
         sendJson(["status" => "success"]);
     }
 
-    throw new Exception("Acción no reconocida.");
+    throw new Exception("Acción no reconocida: $action");
 } catch (Exception $e) {
     sendJson(["error" => $e->getMessage()], 500);
 }
