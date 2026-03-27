@@ -356,7 +356,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
             {items.map((it, idx) => (
               <div key={idx} draggable onDragStart={() => handleDragStart(idx)} onDragOver={(e) => handleDragOver(e, idx)} onDragEnd={() => setDraggedIndex(null)} className={`bg-white p-3 lg:px-6 lg:py-2 rounded-2xl lg:rounded-xl shadow-sm border flex flex-col lg:flex-row items-center gap-3 lg:gap-4 transition-all ${draggedIndex === idx ? 'opacity-30 scale-95 border-emerald-500' : 'border-black/5 hover:border-emerald-200'}`}>
                 
-                <div className="flex w-full lg:w-auto items-center gap-3">
+                <div className="flex w-full lg:flex-1 items-center gap-3 min-w-0">
                     <GripVertical size={20} className="text-slate-300 cursor-grab shrink-0" />
                     <div className="flex-1 min-w-0">
                         <textarea 
@@ -373,7 +373,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                     </div>
                 </div>
 
-                <div className="flex flex-wrap lg:flex-nowrap items-center justify-between lg:justify-end gap-2 lg:gap-4 w-full lg:flex-1">
+                <div className="flex flex-wrap lg:flex-nowrap items-center justify-between lg:justify-end gap-2 lg:gap-4 w-full lg:w-auto shrink-0">
                     <div className="flex items-center gap-1 w-[48%] lg:w-16">
                         <span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Bult:</span>
                         <input type="text" value={it.bultos} onChange={e => updateItemField(idx, 'bultos', e.target.value)} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" />
@@ -393,7 +393,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                     <div className="w-[70%] lg:w-28 text-right pr-2">
                         <p className="font-black text-xs lg:text-sm text-emerald-700">$ {formatCurrency(Number(it.totalLinea))}</p>
                     </div>
-                    <button onClick={() => setItems(items.filter((_, i) => i !== idx))} disabled={isLocked} className="p-2 text-rose-300 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-all shrink-0"><Trash2 size={16} /></button>
+                    <button onClick={() => { setItems(items.filter((_, i) => i !== idx)); setIsDirty(true); }} disabled={isLocked} className="p-2 text-rose-300 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-all shrink-0"><Trash2 size={16} /></button>
                 </div>
               </div>
             ))}
@@ -410,7 +410,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                     <div>
                         <span className="text-[10px] font-black text-blue-600 uppercase mb-1 block">Desc. Global</span>
                         <div className="flex items-center gap-1">
-                            <input type="number" value={formData.descuento_global} onChange={e => setFormData({...formData, descuento_global: Number(e.target.value), setIsDirty: true})} className="w-14 bg-transparent font-black text-xl text-blue-700 outline-none" />
+                            <input type="number" value={formData.descuento_global} onChange={e => { setFormData({...formData, descuento_global: Number(e.target.value)}); setIsDirty(true); }} className="w-14 bg-transparent font-black text-xl text-blue-700 outline-none" />
                             <span className="font-black text-blue-700">%</span>
                         </div>
                     </div>
