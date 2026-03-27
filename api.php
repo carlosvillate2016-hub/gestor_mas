@@ -1,7 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge (v148) - FIXED ADMIN_ID HANDLING IN SAVE
- */
+ * GESTOR_MAS - API Bridge (v148) - FIXED JSON RESPONSE & ADMIN_ID AS PRIMARY KEY */
 ob_start();
 error_reporting(E_ALL);
 ini_set('display_errors', 0);
@@ -41,11 +40,11 @@ try {
     if (!file_exists('db_connect.php')) throw new Exception("Archivo db_connect.php no encontrado.");
     require_once 'db_connect.php';
     if (!isset($pdo)) {
-        $msg = isset($database_connection_error) ? $database_connection_error : "No se pudo establecer conexión.";
-        throw new Exception("Error de base de datos: $msg");
+        sendJson(["error" => "No se pudo establecer conexión con la base de datos."], 500);
     }
 
-    // --- ACCIONES PÚBLICAS ---    if ($action === 'test') {
+    // --- ACCIONES PÚBLICAS ---
+    if ($action === 'test') {
         sendJson(["status" => "online", "v" => 148, "db" => "connected"]);
     }
 
@@ -74,7 +73,6 @@ try {
     }
 
     // --- ACCIONES PRIVADAS ---
-
     $adminId = trim((string)$providedAdminId);
     if (empty($adminId)) throw new Exception("Sesión no válida.");
 
@@ -82,7 +80,7 @@ try {
     $j_users = ['0ca6373096fdcc9b858b2edc942e0284', '1', '573652235', 'c2e0ab9bcd978e1560f67ec35772851dd880'];
     $suffix = in_array($adminId, $j_users) ? '_j' : '_n';
 
-    // Función para encontrar la tabla correcta    $allTables = $pdo->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN);
+    // Función para encontrar la tabla correcta
     function getRealTable($base, $suffix, $allTables) {
         $target = $base . $suffix;
         if (in_array($target, $allTables)) return $target;
@@ -106,6 +104,7 @@ try {
         $tableName = $baseName;
     }
 
+    // --- SYNC ALL ---
     if ($action === 'sync_all') {
         $syncMap = [
             'agents' => 'agentes', 'transporters' => 'transportistas', 
@@ -137,6 +136,7 @@ try {
         sendJson($res);
     }
 
+    // --- FETCH ---
     if ($action === 'fetch') {
         $q = $pdo->query("DESCRIBE `$tableName` ");
         $cols = $q->fetchAll(PDO::FETCH_COLUMN);
@@ -149,12 +149,19 @@ try {
         sendJson($stmt->fetchAll());
     }
 
+    // --- SAVE ---
     if ($action === 'save') {
         $qCols = $pdo->query("DESCRIBE `$tableName` ");
         $validCols = $qCols->fetchAll(PDO::FETCH_COLUMN);
-        $idField = in_array('id', $validCols) ? 'id' : (in_array('presupuesto_id', $validCols) ? 'presupuesto_id' : 'admin_id');
+        
+        // 👉 IMPORTANTE: Para la tabla 'empresa' el campo PK es 'admin_id', no 'id'
+        $primaryKey = ($tableName === 'empresa') ? 'admin_id' : 
+                      (in_array('id', $validCols) ? 'id' : 
+                      (in_array('presupuesto_id', $validCols) ? 'presupuesto_id' : null));
+        
+        if (!$primaryKey) throw new Exception("No se encontró la clave primaria de la tabla `$tableName`.");
 
-        $idVal = $input[$idField] ?? $input['id'] ?? null;
+        $idVal = $input[$primaryKey] ?? $input['id'] ?? null;
         $isUpdate = ($idVal !== null && $idVal !== '' && $idVal !== 'null');
 
         $dataToSet = [];
@@ -162,15 +169,16 @@ try {
 
         foreach ($validCols as $col) {
             $colLower = strtolower($col);
-            // Handle admin_id first: set it to session admin_id and skip input processing
+            // 👉 Siempre sobrescribimos admin_id con la sesión del usuario
             if ($colLower === 'admin_id') {
                 $dataToSet[$col] = $adminId;
                 continue;
             }
-            // Skip primary key column (if not admin_id) and system columns            if ($colLower === strtolower($idField) || $colLower === 'created_at' || $colLower === 'updated_at') {
+            // Saltamos columnas del sistema que no deben ser modificadas directamente
+            if (in_array($colLower, ['created_at', 'updated_at'])) {
                 continue;
             }
-            // Process input fields
+            // Procesamos los valores enviados
             if (array_key_exists($colLower, $inputLower)) {
                 $val = $inputLower[$colLower];
                 $dataToSet[$col] = (is_array($val) || is_object($val)) ? json_encode($val) : $val;
@@ -180,9 +188,12 @@ try {
         if ($isUpdate) {
             $sets = []; $params = [];
             foreach ($dataToSet as $c => $v) { $sets[] = "`$c` = ?"; $params[] = $v; }
-            $sql = "UPDATE `$tableName` SET " . implode(", ", $sets) . " WHERE `$idField` = ?";
+            $sql = "UPDATE `$tableName` SET " . implode(", ", $sets);
             $params[] = $idVal;
-            if (in_array('admin_id', $validCols)) { $sql .= " AND admin_id = ?"; $params[] = $adminId; }
+            if (in_array('admin_id', $validCols)) { 
+                $sql .= " AND admin_id = ?"; 
+                $params[] = $adminId; 
+            }
             $stmt = $pdo->prepare($sql);
             $stmt->execute($params);
             $finalId = $idVal;
@@ -202,11 +213,18 @@ try {
         
         $qCols = $pdo->query("DESCRIBE `$tableName` ");
         $validCols = $qCols->fetchAll(PDO::FETCH_COLUMN);
-        $idField = in_array('id', $validCols) ? 'id' : (in_array('presupuesto_id', $validCols) ? 'presupuesto_id' : 'id');
+        $primaryKey = ($tableName === 'empresa') ? 'admin_id' : 
+                      (in_array('id', $validCols) ? 'id' : 
+                      (in_array('presupuesto_id', $validCols) ? 'presupuesto_id' : null));
         
-        $sql = "DELETE FROM `$tableName` WHERE `$idField` = ?";
+        if (!$primaryKey) throw new Exception("No se encontró la clave primaria de la tabla `$tableName`.");
+        
+        $sql = "DELETE FROM `$tableName` WHERE `$primaryKey` = ?";
         $params = [$idD];
-        if (in_array('admin_id', $validCols)) { $sql .= " AND admin_id = ?"; $params[] = $adminId; }
+        if (in_array('admin_id', $validCols)) { 
+            $sql .= " AND admin_id = ?"; 
+            $params[] = $adminId; 
+        }
         $pdo->prepare($sql)->execute($params);
         sendJson(["status" => "success"]);
     }
@@ -214,6 +232,7 @@ try {
     throw new Exception("Acción no reconocida.");
 
 } catch (Exception $e) { 
+    // 👉 Aseguramos que siempre se envíe JSON válido, incluso en errores
     sendJson(["error" => $e->getMessage()], 500); 
 }
 ?>
