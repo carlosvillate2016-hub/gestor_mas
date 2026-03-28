@@ -3,148 +3,241 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Prueba API GESTOR_MAS - Diagnóstico Rápido</title>
+    <title>GESTOR_MAS - Diagnóstico Maestro</title>
     <style>
-        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 20px; background: #f0f2f5; color: #1c1e21; }
-        .container { max-width: 900px; margin: 0 auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); }
-        h1 { color: #059669; border-bottom: 2px solid #ecfdf5; padding-bottom: 10px; }
-        .test-section { margin: 20px 0; padding: 20px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; }
-        .test-section h3 { margin-top: 0; color: #374151; display: flex; justify-content: space-between; align-items: center; }
-        .success { color: #059669; font-weight: bold; }
-        .error { color: #dc2626; font-weight: bold; }
-        .warning { color: #d97706; font-weight: bold; }
-        .response { margin-top: 15px; padding: 15px; background: #1e293b; color: #34d399; border-radius: 8px; white-space: pre-wrap; font-family: 'Consolas', monospace; font-size: 12px; max-height: 400px; overflow-y: auto; border: 1px solid #334155; }
-        button { padding: 10px 20px; cursor: pointer; background: #059669; color: white; border: none; border-radius: 6px; font-weight: 600; transition: all 0.2s; }
-        button:hover { background: #047857; transform: translateY(-1px); }
-        button:disabled { background: #9ca3af; cursor: not-allowed; transform: none; }
-        input, select { padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; outline: none; }
-        input:focus, select:focus { border-color: #059669; ring: 2px #059669; }
-        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+        :root { --primary: #059669; --bg: #f8fafc; --card: #ffffff; --text: #1e293b; }
+        body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 20px; }
+        .container { max-width: 1100px; margin: 0 auto; }
+        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid var(--primary); padding-bottom: 15px; margin-bottom: 25px; }
+        .header h1 { margin: 0; color: var(--primary); font-size: 24px; text-transform: uppercase; letter-spacing: 1px; }
+        
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+        .card { background: var(--card); border-radius: 12px; padding: 20px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); border: 1px solid #e2e8f0; }
+        .card h3 { margin-top: 0; font-size: 16px; border-bottom: 1px solid #f1f5f9; padding-bottom: 10px; display: flex; justify-content: space-between; }
+        
+        .status-badge { padding: 4px 8px; border-radius: 6px; font-size: 11px; font-weight: bold; text-transform: uppercase; }
+        .status-ok { background: #dcfce7; color: #166534; }
+        .status-err { background: #fee2e2; color: #991b1b; }
+        
+        .btn { padding: 10px 16px; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 13px; transition: all 0.2s; width: 100%; margin-bottom: 10px; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-secondary { background: #3b82f6; color: white; }
+        .btn-dark { background: #1e293b; color: white; }
+        .btn-danger { background: #ef4444; color: white; }
+        .btn:hover { opacity: 0.9; transform: translateY(-1px); }
+        
+        pre { background: #0f172a; color: #38bdf8; padding: 15px; border-radius: 8px; font-size: 12px; overflow-x: auto; max-height: 300px; }
+        input, select { width: 100%; padding: 10px; margin-bottom: 10px; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box; }
+        
+        table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 10px; }
+        th, td { text-align: left; padding: 8px; border-bottom: 1px solid #f1f5f9; }
+        th { color: #64748b; text-transform: uppercase; }
+        
+        .loader { border: 3px solid #f3f3f3; border-top: 3px solid var(--primary); border-radius: 50%; width: 20px; height: 20px; animation: spin 1s linear infinite; display: inline-block; vertical-align: middle; margin-right: 10px; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .hidden { display: none; }
     </style>
 </head>
 <body>
-    <div class="container">
-        <h1>🔧 Panel de Diagnóstico GESTOR_MAS</h1>
 
-        <div class="test-section">
-            <h3>1. Estado de la API (Test Endpoint)</h3>
-            <button onclick="runTest('test')">Ejecutar Test</button>
-            <div id="test-result" class="response">Esperando ejecución...</div>
+<div class="container">
+    <div class="header">
+        <h1>🔧 GESTOR_MAS Diagnostic Console</h1>
+        <div id="global-status"><span class="status-badge status-ok">System Ready</span></div>
+    </div>
+
+    <div class="grid">
+        <!-- 1. API & CONEXIÓN -->
+        <div class="card">
+            <h3>1. Conectividad API <span id="api-v">v--</span></h3>
+            <button class="btn btn-primary" onclick="testAPI()">Probar Endpoint</button>
+            <button class="btn btn-secondary" onclick="checkDB()">Verificar Base de Datos</button>
+            <div id="api-res" class="hidden"><pre></pre></div>
         </div>
 
-        <div class="test-section">
-            <h3>2. Verificación de Base de Datos y Tablas</h3>
-            <p style="font-size: 13px; color: #6b7280;">Este test analiza la existencia de todas las tablas (_j, _n y globales).</p>
-            <button onclick="runTest('db')" style="background: #3b82f6;">Analizar Tablas</button>
-            <div id="db-result" class="response">Esperando ejecución...</div>
+        <!-- 2. LOGIN & SESIÓN -->
+        <div class="card">
+            <h3>2. Autenticación</h3>
+            <input type="text" id="log-user" placeholder="Email / Usuario" value="admin@test.com">
+            <input type="password" id="log-pass" placeholder="Contraseña" value="admin123">
+            <button class="btn btn-dark" onclick="testLogin()">Simular Login</button>
+            <div id="login-res" class="hidden"><pre></pre></div>
         </div>
 
-        <div class="test-section">
-            <h3>3. Prueba de Autenticación (Login)</h3>
-            <div class="grid">
-                <input type="email" id="login-email" placeholder="Email o Usuario" value="admin@test.com">
-                <input type="password" id="login-password" placeholder="Contraseña" value="admin123">
+        <!-- 3. INTEGRIDAD DE TABLAS -->
+        <div class="card" style="grid-column: span 2;">
+            <h3>3. Estado del Diccionario de Datos</h3>
+            <button class="btn btn-primary" onclick="scanTables()">Escanear Todas las Tablas</button>
+            <div id="tables-container">
+                <p style="color: #64748b; font-size: 13px;">Haga clic en escanear para verificar la estructura de la DB.</p>
             </div>
-            <button onclick="runTest('login')" style="background: #1e293b;">Probar Login</button>
-            <div id="login-result" class="response">Esperando ejecución...</div>
         </div>
 
-        <div class="test-section">
-            <h3>4. Prueba de Obtención de Datos (Fetch)</h3>
-            <div class="grid">
-                <select id="table-select">
-                    <optgroup label="Globales">
-                        <option value="usuarios">Usuarios</option>
-                        <option value="agentes">Agentes</option>
-                        <option value="transportistas">Transportistas</option>
-                        <option value="empresa">Empresa</option>
-                        <option value="caja">Caja</option>
-                    </optgroup>
-                    <optgroup label="Dinámicas (Auto-mapeo)">
-                        <option value="articulos">Artículos</option>
-                        <option value="clientes">Clientes</option>
-                        <option value="presupuestos">Ventas/Presupuestos</option>
-                        <option value="proveedores">Proveedores</option>
-                        <option value="pedidos">Pedidos Compra</option>
-                    </optgroup>
-                </select>
-                <input type="text" id="admin-id" placeholder="Admin ID (opcional)" value="">
-            </div>
-            <button onclick="runTest('fetch')" style="background: #7c3aed;">Consultar Tabla</button>
-            <div id="fetch-result" class="response">Esperando ejecución...</div>
+        <!-- 4. PRUEBA CRUD (SAVE/DELETE) -->
+        <div class="card">
+            <h3>4. Prueba de Escritura (CRUD)</h3>
+            <p style="font-size: 12px; color: #64748b;">Crea un registro temporal en 'caja' para validar PKs.</p>
+            <input type="text" id="crud-admin-id" placeholder="Admin ID para la prueba">
+            <button class="btn btn-secondary" onclick="testCRUD()">Ejecutar Ciclo CRUD</button>
+            <div id="crud-res" class="hidden"><pre></pre></div>
         </div>
 
-        <div class="test-section" style="background: #fffbeb; border-color: #fef3c7;">
-            <h3 style="color: #92400e;">📋 Guía de Resolución</h3>
-            <ul style="font-size: 13px; color: #92400e; line-height: 1.6;">
-                <li><b>Error 500 en Test:</b> Revisa los logs de PHP en Hostinger.</li>
-                <li><b>Tablas en ROJO:</b> Ejecuta el script SQL de reparación en phpMyAdmin.</li>
-                <li><b>Unknown column 'id':</b> La API v83 ya debería manejar esto automáticamente.</li>
-                <li><b>Contraseña incorrecta:</b> Verifica que la contraseña en la tabla <code>usuarios</code> no tenga espacios.</li>
-            </ul>
+        <!-- 5. CONSULTA MANUAL -->
+        <div class="card">
+            <h3>5. Explorador de Datos</h3>
+            <select id="exp-table">
+                <optgroup label="Globales">
+                    <option value="usuarios">Usuarios</option>
+                    <option value="agentes">Agentes</option>
+                    <option value="transportistas">Transportistas</option>
+                    <option value="empresa">Empresa</option>
+                    <option value="caja">Caja</option>
+                </optgroup>
+                <optgroup label="Dinámicas (Auto-mapeo)">
+                    <option value="articulos">Artículos</option>
+                    <option value="clientes">Clientes</option>
+                    <option value="presupuestos">Ventas</option>
+                    <option value="proveedores">Proveedores</option>
+                    <option value="pedidos">Pedidos</option>
+                </optgroup>
+            </select>
+            <input type="text" id="exp-admin-id" placeholder="Admin ID">
+            <button class="btn btn-dark" onclick="exploreData()">Consultar</button>
+            <div id="exp-res" class="hidden"><pre></pre></div>
         </div>
     </div>
 
-    <script>
-        const API_BASE = 'api.php';
+    <div class="card" style="margin-top: 20px; background: #fffbeb; border-color: #fef3c7;">
+        <h3 style="color: #92400e;">📋 Guía de Emergencia</h3>
+        <ul style="font-size: 13px; color: #92400e; line-height: 1.6;">
+            <li><b>Duplicate Entry:</b> Indica que se intentó insertar un ID que ya existe. La API v149 ya maneja esto ignorando el ID en INSERTs.</li>
+            <li><b>Unknown Column 'admin_id':</b> La tabla no fue creada con el script de reparación. Ejecute el SQL de <code>constants.tsx</code>.</li>
+            <li><b>Error 500:</b> Error fatal en PHP. Revise que <code>db_connect.php</code> tenga las credenciales correctas de Hostinger.</li>
+        </ul>
+    </div>
+</div>
 
-        async function runTest(testType) {
-            const button = event.target;
-            const resultDiv = document.getElementById(testType + '-result');
+<script>
+    const API = 'api.php';
 
-            button.disabled = true;
-            const originalText = button.textContent;
-            button.textContent = 'Procesando...';
-            resultDiv.innerHTML = '<span class="warning">⏳ Ejecutando prueba en el servidor...</span>';
+    async function call(url, options = {}) {
+        try {
+            const res = await fetch(url, options);
+            const text = await res.text();
+            try { return JSON.parse(text); } catch(e) { return { raw: text }; }
+        } catch(e) { return { error: e.message }; }
+    }
 
-            try {
-                let url, options = {};
+    function show(id, data) {
+        const el = document.getElementById(id);
+        el.classList.remove('hidden');
+        el.querySelector('pre').textContent = JSON.stringify(data, null, 2);
+    }
 
-                switch(testType) {
-                    case 'test':
-                        url = `${API_BASE}?action=test`;
-                        break;
-                    case 'db':
-                        url = 'diagnostico-completo.php';
-                        break;
-                    case 'login':
-                        const email = document.getElementById('login-email').value;
-                        const password = document.getElementById('login-password').value;
-                        url = `${API_BASE}?action=login`;
-                        options = {
-                            method: 'POST',
-                            headers: {'Content-Type': 'application/json'},
-                            body: JSON.stringify({email, password})
-                        };
-                        break;
-                    case 'fetch':
-                        const table = document.getElementById('table-select').value;
-                        const adminId = document.getElementById('admin-id').value;
-                        url = `${API_BASE}?action=fetch&table=${table}&admin_id=${adminId}`;
-                        break;
-                }
+    async function testAPI() {
+        const res = await call(`${API}?action=test`);
+        if(res.v) document.getElementById('api-v').textContent = `v${res.v}`;
+        show('api-res', res);
+    }
 
-                const response = await fetch(url, options);
-                const text = await response.text();
+    async function checkDB() {
+        const res = await call('diagnostico-completo.php');
+        show('api-res', { info: "Diagnóstico profundo ejecutado. Ver pestaña de red si no hay respuesta aquí.", status: "Check diagnostico-completo.php directamente para reporte HTML" });
+        window.open('diagnostico-completo.php', '_blank');
+    }
 
-                try {
-                    const data = JSON.parse(text);
-                    resultDiv.innerHTML = `<span class="success">✅ RESPUESTA JSON:</span>\n${JSON.stringify(data, null, 2)}`;
-                } catch (e) {
-                    if (text.includes('</h1>') || text.includes('</td>')) {
-                        resultDiv.innerHTML = `<span class="success">✅ REPORTE HTML RECIBIDO:</span>\n\n${text}`;
-                    } else {
-                        resultDiv.innerHTML = `<span class="error">❌ ERROR DE FORMATO (No es JSON):</span>\n\n${text}`;
-                    }
-                }
-
-            } catch (error) {
-                resultDiv.innerHTML = `<span class="error">❌ ERROR DE RED:</span>\n${error.message}`;
-            }
-
-            button.disabled = false;
-            button.textContent = originalText;
+    async function testLogin() {
+        const email = document.getElementById('log-user').value;
+        const password = document.getElementById('log-pass').value;
+        const res = await call(`${API}?action=login`, {
+            method: 'POST',
+            body: JSON.stringify({ email, password })
+        });
+        if(res.admin_id) {
+            document.getElementById('crud-admin-id').value = res.admin_id;
+            document.getElementById('exp-admin-id').value = res.admin_id;
         }
-    </script>
+        show('login-res', res);
+    }
+
+    async function scanTables() {
+        const container = document.getElementById('tables-container');
+        container.innerHTML = '<div class="loader"></div> Escaneando estructura...';
+        
+        // Usamos el script de diagnóstico profundo para obtener datos
+        const res = await fetch('diagnostico-cerebro.php');
+        const text = await res.text();
+        
+        let html = '<table><thead><tr><th>Tabla</th><th>Estado</th><th>Registros</th><th>admin_id</th></tr></thead><tbody>';
+        const lines = text.split('\n');
+        
+        lines.forEach(line => {
+            if(line.includes('[EXISTE]') || line.includes('[FALTA]')) {
+                const isOk = line.includes('[EXISTE]');
+                const parts = line.split('|');
+                const name = parts[0].replace('[EXISTE]', '').replace('[FALTA]', '').trim();
+                const admin = parts[1] ? parts[1].split(':')[1].trim() : '-';
+                const count = parts[2] ? parts[2].split(':')[1].trim() : '-';
+                
+                html += `<tr>
+                    <td><code>${name}</code></td>
+                    <td><span class="status-badge ${isOk ? 'status-ok' : 'status-err'}">${isOk ? 'OK' : 'FALTA'}</span></td>
+                    <td>${count}</td>
+                    <td>${admin}</td>
+                </tr>`;
+            }
+        });
+        
+        html += '</tbody></table>';
+        container.innerHTML = html;
+    }
+
+    async function testCRUD() {
+        const adminId = document.getElementById('crud-admin-id').value;
+        if(!adminId) return alert("Primero realice login para obtener un Admin ID");
+        
+        const resDiv = document.getElementById('crud-res');
+        resDiv.classList.remove('hidden');
+        const pre = resDiv.querySelector('pre');
+        pre.textContent = "Iniciando ciclo...\n";
+
+        // 1. SAVE
+        pre.textContent += "> Intentando INSERT en 'caja'...\n";
+        const saveRes = await call(`${API}?action=save&table=caja&admin_id=${adminId}`, {
+            method: 'POST',
+            body: JSON.stringify({
+                tipo: 'Ingreso',
+                categoria: 'TEST',
+                descripcion: 'REGISTRO DE PRUEBA DIAGNOSTICO',
+                monto: 1.0,
+                metodo_pago: 'Efectivo',
+                fecha: new Date().toISOString().split('T')[0]
+            })
+        });
+        pre.textContent += JSON.stringify(saveRes) + "\n";
+
+        if(saveRes.status === 'success') {
+            const newId = saveRes.last_id;
+            // 2. FETCH
+            pre.textContent += `> Verificando existencia de ID ${newId}...\n`;
+            const fetchRes = await call(`${API}?action=fetch&table=caja&admin_id=${adminId}`);
+            const found = fetchRes.find(i => i.id == newId);
+            pre.textContent += (found ? "✓ Encontrado" : "✗ No encontrado") + "\n";
+
+            // 3. DELETE
+            pre.textContent += `> Eliminando registro de prueba...\n`;
+            const delRes = await call(`${API}?action=delete&table=caja&id=${newId}&admin_id=${adminId}`);
+            pre.textContent += JSON.stringify(delRes) + "\n";
+        }
+    }
+
+    async function exploreData() {
+        const table = document.getElementById('exp-table').value;
+        const adminId = document.getElementById('exp-admin-id').value;
+        const res = await call(`${API}?action=fetch&table=${table}&admin_id=${adminId}`);
+        show('exp-res', res);
+    }
+</script>
+
 </body>
 </html>
