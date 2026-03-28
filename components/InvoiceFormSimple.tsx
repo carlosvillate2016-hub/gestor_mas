@@ -173,26 +173,57 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
 
   const handleInsertItem = () => {
     if (!selection.id || isLocked) return;
-    let newItem: any;
-    if (selection.id === 'manual_blank') {
-      newItem = { id: Date.now(), articleId: null, descripcion: 'CARGA MANUAL...', cantidad: 1, bultos: '', precioUnitario: 0, descuento: 0, totalLinea: 0, proveedor: 'MANUAL' };
+    
+    const isManual = selection.id === 'manual_blank';
+    const newQty = Number(selection.qty) || 0;
+    
+    // Buscar si ya existe el artículo en la lista (solo si no es manual y la cantidad es > 0)
+    const existingIdx = !isManual && newQty > 0 
+      ? items.findIndex(it => String(it.articleId) === String(selection.id) && Number(it.cantidad) > 0)
+      : -1;
+
+    if (existingIdx > -1) {
+      // SUMAR AL ITEM ACTUAL
+      const newItems = [...items];
+      const it = { ...newItems[existingIdx] };
+      const art = articles.find(a => String(a.id) === String(it.articleId));
+      const ub = Number(art?.unidad_bulto) || 0;
+      
+      it.cantidad = Number(it.cantidad) + newQty;
+      // Recalcular bultos si corresponde
+      if (ub > 0) {
+        it.bultos = (it.cantidad % ub === 0) ? it.cantidad / ub : '';
+      }
+      
+      const baseTotal = Number(it.cantidad) * Number(it.precioUnitario);
+      it.totalLinea = baseTotal * (1 - (Number(it.descuento) || 0) / 100);
+      
+      newItems[existingIdx] = it;
+      setItems(newItems);
     } else {
-      const art = articles.find(a => String(a.id) === selection.id);
-      if (!art) return;
-      const baseTotal = Number(selection.qty) * Number(selection.price);
-      newItem = { 
-        id: Date.now(), 
-        articleId: art.id, 
-        descripcion: art.descripcion, 
-        cantidad: Number(selection.qty), 
-        bultos: selection.bultos === '' ? '' : Number(selection.bultos), 
-        precioUnitario: Number(selection.price), 
-        descuento: Number(selection.disc), 
-        totalLinea: baseTotal * (1 - Number(selection.disc) / 100), 
-        proveedor: art.proveedor || 'S/D' 
-      };
+      // DUPLICAR / AGREGAR NUEVO
+      let newItem: any;
+      if (isManual) {
+        newItem = { id: Date.now(), articleId: null, descripcion: 'CARGA MANUAL...', cantidad: newQty, bultos: '', precioUnitario: 0, descuento: 0, totalLinea: 0, proveedor: 'MANUAL' };
+      } else {
+        const art = articles.find(a => String(a.id) === selection.id);
+        if (!art) return;
+        const baseTotal = newQty * Number(selection.price);
+        newItem = { 
+          id: Date.now(), 
+          articleId: art.id, 
+          descripcion: art.descripcion, 
+          cantidad: newQty, 
+          bultos: selection.bultos === '' ? '' : Number(selection.bultos), 
+          precioUnitario: Number(selection.price), 
+          descuento: Number(selection.disc), 
+          totalLinea: baseTotal * (1 - Number(selection.disc) / 100), 
+          proveedor: art.proveedor || 'S/D' 
+        };
+      }
+      setItems([...items, newItem]);
     }
-    setItems([...items, newItem]);
+
     setSelection({ id: '', bultos: '', qty: 1, price: 0, disc: 0 });
     setProductSearch('');
     setIsDirty(true);
