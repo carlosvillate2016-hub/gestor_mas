@@ -1,4 +1,3 @@
-0">
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
@@ -180,24 +179,16 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     const newPrice = Number(selection.price) || 0;
     const newBultos = selection.bultos === '' ? 0 : Number(selection.bultos);
     
-    // Lógica de búsqueda para unificación
-    let existingIdx = -1;
-    if (!isManual && newPrice > 0) {
-      existingIdx = items.findIndex(it => {
-        const sameId = it.articleId && String(it.articleId) === String(selection.id);
-        const hasPrice = Number(it.precioUnitario) > 0;
-        // Si no hay ID (carga manual previa), comparamos por descripción exacta
-        const sameDesc = !it.articleId && it.descripcion === articles.find(a => String(a.id) === selection.id)?.descripcion;
-        
-        return (sameId || sameDesc) && hasPrice;
-      });
-    }
+    // Lógica de búsqueda para unificación: mismo ID y precio > 0
+    const existingIdx = (!isManual && newPrice > 0)
+      ? items.findIndex(it => String(it.articleId) === String(selection.id) && Number(it.precioUnitario) > 0)
+      : -1;
 
     if (existingIdx > -1) {
       // UNIFICAR: Sumar a la línea existente
       const newItems = [...items];
       const it = { ...newItems[existingIdx] };
-      const art = articles.find(a => String(a.id) === String(it.articleId || selection.id));
+      const art = articles.find(a => String(a.id) === String(it.articleId));
       const ub = Number(art?.unidad_bulto) || 0;
       
       it.cantidad = Number(it.cantidad) + newQty;
@@ -212,7 +203,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
         it.bultos = totalBultos || '';
       }
       
-      // Recalcular total de la línea manteniendo el descuento original de esa línea
+      // Recalcular total de la línea
       const baseTotal = Number(it.cantidad) * Number(it.precioUnitario);
       it.totalLinea = baseTotal * (1 - (Number(it.descuento) || 0) / 100);
       
