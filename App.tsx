@@ -58,7 +58,6 @@ const App: React.FC = () => {
   const [selectedBudgetIds, setSelectedBudgetIds] = useState<any[]>([]);
   const [selectedOrderIds, setSelectedOrderIds] = useState<any[]>([]);
 
-  // Limpiar selecciones al cambiar de vista o de fecha para evitar iconos "fantasma"
   useEffect(() => {
     setSelectedBudgetIds([]);
     setSelectedOrderIds([]);
@@ -120,20 +119,21 @@ const App: React.FC = () => {
 
   useEffect(() => { if (session?.admin_id) syncData(); }, [session, syncData]);
 
-  const cleanupOrdersFromBudget = async (budgetId: any, specificDate: string | null = null) => {
-    if (!session?.admin_id) return;
+  const cleanupOrdersFromBudget = async (budgetId: any) => {
+    if (!session?.admin_id || !budgetId) return;
+    
     const ordersToProcess = data.orders.filter((o: any) => {
       let items = [];
       try { items = typeof o.items === 'string' ? JSON.parse(o.items) : (Array.isArray(o.items) ? o.items : []); } catch(e) {}
-      const hasItems = items.some((it: any) => Number(it.origin_presupuesto_id) === Number(budgetId));
-      const matchesDate = specificDate ? o.fecha === specificDate : true;
-      return hasItems && matchesDate;
+      return items.some((it: any) => Number(it.origin_presupuesto_id) === Number(budgetId));
     });
 
     for (const order of ordersToProcess) {
       let items = [];
       try { items = typeof order.items === 'string' ? JSON.parse(order.items) : (Array.isArray(order.items) ? order.items : []); } catch(e) {}
+      
       const remainingItems = items.filter((it: any) => Number(it.origin_presupuesto_id) !== Number(budgetId));
+      
       if (remainingItems.length === 0) {
         await safeFetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
       } else {
@@ -193,9 +193,11 @@ const App: React.FC = () => {
             o.proveedor === nombreProv && o.fecha === targetDate
           );
 
-          const provObj = data.providers.find((p: any) => 
-            (p.razon_social || "").trim().toUpperCase() === nombreProv.trim().toUpperCase()
-          );
+          const provObj = data.providers.find((p: any) => {
+            const pName = (p.razon_social || "").trim().toUpperCase();
+            const targetName = nombreProv.trim().toUpperCase();
+            return pName === targetName;
+          });
 
           let finalItems = [];
           let orderId = null;
@@ -431,7 +433,6 @@ const App: React.FC = () => {
                       </div>
                     }
                     afterAddContent={
-                      // Lógica específica para el usuario b904c8f47786: ocultar si no hay selección
                       (session?.admin_id === 'b904c8f47786' ? selectedBudgetIds.length > 0 : selectedBudgetIds.length > 0) && (
                         <button 
                           onClick={() => { 

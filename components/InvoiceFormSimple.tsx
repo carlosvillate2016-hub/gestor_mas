@@ -177,20 +177,17 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     const isManual = selection.id === 'manual_blank';
     const newQty = Number(selection.qty) || 0;
     
-    // Buscar si ya existe el artículo en la lista (solo si no es manual y la cantidad es > 0)
     const existingIdx = !isManual && newQty > 0 
       ? items.findIndex(it => String(it.articleId) === String(selection.id) && Number(it.cantidad) > 0)
       : -1;
 
     if (existingIdx > -1) {
-      // SUMAR AL ITEM ACTUAL
       const newItems = [...items];
       const it = { ...newItems[existingIdx] };
       const art = articles.find(a => String(a.id) === String(it.articleId));
       const ub = Number(art?.unidad_bulto) || 0;
       
       it.cantidad = Number(it.cantidad) + newQty;
-      // Recalcular bultos si corresponde
       if (ub > 0) {
         it.bultos = (it.cantidad % ub === 0) ? it.cantidad / ub : '';
       }
@@ -201,7 +198,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       newItems[existingIdx] = it;
       setItems(newItems);
     } else {
-      // DUPLICAR / AGREGAR NUEVO
       let newItem: any;
       if (isManual) {
         newItem = { id: Date.now(), articleId: null, descripcion: 'CARGA MANUAL...', cantidad: newQty, bultos: '', precioUnitario: 0, descuento: 0, totalLinea: 0, proveedor: 'MANUAL' };
@@ -372,7 +368,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
           </div>
 
           <div className="space-y-2 pb-32">
-            {/* Cabecera de listado (solo desktop) */}
             <div className="hidden lg:flex items-center gap-4 px-6 py-2 text-[10px] font-black text-slate-400 uppercase tracking-widest">
                <div className="w-6" />
                <div className="flex-1">Detalle / Producto</div>
