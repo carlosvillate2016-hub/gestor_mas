@@ -58,6 +58,12 @@ const App: React.FC = () => {
   const [selectedBudgetIds, setSelectedBudgetIds] = useState<any[]>([]);
   const [selectedOrderIds, setSelectedOrderIds] = useState<any[]>([]);
 
+  // Limpiar selecciones al cambiar de vista o de fecha para evitar iconos "fantasma"
+  useEffect(() => {
+    setSelectedBudgetIds([]);
+    setSelectedOrderIds([]);
+  }, [currentView, selectedVentaDate, selectedOrderDate]);
+
   const addToast = useCallback((message: string, type: 'success' | 'error' = 'success') => {
     const id = Date.now();
     setToasts(prev => [...prev, { id, message, type }]);
@@ -424,7 +430,20 @@ const App: React.FC = () => {
                         <span className="text-[10px] font-black">$ {formatCurrency(totalVentasDia)}</span>
                       </div>
                     }
-                    afterAddContent={selectedBudgetIds.length > 0 && (<button onClick={() => { const selectedSales = data.budgets.filter((b: any) => selectedBudgetIds.includes(b.presupuesto_id || b.id)); generateSalesPDF(selectedSales, { companyData: data.empresa?.[0], printOnly: true }); }} className="h-11 px-4 bg-blue-600 text-white rounded-xl flex items-center justify-center shadow-xl active:scale-95 transition-all"><Printer size={18} /></button>)} 
+                    afterAddContent={
+                      // Lógica específica para el usuario b904c8f47786: ocultar si no hay selección
+                      (session?.admin_id === 'b904c8f47786' ? selectedBudgetIds.length > 0 : selectedBudgetIds.length > 0) && (
+                        <button 
+                          onClick={() => { 
+                            const selectedSales = data.budgets.filter((b: any) => selectedBudgetIds.includes(b.presupuesto_id || b.id)); 
+                            generateSalesPDF(selectedSales, { companyData: data.empresa?.[0], printOnly: true }); 
+                          }} 
+                          className="h-11 px-4 bg-blue-600 text-white rounded-xl flex items-center justify-center shadow-xl active:scale-95 transition-all"
+                        >
+                          <Printer size={18} />
+                        </button>
+                      )
+                    } 
                   />
                 )}
                 {currentView === ViewState.PEDIDOS && (
