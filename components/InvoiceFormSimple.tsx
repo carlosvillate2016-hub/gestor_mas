@@ -1,3 +1,4 @@
+0, o duplicar si el precio es 0">
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
@@ -176,20 +177,31 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     
     const isManual = selection.id === 'manual_blank';
     const newQty = Number(selection.qty) || 0;
+    const newPrice = Number(selection.price) || 0;
+    const newBultos = selection.bultos === '' ? 0 : Number(selection.bultos);
     
-    const existingIdx = !isManual && newQty > 0 
-      ? items.findIndex(it => String(it.articleId) === String(selection.id) && Number(it.cantidad) > 0)
+    // Solo intentamos sumar si NO es manual y el precio es mayor a 0
+    const existingIdx = (!isManual && newPrice > 0)
+      ? items.findIndex(it => String(it.articleId) === String(selection.id) && Number(it.precioUnitario) > 0)
       : -1;
 
     if (existingIdx > -1) {
+      // SUMAR AL ITEM ACTUAL
       const newItems = [...items];
       const it = { ...newItems[existingIdx] };
       const art = articles.find(a => String(a.id) === String(it.articleId));
       const ub = Number(art?.unidad_bulto) || 0;
       
       it.cantidad = Number(it.cantidad) + newQty;
+      
+      // Sumar bultos
+      const currentBultos = (it.bultos === '' || it.bultos === null) ? 0 : Number(it.bultos);
+      const totalBultos = currentBultos + newBultos;
+      
       if (ub > 0) {
-        it.bultos = (it.cantidad % ub === 0) ? it.cantidad / ub : '';
+        it.bultos = (it.cantidad % ub === 0) ? it.cantidad / ub : (totalBultos || '');
+      } else {
+        it.bultos = totalBultos || '';
       }
       
       const baseTotal = Number(it.cantidad) * Number(it.precioUnitario);
@@ -198,20 +210,21 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       newItems[existingIdx] = it;
       setItems(newItems);
     } else {
+      // AGREGAR NUEVA LINEA (Duplicado si el precio es 0 o es manual)
       let newItem: any;
       if (isManual) {
-        newItem = { id: Date.now(), articleId: null, descripcion: 'CARGA MANUAL...', cantidad: newQty, bultos: '', precioUnitario: 0, descuento: 0, totalLinea: 0, proveedor: 'MANUAL' };
+        newItem = { id: Date.now(), articleId: null, descripcion: 'CARGA MANUAL...', cantidad: newQty, bultos: selection.bultos, precioUnitario: newPrice, descuento: 0, totalLinea: newQty * newPrice, proveedor: 'MANUAL' };
       } else {
         const art = articles.find(a => String(a.id) === selection.id);
         if (!art) return;
-        const baseTotal = newQty * Number(selection.price);
+        const baseTotal = newQty * newPrice;
         newItem = { 
           id: Date.now(), 
           articleId: art.id, 
           descripcion: art.descripcion, 
           cantidad: newQty, 
           bultos: selection.bultos === '' ? '' : Number(selection.bultos), 
-          precioUnitario: Number(selection.price), 
+          precioUnitario: newPrice, 
           descuento: Number(selection.disc), 
           totalLinea: baseTotal * (1 - Number(selection.disc) / 100), 
           proveedor: art.proveedor || 'S/D' 
