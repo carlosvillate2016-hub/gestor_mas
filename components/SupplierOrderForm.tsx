@@ -129,12 +129,29 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
   const handleSortByCategory = () => {
     const categoryOrder = [
-      "CAMISETAS", "CAMISETAS CIUDAD", "BOLSA TELA", "BANDAS ELASTICAS", 
-      "ARRANQUES CHICOS", "ARRANQUES GRUESOS", "ARRANQUES FINOS", "PAPELES", 
-      "LAMINAS", "FILM PVC", "ETIQUETA BALANZA", "TICKET", "RESIDUOS", 
-      "CONSORCIO", "FREEZER Y HORNO", "ROLLOS OGAREÑOS", "EXPANDIDO", 
-      "ETIQUETA DE MOTEX", "CINTAS", "DESCARTABLE", "GUANTES", 
-      "POLIPROPILENO", "RESMAS"
+      "CAMISETAS", 
+      "CAMISETAS CIUDAD", 
+      "BOLSA TELA", 
+      "BANDAS ELASTICAS", 
+      "ARRANQUES CHICOS", 
+      "ARRANQUES GRUESOS", 
+      "ARRANQUES FINOS", 
+      "PAPELES", 
+      "LAMINAS", 
+      "FILM PVC", 
+      "ETIQUETA BALANZA", 
+      "TICKET", 
+      "RESIDUOS", 
+      "CONSORCIO", 
+      "FREEZER Y HORNO", 
+      "ROLLOS OGAREÑOS", 
+      "EXPANDIDO", 
+      "ETIQUETA DE MOTEX", 
+      "CINTAS", 
+      "DESCARTABLE", 
+      "GUANTES", 
+      "POLIPROPILENO", 
+      "RESMAS"
     ];
 
     const getPriorityScore = (item: any) => {
@@ -402,7 +419,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
             )}
         </footer>
       </div>
-      {/* Modales de Saldo y Pago omitidos por brevedad pero se mantienen iguales */}
     </div>
   );
 };
