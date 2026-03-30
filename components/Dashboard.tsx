@@ -47,7 +47,6 @@ const Dashboard: React.FC<any> = ({
   const [isGenerating, setIsGenerating] = useState(false);
   const [selectedRouteDate, setSelectedRouteDate] = useState(getArgentinaDate());
   
-  // Estado para parada manual
   const [showManualForm, setShowManualForm] = useState(false);
   const [manualName, setManualName] = useState('');
   const [manualAddress, setManualAddress] = useState('');
@@ -62,6 +61,9 @@ const Dashboard: React.FC<any> = ({
         const { latitude, longitude } = pos.coords;
         setCurrentPos({ lat: latitude, lng: longitude });
         fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current_weather=true`).then(r => r.json()).then(d => setWeather(d.current_weather)).catch(e => console.error("Error Clima:", e));
+      }, () => {
+        // Default CABA Centro si falla GPS
+        setCurrentPos({ lat: -34.6083, lng: -58.4450 });
       });
     }
   }, []);
@@ -79,8 +81,8 @@ const Dashboard: React.FC<any> = ({
   const initMap = () => {
     if (!leafletLoaded.current || !document.getElementById('map-container') || mapRef.current) return;
     const L = (window as any).L;
-    const defaultPos: [number, number] = currentPos ? [currentPos.lat, currentPos.lng] : [-34.6037, -58.3816];
-    mapRef.current = L.map('map-container', { zoomControl: false, attributionControl: false }).setView(defaultPos, 14);
+    const defaultPos: [number, number] = currentPos ? [currentPos.lat, currentPos.lng] : [-34.6083, -58.4450];
+    mapRef.current = L.map('map-container', { zoomControl: false, attributionControl: false }).setView(defaultPos, 13);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(mapRef.current);
   };
 
@@ -89,32 +91,62 @@ const Dashboard: React.FC<any> = ({
     const L = (window as any).L;
     mapRef.current.eachLayer((layer: any) => { if (layer instanceof L.Marker || layer instanceof L.Polyline) mapRef.current.removeLayer(layer); });
     const points: [number, number][] = [];
+    
     if (currentPos) {
-      const pos: [number, number] = [currentPos.lat, currentPos.lng]; points.push(pos);
-      L.marker(pos, { icon: L.divIcon({ className: 'gps-dot', html: `<div class="w-6 h-6 bg-blue-500 border-4 border-white rounded-full shadow-[0_0_20px_rgba(59,130,246,0.8)] animate-pulse"></div>`, iconSize: [24, 24], iconAnchor: [12, 12] }) }).addTo(mapRef.current);
+      const pos: [number, number] = [currentPos.lat, currentPos.lng]; 
+      points.push(pos);
+      L.marker(pos, { icon: L.divIcon({ className: 'gps-dot', html: `<div class="w-6 h-6 bg-blue-500 border-4 border-white rounded-full shadow-xl animate-pulse"></div>`, iconSize: [24, 24], iconAnchor: [12, 12] }) }).addTo(mapRef.current);
     }
+
     routeSheet.forEach((stop, idx) => {
-      const pos: [number, number] = [stop.lat, stop.lng]; points.push(pos);
+      const pos: [number, number] = [stop.lat, stop.lng]; 
+      points.push(pos);
       let color = stop.status === 'completed' ? '#10b981' : stop.status === 'failed' ? '#ef4444' : '#3b82f6';
       L.marker(pos, { icon: L.divIcon({ className: 'stop-marker', html: `<div style="background-color: ${color};" class="w-10 h-10 text-white font-black rounded-2xl border-4 border-white shadow-2xl flex items-center justify-center text-[11px] transform rotate-45 transition-all duration-300"><span class="-rotate-45">${idx + 1}</span></div>`, iconSize: [40, 40], iconAnchor: [20, 20] }) }).addTo(mapRef.current);
     });
-    if (points.length > 1) L.polyline(points, { color: '#3b82f6', weight: 6, opacity: 0.1, dashArray: '1, 10' }).addTo(mapRef.current);
+
+    if (points.length > 1) {
+      L.polyline(points, { color: '#3b82f6', weight: 4, opacity: 0.4, dashArray: '8, 8' }).addTo(mapRef.current);
+      // Ajustar vista para ver todos los puntos
+      const bounds = L.latLngBounds(points);
+      mapRef.current.fitBounds(bounds, { padding: [50, 50] });
+    }
   };
 
   useEffect(() => { updateMapMarkers(); }, [routeSheet, currentPos]);
 
   const generateAutomaticRoute = () => {
     setIsGenerating(true);
-    // FILTRO: Solo datos en estado "Pendiente"
     const todaySales = budgets.filter((b: any) => b.fecha === selectedRouteDate && b.estado === 'Pendiente');
     const todayOrders = orders.filter((o: any) => o.fecha === selectedRouteDate && o.estado === 'Pendiente');
 
+    // Centro de CABA: Caballito (-34.61, -58.44)
+    // Variación terrestre: Evitar sumar valores positivos que van al río (Norte/Este)
+    // Usamos variaciones que se mantengan en el continente
     const newStops: Stop[] = [];
+    
     todayOrders.forEach(o => {
-      newStops.push({ id: `o-${o.id}`, name: o.proveedor || 'Proveedor', address: o.proveedor_direccion || 'D/S', type: 'provider', status: 'pending', lat: -34.60 + (Math.random() * 0.05), lng: -58.38 + (Math.random() * 0.05) });
+      newStops.push({ 
+        id: `o-${o.id}`, 
+        name: o.proveedor || 'Proveedor', 
+        address: o.proveedor_direccion || 'D/S', 
+        type: 'provider', 
+        status: 'pending', 
+        lat: -34.61 - (Math.random() * 0.04), // Hacia el Sur
+        lng: -58.44 - (Math.random() * 0.04)  // Hacia el Oeste
+      });
     });
+
     todaySales.forEach(s => {
-      newStops.push({ id: `s-${s.presupuesto_id || s.id}`, name: s.nombre_comercial || s.cliente || 'Cliente', address: s.direccion || 'D/S', type: 'client', status: 'pending', lat: -34.60 + (Math.random() * 0.05), lng: -58.38 + (Math.random() * 0.05) });
+      newStops.push({ 
+        id: `s-${s.presupuesto_id || s.id}`, 
+        name: s.nombre_comercial || s.cliente || 'Cliente', 
+        address: s.direccion || 'D/S', 
+        type: 'client', 
+        status: 'pending', 
+        lat: -34.61 + (Math.random() * 0.04 - 0.02), 
+        lng: -58.44 + (Math.random() * 0.04 - 0.02) 
+      });
     });
 
     setTimeout(() => { setRouteSheet(newStops); setIsGenerating(false); }, 800);
@@ -128,8 +160,8 @@ const Dashboard: React.FC<any> = ({
       address: manualAddress.toUpperCase(),
       type: 'extra',
       status: 'pending',
-      lat: currentPos?.lat || -34.6037,
-      lng: currentPos?.lng || -58.3816
+      lat: (currentPos?.lat || -34.6083) + (Math.random() * 0.01),
+      lng: (currentPos?.lng || -58.4450) + (Math.random() * 0.01)
     };
     setRouteSheet([...routeSheet, newStop]);
     setManualName(''); setManualAddress(''); setShowManualForm(false);
@@ -147,22 +179,22 @@ const Dashboard: React.FC<any> = ({
     <div className="flex flex-col gap-6 animate-m3-sheet pb-32 max-w-[1600px] mx-auto w-full px-2 lg:px-4">
       {/* WIDGETS SUPERIORES */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-emerald-600 p-6 rounded-[2.5rem] text-white flex flex-col justify-between min-h-[140px] relative overflow-hidden shadow-xl shadow-emerald-500/10">
+        <div className="bg-emerald-600 p-6 rounded-[2.5rem] text-white flex flex-col justify-between min-h-[140px] relative overflow-hidden shadow-xl">
            <User size={60} className="absolute -right-2 -bottom-2 opacity-10" />
            <p className="text-[10px] font-black uppercase tracking-widest opacity-60">Operario</p>
            <h3 className="text-lg font-black uppercase truncate leading-none">{userName}</h3>
         </div>
-        <div className="bg-blue-500 p-6 rounded-[2.5rem] text-white flex flex-col justify-between min-h-[140px] relative overflow-hidden shadow-xl shadow-blue-500/10">
+        <div className="bg-blue-500 p-6 rounded-[2.5rem] text-white flex flex-col justify-between min-h-[140px] relative overflow-hidden shadow-xl">
            <CloudSun size={60} className="absolute -right-2 -bottom-2 opacity-10" />
            <p className="text-[10px] font-black uppercase tracking-widest opacity-60">Clima</p>
            <h3 className="text-xl font-black">{weather ? `${weather.temperature}°C` : '--°C'}</h3>
         </div>
-        <div className="bg-slate-800 p-6 rounded-[2.5rem] text-white flex flex-col justify-between min-h-[140px] relative overflow-hidden shadow-xl shadow-black/10">
+        <div className="bg-slate-800 p-6 rounded-[2.5rem] text-white flex flex-col justify-between min-h-[140px] relative overflow-hidden shadow-xl">
            <DollarSign size={60} className="absolute -right-2 -bottom-2 opacity-10" />
            <p className="text-[10px] font-black uppercase tracking-widest opacity-60">Dólar Oficial</p>
            <h3 className="text-xl font-black">$ {dolarData?.venta || '---'}</h3>
         </div>
-        <div className="bg-orange-500 p-6 rounded-[2.5rem] text-white flex flex-col justify-between min-h-[140px] relative overflow-hidden shadow-xl shadow-orange-500/10">
+        <div className="bg-orange-500 p-6 rounded-[2.5rem] text-white flex flex-col justify-between min-h-[140px] relative overflow-hidden shadow-xl">
            <CalendarDays size={60} className="absolute -right-2 -bottom-2 opacity-10" />
            <p className="text-[10px] font-black uppercase tracking-widest opacity-60">Jornada</p>
            <h3 className="text-xs font-black uppercase leading-tight">{getLongDate()}</h3>
@@ -177,8 +209,8 @@ const Dashboard: React.FC<any> = ({
           <header className="p-6 bg-white border-b space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="p-2 bg-emerald-600 rounded-xl text-white shadow-lg shadow-emerald-200"><MapPinned size={20}/></div>
-                <h2 className="text-sm font-black uppercase tracking-widest">Ruta del Día</h2>
+                <div className="p-2 bg-emerald-600 rounded-xl text-white shadow-lg"><MapPinned size={20}/></div>
+                <h2 className="text-sm font-black uppercase tracking-widest text-slate-800">Ruta del Día</h2>
               </div>
               <button onClick={generateAutomaticRoute} disabled={isGenerating} className="p-3 bg-slate-900 text-emerald-400 rounded-2xl hover:scale-105 active:scale-95 transition-all shadow-xl disabled:opacity-50">
                 {isGenerating ? <RefreshCw size={18} className="animate-spin"/> : <Zap size={18}/>}
@@ -236,7 +268,6 @@ const Dashboard: React.FC<any> = ({
         <div className="flex-1 relative flex flex-col min-h-[350px] lg:min-h-0">
           <div id="map-container" className="flex-1 z-0 grayscale-[0.2] contrast-[1.1]" />
           
-          {/* Overlay Tránsito (Móvil Adaptado) */}
           <div className="absolute top-4 right-4 z-10 w-48 lg:w-72 space-y-2 pointer-events-none">
              <div className="bg-slate-900/90 backdrop-blur-xl p-3 rounded-[1.5rem] border border-white/10 shadow-2xl pointer-events-auto">
                 <div className="flex items-center gap-2 mb-2 text-orange-400">
@@ -256,12 +287,12 @@ const Dashboard: React.FC<any> = ({
             <div className="bg-white p-4 rounded-[2rem] shadow-2xl border border-black/5 flex justify-between items-center gap-2">
               <div className="text-center flex-1">
                 <div className="flex items-center justify-center gap-1 text-emerald-600 mb-0.5"><Ruler size={12}/><span className="text-[7px] font-black uppercase">Distancia</span></div>
-                <h4 className="text-lg font-black text-slate-800 tracking-tighter">14.2 km</h4>
+                <h4 className="text-lg font-black text-slate-800 tracking-tighter">-- km</h4>
               </div>
               <div className="w-px h-8 bg-slate-100" />
               <div className="text-center flex-1">
                 <div className="flex items-center justify-center gap-1 text-blue-600 mb-0.5"><Timer size={12}/><span className="text-[7px] font-black uppercase">Tiempo</span></div>
-                <h4 className="text-lg font-black text-slate-800 tracking-tighter">45 min</h4>
+                <h4 className="text-lg font-black text-slate-800 tracking-tighter">-- min</h4>
               </div>
             </div>
           </div>
