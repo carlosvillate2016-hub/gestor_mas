@@ -1,7 +1,10 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge v161 (Debug Mode)
+ * GESTOR_MAS - API Bridge v162 (Resilient Mode)
  */
+error_reporting(0);
+ini_set('display_errors', 0);
+
 header("Access-Control-Allow-Origin: *");
 header("Access-Control-Allow-Methods: GET, POST, OPTIONS, DELETE");
 header("Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With");
@@ -21,14 +24,14 @@ function endWithJson($data, $code = 200) {
 try {
     if (!file_exists('db_connect.php')) throw new Exception("Archivo db_connect.php no encontrado");
     require_once 'db_connect.php';
-    if (!isset($pdo)) throw new Exception("Error de conexión: No se pudo crear el objeto PDO. Verifique credenciales.");
+    if (!isset($pdo)) throw new Exception("Error de conexión a la base de datos. Verifique credenciales.");
 
     $input = json_decode(file_get_contents('php://input'), true) ?: [];
     $action = $_GET['action'] ?? $input['action'] ?? '';
     $adminId = $_GET['admin_id'] ?? $input['admin_id'] ?? '';
 
     if ($action === 'test') {
-        endWithJson(["status" => "ok", "v" => 161, "db" => "connected"]);
+        endWithJson(["status" => "ok", "v" => 162, "db" => "connected"]);
     }
 
     if ($action === 'login') {
@@ -44,11 +47,6 @@ try {
         endWithJson(["error" => "Credenciales incorrectas"], 401);
     }
 
-    if ($action === 'get_administradores') {
-        $stmt = $pdo->query("SELECT admin_id as id, nombre FROM usuarios WHERE rol = 'Administrador' ORDER BY nombre");
-        endWithJson(["success" => true, "data" => $stmt->fetchAll()]);
-    }
-
     if (empty($adminId)) throw new Exception("Sesión no válida (admin_id faltante)");
 
     $j_list = ['0ca6373096fdcc9b858b2edc942e0284', '1', '573652235', 'c2e0ab9bcd978e1560f67ec35772851dd880'];
@@ -62,12 +60,6 @@ try {
         'proveedores' => 'proveedores'
     ];
 
-    $globalTables = ['usuarios', 'agentes', 'transportistas', 'empresa', 'configuracion', 'caja'];
-    $requestedTable = $_GET['table'] ?? $input['table'] ?? '';
-    
-    $isGlobal = in_array($requestedTable, $globalTables);
-    $tableName = $isGlobal ? ($requestedTable) : (($nameMap[$requestedTable] ?? $requestedTable) . $suffix);
-
     if ($action === 'sync_all') {
         $out = [];
         $sync = [
@@ -75,13 +67,26 @@ try {
             'clients'=>'clientes'.$suffix, 'providers'=>'proveedores'.$suffix, 'articles'=>'articulo'.$suffix,
             'budgets'=>'presupuesto'.$suffix, 'orders'=>'pedidos'.$suffix
         ];
+        
+        // Obtener lista de tablas existentes para evitar errores fatales
+        $existingTables = $pdo->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN);
+
         foreach($sync as $key => $table) {
-            $q = $pdo->prepare("SELECT * FROM `$table` WHERE admin_id = ?");
-            $q->execute([$adminId]);
-            $out[$key] = ["data" => $q->fetchAll() ?: []];
+            if (in_array($table, $existingTables)) {
+                $q = $pdo->prepare("SELECT * FROM `$table` WHERE admin_id = ?");
+                $q->execute([$adminId]);
+                $out[$key] = ["data" => $q->fetchAll() ?: []];
+            } else {
+                $out[$key] = ["data" => [], "warning" => "Table $table not found"];
+            }
         }
         endWithJson($out);
     }
+
+    $globalTables = ['usuarios', 'agentes', 'transportistas', 'empresa', 'configuracion', 'caja'];
+    $requestedTable = $_GET['table'] ?? $input['table'] ?? '';
+    $isGlobal = in_array($requestedTable, $globalTables);
+    $tableName = $isGlobal ? ($requestedTable) : (($nameMap[$requestedTable] ?? $requestedTable) . $suffix);
 
     if ($action === 'fetch') {
         $sql = "SELECT * FROM `$tableName` WHERE admin_id = ?";
@@ -97,11 +102,9 @@ try {
 
     if ($action === 'delete') {
         $id = $_GET['id'] ?? $input['id'] ?? '';
-        if (empty($id)) throw new Exception("ID no proporcionado para eliminar");
-        
+        if (empty($id)) throw new Exception("ID no proporcionado");
         $pk = ($requestedTable === 'presupuestos') ? 'presupuesto_id' : 'id';
         if ($requestedTable === 'empresa') $pk = 'admin_id';
-
         $stmt = $pdo->prepare("DELETE FROM `$tableName` WHERE `$pk` = ? AND admin_id = ?");
         $stmt->execute([$id, $adminId]);
         endWithJson(["status" => "success", "deleted" => $id]);
@@ -111,10 +114,8 @@ try {
         $data = $input;
         unset($data['action'], $data['table']);
         $data['admin_id'] = $adminId;
-
         $pk = ($requestedTable === 'presupuestos') ? 'presupuesto_id' : 'id';
         if ($requestedTable === 'empresa') $pk = 'admin_id';
-        
         $id = $data[$pk] ?? null;
         unset($data[$pk]);
 
@@ -129,9 +130,7 @@ try {
             $stmt->execute(array_merge(array_values($data), [$id, $adminId]));
             endWithJson(["status" => "success", "updated" => $id]);
         } else {
-            if ($requestedTable === 'empresa') {
-                $pdo->prepare("DELETE FROM empresa WHERE admin_id = ?")->execute([$adminId]);
-            }
+            if ($requestedTable === 'empresa') $pdo->prepare("DELETE FROM empresa WHERE admin_id = ?")->execute([$adminId]);
             $cols = array_keys($data);
             $placeholders = array_fill(0, count($cols), '?');
             $stmt = $pdo->prepare("INSERT INTO `$tableName` (" . implode(', ', $cols) . ") VALUES (" . implode(', ', $placeholders) . ")");
@@ -140,8 +139,8 @@ try {
         }
     }
 
-    endWithJson(["error" => "Acción '$action' no reconocida"], 400);
+    endWithJson(["error" => "Acción no reconocida"], 400);
 
 } catch (Exception $e) {
-    endWithJson(["error" => $e->getMessage(), "trace" => $e->getTraceAsString()], 500);
+    endWithJson(["error" => $e->getMessage()], 500);
 }
