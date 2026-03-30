@@ -1,34 +1,38 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge
- * Handles all CRUD operations and synchronization.
+ * GESTOR_MAS - API Bridge (Optimized for Mobile/JSON Integrity)
  */
+// Evitar cualquier salida previa
 ob_start();
-error_reporting(E_ALL);
+error_reporting(0); // Silenciamos avisos que podrían ensuciar el JSON
 ini_set('display_errors', 0);
 
+// Forzar cabeceras antes de cualquier lógica
 header("Access-Control-Allow-Origin: *");
 header("Content-Type: application/json; charset=UTF-8");
 header("Access-Control-Allow-Methods: POST, GET, OPTIONS, DELETE");
 header("Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With");
+header("X-Content-Type-Options: nosniff"); // Prevenir MIME sniffing en móviles
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     exit;
 }
 
 function sendJson($data, $code = 200) {
+    // Limpiar cualquier buffer previo (avisos, espacios)
     if (ob_get_length()) ob_clean();
     http_response_code($code);
-    echo json_encode($data);
+    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR);
     exit;
 }
 
+// Captura de errores fatales para devolver JSON en lugar de HTML
 register_shutdown_function(function() {
     $error = error_get_last();
     if ($error !== NULL && in_array($error['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR])) {
         sendJson([
-            "error" => "Error Fatal en el Servidor",
-            "details" => $error['message']
+            "error" => "Error interno del servidor",
+            "details" => "Falla crítica en PHP"
         ], 500);
     }
 });
@@ -43,16 +47,16 @@ $providedFecha = $_GET['fecha'] ?? $input['fecha'] ?? '';
 
 try {
     if (!file_exists('db_connect.php')) {
-        throw new Exception("Archivo db_connect.php no encontrado.");
+        throw new Exception("Configuración de BD ausente.");
     }
     require_once 'db_connect.php';
     if (!isset($pdo)) {
-        throw new Exception("No se pudo establecer conexión con la base de datos.");
+        throw new Exception("Error de conexión a base de datos.");
     }
 
     // --- ACCIONES PÚBLICAS ---
     if ($action === 'test') {
-        sendJson(["status" => "online", "v" => 150, "db" => "connected"]);
+        sendJson(["status" => "online", "v" => 151, "db" => "connected"]);
     }
 
     if ($action === 'get_administradores') {
@@ -64,7 +68,7 @@ try {
         $email = trim($input['email'] ?? '');
         $pass = trim($input['password'] ?? '');
         if (empty($email) || empty($pass)) {
-            sendJson(["error" => "Campos requeridos"], 400);
+            sendJson(["error" => "Email y contraseña requeridos"], 400);
         }
         $stmt = $pdo->prepare("SELECT * FROM usuarios WHERE email = ? OR username = ? LIMIT 1");
         $stmt->execute([$email, $email]);
@@ -75,16 +79,16 @@ try {
                 sendJson($user);
             }
         }
-        sendJson(["error" => "Credenciales incorrectas."], 401);
+        sendJson(["error" => "Credenciales inválidas."], 401);
     }
 
     // --- ACCIONES PRIVADAS ---
     $adminId = trim((string)$providedAdminId);
     if (empty($adminId)) {
-        throw new Exception("Sesión no válida.");
+        throw new Exception("Sesión expirada o inválida.");
     }
 
-    // Mapeo de sufijos
+    // Mapeo de sufijos (J vs N)
     $j_users = ['0ca6373096fdcc9b858b2edc942e0284', '1', '573652235', 'c2e0ab9bcd978e1560f67ec35772851dd880'];
     $suffix = in_array($adminId, $j_users) ? '_j' : '_n';
 
@@ -173,7 +177,6 @@ try {
             $sql .= " AND admin_id = ?";
             $params[] = $adminId;
         }
-        // Filtrado por fecha para CAJA
         if (!empty($providedFecha) && in_array('fecha', $cols)) {
             $sql .= " AND fecha = ?";
             $params[] = $providedFecha;
@@ -185,24 +188,20 @@ try {
 
     // --- SAVE ---
     if ($action === 'save') {
-        if (!in_array($tableName, $allTables)) throw new Exception("La tabla $tableName no existe.");
+        if (!in_array($tableName, $allTables)) throw new Exception("Tabla no encontrada.");
         
         $qCols = $pdo->query("DESCRIBE `$tableName` ");
         $validCols = $qCols->fetchAll(PDO::FETCH_COLUMN);
 
-        // Determinar PK
         $primaryKey = 'id';
         if ($tableName === 'empresa') {
             $primaryKey = 'admin_id';
         } elseif (in_array('presupuesto_id', $validCols)) {
             $primaryKey = 'presupuesto_id';
-        } elseif (in_array('id', $validCols)) {
-            $primaryKey = 'id';
         }
 
         $idVal = $input[$primaryKey] ?? $input['id'] ?? null;
         
-        // Para 'empresa', siempre tratamos de ver si ya existe para ese admin_id
         if ($tableName === 'empresa') {
             $check = $pdo->prepare("SELECT 1 FROM empresa WHERE admin_id = ?");
             $check->execute([$adminId]);
@@ -239,9 +238,7 @@ try {
             }
             $sql = "UPDATE `$tableName` SET " . implode(", ", $sets) . " WHERE `$primaryKey` = ?";
             $params[] = $idVal;
-            
-            $stmt = $pdo->prepare($sql);
-            $stmt->execute($params);
+            $pdo->prepare($sql)->execute($params);
             $finalId = $idVal;
         } else {
             $colList = [];
@@ -252,25 +249,21 @@ try {
                 $params[] = $v;
             }
             $sql = "INSERT INTO `$tableName` (" . implode(", ", $colList) . ") VALUES (" . implode(", ", array_fill(0, count($colList), "?")) . ")";
-            $stmt = $pdo->prepare($sql);
-            $stmt->execute($params);
+            $pdo->prepare($sql)->execute($params);
             $finalId = ($tableName === 'empresa') ? $adminId : $pdo->lastInsertId();
         }
-
         sendJson(["status" => "success", "last_id" => $finalId]);
     }
 
     // --- DELETE ---
     if ($action === 'delete') {
         $idD = $_GET['id'] ?? $input['id'] ?? null;
-        if ($idD === null) throw new Exception("ID no proporcionado.");
+        if ($idD === null) throw new Exception("ID requerido.");
 
         $qCols = $pdo->query("DESCRIBE `$tableName` ");
         $validCols = $qCols->fetchAll(PDO::FETCH_COLUMN);
         
-        $primaryKey = 'id';
-        if ($tableName === 'empresa') $primaryKey = 'admin_id';
-        elseif (in_array('presupuesto_id', $validCols)) $primaryKey = 'presupuesto_id';
+        $primaryKey = in_array('presupuesto_id', $validCols) ? 'presupuesto_id' : ($tableName === 'empresa' ? 'admin_id' : 'id');
 
         $sql = "DELETE FROM `$tableName` WHERE `$primaryKey` = ?";
         $params = [$idD];
@@ -282,7 +275,7 @@ try {
         sendJson(["status" => "success"]);
     }
 
-    throw new Exception("Acción no reconocida: $action");
+    throw new Exception("Acción no reconocida.");
 } catch (Exception $e) {
     sendJson(["error" => $e->getMessage()], 500);
 }
