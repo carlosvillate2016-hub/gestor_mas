@@ -81,15 +81,28 @@ const App: React.FC = () => {
       .reduce((acc: number, curr: any) => acc + (Number(curr.total) || 0), 0);
   }, [data.orders, selectedOrderDate]);
 
-  const safeFetch = async (url: string, options?: any) => {
+  const safeFetch = async (url: string, options: any = {}) => {
     try {
-      const res = await fetch(url, options);
+      // Añadir un timestamp para evitar que la PWA use datos cacheados
+      const separator = url.includes('?') ? '&' : '?';
+      const cleanUrl = `${url}${separator}_t=${Date.now()}`;
+      
+      const res = await fetch(cleanUrl, {
+        ...options,
+        cache: 'no-store', // Forzar al navegador a no guardar la respuesta
+        headers: {
+          ...options.headers,
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache'
+        }
+      });
+
       const text = await res.text();
       try {
         return JSON.parse(text);
       } catch (e) {
         console.error("Non-JSON response:", text);
-        const snippet = text.trim().substring(0, 50).replace(/<[^>]*>?/gm, '');
+        const snippet = text.trim().substring(0, 100).replace(/<[^>]*>?/gm, '');
         throw new Error(`CONEXIÓN FALLIDA: El servidor respondió con datos corruptos. [Detalle: ${snippet}...]`);
       }
     } catch (e: any) {
