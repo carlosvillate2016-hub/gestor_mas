@@ -83,30 +83,32 @@ const App: React.FC = () => {
 
   const safeFetch = async (url: string, options: any = {}) => {
     try {
-      // Añadir un timestamp para evitar que la PWA use datos cacheados
       const separator = url.includes('?') ? '&' : '?';
       const cleanUrl = `${url}${separator}_t=${Date.now()}`;
       
       const res = await fetch(cleanUrl, {
         ...options,
-        cache: 'no-store', // Forzar al navegador a no guardar la respuesta
+        cache: 'no-cache', 
         headers: {
           ...options.headers,
-          'Cache-Control': 'no-cache',
-          'Pragma': 'no-cache'
+          'Accept': 'application/json'
         }
       });
+
+      if (!res.ok) {
+        throw new Error(`HTTP ERROR ${res.status}: El servidor no permite el acceso.`);
+      }
 
       const text = await res.text();
       try {
         return JSON.parse(text);
       } catch (e) {
-        console.error("Non-JSON response:", text);
-        const snippet = text.trim().substring(0, 100).replace(/<[^>]*>?/gm, '');
-        throw new Error(`CONEXIÓN FALLIDA: El servidor respondió con datos corruptos. [Detalle: ${snippet}...]`);
+        console.error("Non-JSON:", text);
+        const snippet = text.trim().substring(0, 30).replace(/<[^>]*>?/gm, '');
+        throw new Error(`DATOS CORRUPTOS: El servidor respondió con "${snippet}...". Intente reiniciar la App.`);
       }
     } catch (e: any) {
-      throw new Error(e.message.includes('FETCH') ? "ERROR DE RED: Compruebe su conexión a internet móvil." : e.message);
+      throw new Error(e.message.includes('failed') ? "SIN CONEXIÓN: Verifique su internet." : e.message);
     }
   };
 
