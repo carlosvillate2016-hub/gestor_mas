@@ -480,7 +480,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                  </div>
                  <h4 className="text-sm font-black text-emerald-700 uppercase mb-2 tracking-tighter">Confirmar Cobro</h4>
                  <p className="text-[10px] font-bold text-slate-500 uppercase mb-6 leading-tight">
-                    ¿Desea archivar esta venta como <span className="text-emerald-600">COBRADA</span>?
+                    DESEA COBRAR ESTE PRESUPUESTO A <span className="text-emerald-600">{formData.nombre_comercial || formData.cliente || 'CONSUMIDOR FINAL'}</span> CON UN VALOR DE <span className="text-emerald-600">$ {formatCurrency(totalFinal)}</span> SI LO COBRA SERA GUARDADO COMO FINALIZADO
                  </p>
                  <div className="flex gap-2 w-full">
                     <button 
