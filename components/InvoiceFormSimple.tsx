@@ -179,21 +179,17 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     const newPrice = Number(selection.price) || 0;
     const newBultos = selection.bultos === '' ? 0 : Number(selection.bultos);
     
-    // Lógica de búsqueda para unificación: mismo ID y precio > 0
     const existingIdx = (!isManual && newPrice > 0)
       ? items.findIndex(it => String(it.articleId) === String(selection.id) && Number(it.precioUnitario) > 0)
       : -1;
 
     if (existingIdx > -1) {
-      // UNIFICAR: Sumar a la línea existente
       const newItems = [...items];
       const it = { ...newItems[existingIdx] };
       const art = articles.find(a => String(a.id) === String(it.articleId));
       const ub = Number(art?.unidad_bulto) || 0;
       
       it.cantidad = Number(it.cantidad) + newQty;
-      
-      // Sumar bultos de forma inteligente
       const currentBultos = (it.bultos === '' || it.bultos === null) ? 0 : Number(it.bultos);
       const totalBultos = currentBultos + newBultos;
       
@@ -203,14 +199,12 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
         it.bultos = totalBultos || '';
       }
       
-      // Recalcular total de la línea
       const baseTotal = Number(it.cantidad) * Number(it.precioUnitario);
       it.totalLinea = baseTotal * (1 - (Number(it.descuento) || 0) / 100);
       
       newItems[existingIdx] = it;
       setItems(newItems);
     } else {
-      // AGREGAR NUEVA LINEA: Si el precio es 0 o no se encontró coincidencia
       let newItem: any;
       if (isManual) {
         newItem = { id: Date.now(), articleId: null, descripcion: 'CARGA MANUAL...', cantidad: newQty, bultos: selection.bultos, precioUnitario: newPrice, descuento: 0, totalLinea: newQty * newPrice, proveedor: 'MANUAL' };
@@ -264,12 +258,21 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     if (isSaving) return;
     setIsSaving(true);
     try {
-      const updatedData = { ...formData, estado: 'Cobrado' };
-      await onSave({ ...updatedData, items, total: totalFinal });
+      // Estructuramos el payload con el estado actualizado
+      const finalPayload = { 
+        ...formData, 
+        estado: 'Cobrado',
+        items, 
+        total: totalFinal 
+      };
+      
+      // Llamamos a onSave y esperamos a que termine
+      await onSave(finalPayload);
+      
+      // Cerramos el modal (el formulario se cerrará automáticamente por el cambio de estado en App.tsx)
       setShowCobradoModal(false);
-      onCancel(); 
     } catch (e) {
-      console.error(e);
+      console.error("Error al cobrar:", e);
       setIsSaving(false);
     }
   };
@@ -279,9 +282,8 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     setIsSaving(true);
     try {
       await onSave({ ...formData, items, total: totalFinal });
-      onCancel(); 
     } catch (e) {
-      console.error(e);
+      console.error("Error al guardar:", e);
       setIsSaving(false);
     }
   };
@@ -476,14 +478,14 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
 
       {showCobradoModal && (
         <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
-           <div className="bg-white rounded-[3rem] shadow-2xl w-full max-w-sm overflow-hidden animate-m3-sheet border-4 border-emerald-600">
+           <div className="bg-white rounded-[3rem] shadow-2xl w-full max-sm overflow-hidden animate-m3-sheet border-4 border-emerald-600">
               <div className="p-10 flex flex-col items-center text-center">
                  <div className="w-20 h-20 bg-emerald-50 text-emerald-600 rounded-[2rem] flex items-center justify-center mb-6 shadow-xl border-2 border-emerald-100">
                     <CheckCircle2 size={40} />
                  </div>
                  <h4 className="text-xl font-black text-emerald-700 uppercase mb-4 tracking-tighter leading-tight">Confirmar Cobro</h4>
                  <p className="text-xs font-black text-slate-600 uppercase mb-10 leading-relaxed">
-                    Confirmar Cobro desea cobrarle este comprobante a <span className="text-emerald-600 font-black">{formData.nombre_comercial || formData.cliente || 'CONSUMIDOR FINAL'}</span> el importe de <span className="text-emerald-600 font-black">$ {formatCurrency(totalFinal)}</span> si preciona cobrar se archivara como finalizada.
+                    Confirmar Cobro desea cobrarle este comprobante a <span className="text-emerald-600 font-black">{formData.nombre_comercial || formData.cliente || 'CONSUMIDOR FINAL'}</span> el importe de <span className="text-emerald-600 font-black">$ {formatCurrency(totalFinal)}</span> si presiona cobrar se archivará como finalizada.
                  </p>
                  <div className="flex gap-4 w-full">
                     <button 
