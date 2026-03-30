@@ -1,28 +1,22 @@
-# GESTOR_MAS - PWA SECURITY BYPASS
-<IfModule mod_rewrite.c>
-    RewriteEngine On
-    RewriteBase /
+# GESTOR_MAS - Servidor Restaurado
+RewriteEngine On
+RewriteBase /
 
-    # 1. Permitir acceso total a archivos críticos de la App
-    RewriteRule ^(manifest\.json|sw\.js|favicon\.ico) - [L]
+# 1. NO redirigir si el archivo existe físicamente (imágenes, js, css)
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
 
-    # 2. Redirigir todo al index.html excepto archivos reales y la API
-    RewriteCond %{REQUEST_FILENAME} !-f
-    RewriteCond %{REQUEST_FILENAME} !-d
-    RewriteCond %{REQUEST_URI} !^/api\.php
-    RewriteRule . /index.html [L]
-</IfModule>
+# 2. NO redirigir peticiones a la API
+RewriteCond %{REQUEST_URI} api\.php [NC]
+RewriteRule ^ - [L]
 
-# 3. Forzar CORS a nivel de Servidor (Vital para evitar 403 en móviles)
+# 3. Todo lo demás va al index.html (para que funcione React)
+RewriteRule ^ index.html [L]
+
+# Habilitar CORS para evitar bloqueos en móviles
 <IfModule mod_headers.c>
     Header set Access-Control-Allow-Origin "*"
     Header set Access-Control-Allow-Methods "GET, POST, OPTIONS, DELETE, PUT"
-    Header set Access-Control-Allow-Headers "DNT,User-Agent,X-Requested-With,If-Modified-Since,Cache-Control,Content-Type,Range,Authorization"
-    Header set Access-Control-Expose-Headers "Content-Length,Content-Range"
-</IfModule>
-
-# 4. Desactivar ModSecurity si el servidor lo permite (Evita falsos positivos)
-<IfModule mod_security.c>
-    SecFilterEngine Off
-    SecFilterScanPOST Off
+    Header set Access-Control-Allow-Headers "Content-Type, Authorization, X-Requested-With"
 </IfModule>
