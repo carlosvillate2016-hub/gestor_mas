@@ -1,7 +1,6 @@
 <?php
 /**
  * Script de diagnóstico exhaustivo para GESTOR_MAS
- * Verifica conectividad, existencia de tablas y estructura de datos.
  */
 
 error_reporting(E_ALL);
@@ -15,6 +14,11 @@ try {
     }
 
     require_once 'db_connect.php';
+    
+    if (!isset($pdo)) {
+        throw new Exception("La variable \$pdo no se inicializó correctamente en db_connect.php");
+    }
+
     echo "<p style='color: green; font-weight: bold;'>✓ Conexión a base de datos exitosa</p>";
 
     // Lista de todas las tablas esperadas
@@ -65,38 +69,8 @@ try {
     }
     echo "</table>";
 
-    // Probar API test endpoint
-    echo "<h2>Prueba de Integridad API:</h2>";
-    $protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? "https" : "http";
-    $apiUrl = $protocol . "://$_SERVER[HTTP_HOST]" . dirname($_SERVER['REQUEST_URI']) . "/api.php?action=test";
-
-    echo "<p>Consultando: <code>$apiUrl</code></p>";
-
-    $context = stream_context_create([
-        "http" => [
-            "method" => "GET",
-            "timeout" => 5,
-            "ignore_errors" => true
-        ]
-    ]);
-
-    $response = @file_get_contents($apiUrl, false, $context);
-    if ($response) {
-        $data = json_decode($response, true);
-        if (json_last_error() === JSON_ERROR_NONE) {
-            echo "<p style='color: green;'>✓ API responde JSON válido:</p><pre style='background: #f9f9f9; padding: 10px; border: 1px solid #ddd;'>";
-            print_r($data);
-            echo "</pre>";
-        } else {
-            echo "<p style='color: orange;'>⚠ API respondió pero no es JSON válido:</p><pre style='background: #fff0f0; padding: 10px; border: 1px solid #ffcccc;'>";
-            echo htmlspecialchars($response);
-            echo "</pre>";
-        }
-    } else {
-        echo "<p style='color: red;'>✗ Error crítico: La API no respondió (Error 500 o Timeout).</p>";
-    }
-
 } catch (Exception $e) {
-    echo "<p style='color: red; font-weight: bold;'>Error: " . $e->getMessage() . "</p>";
+    echo "<p style='color: red; font-weight: bold;'>Error Crítico: " . $e->getMessage() . "</p>";
+    echo "<p>Asegúrese de que las credenciales en <code>db_connect.php</code> sean correctas para el entorno de Hostinger.</p>";
 }
 ?>

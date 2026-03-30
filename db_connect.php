@@ -1,8 +1,8 @@
 <?php
 /**
- * db_connect.php - Conexión robusta para Hostinger
+ * db_connect.php - Conexión directa para Hostinger
  */
-$host = 'localhost'; // Cambiado a localhost por ser estándar en Hostinger
+$host = 'localhost'; 
 $db   = 'u573652235_gestor_mas';
 $user = 'u573652235_gestor';
 $pass = 'Jesus1980eduardo';
@@ -15,14 +15,6 @@ $options = [
     PDO::ATTR_EMULATE_PREPARES   => false,
 ];
 
-try {
-    $pdo = new PDO($dsn, $user, $pass, $options);
-} catch (PDOException $e) {
-    // Fallback a IP local si localhost falla
-    try {
-        $pdo = new PDO("mysql:host=127.0.0.1;dbname=$db;charset=$charset", $user, $pass, $options);
-    } catch (PDOException $e2) {
-        // El error será capturado por api.php
-    }
-}
+// No usamos try-catch aquí para que el error suba al script que lo llama
+$pdo = new PDO($dsn, $user, $pass, $options);
 ?>
