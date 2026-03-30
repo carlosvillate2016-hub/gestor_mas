@@ -1,3 +1,4 @@
+Clientes)">
 import React, { useState, useEffect, memo, useRef, useMemo } from 'react';
 import { 
   User, Calendar, Clock, CloudSun, Sun,
@@ -6,7 +7,8 @@ import {
   Activity, MapPinned, DollarSign, Radio, 
   TrendingUp, ChevronRight, ChevronLeft,
   Zap, Timer, Ruler, MousePointer2, GripVertical,
-  CalendarDays, ArrowRight, CheckCircle2, XCircle, Edit3, Save, X, AlertTriangle, ExternalLink
+  CalendarDays, ArrowRight, CheckCircle2, XCircle, Edit3, Save, X, AlertTriangle, ExternalLink,
+  Play
 } from 'lucide-react';
 
 type StopStatus = 'pending' | 'completed' | 'failed';
@@ -121,10 +123,11 @@ const Dashboard: React.FC<any> = ({
     const todaySales = budgets.filter((b: any) => b.fecha === selectedRouteDate && b.estado === 'Pendiente');
     const todayOrders = orders.filter((o: any) => o.fecha === selectedRouteDate && o.estado === 'Pendiente');
 
-    const newStops: Stop[] = [];
+    const providerStops: Stop[] = [];
+    const clientStops: Stop[] = [];
     
     todayOrders.forEach(o => {
-      newStops.push({ 
+      providerStops.push({ 
         id: `o-${o.id}`, 
         name: o.proveedor || 'Proveedor', 
         address: o.proveedor_direccion || 'D/S', 
@@ -136,7 +139,7 @@ const Dashboard: React.FC<any> = ({
     });
 
     todaySales.forEach(s => {
-      newStops.push({ 
+      clientStops.push({ 
         id: `s-${s.presupuesto_id || s.id}`, 
         name: s.nombre_comercial || s.cliente || 'Cliente', 
         address: s.direccion || 'D/S', 
@@ -147,7 +150,30 @@ const Dashboard: React.FC<any> = ({
       });
     });
 
-    setTimeout(() => { setRouteSheet(newStops); setIsGenerating(false); }, 800);
+    // Unir priorizando proveedores primero
+    setTimeout(() => { 
+      setRouteSheet([...providerStops, ...clientStops]); 
+      setIsGenerating(false); 
+    }, 800);
+  };
+
+  const startFullNavigation = () => {
+    if (routeSheet.length === 0) return;
+    
+    // Construir URL de Google Maps con múltiples paradas
+    // Formato: https://www.google.com/maps/dir/?api=1&origin=ORIGEN&destination=DESTINO&waypoints=P1|P2|P3
+    
+    const origin = currentPos ? `${currentPos.lat},${currentPos.lng}` : '';
+    const destination = `${routeSheet[routeSheet.length - 1].lat},${routeSheet[routeSheet.length - 1].lng}`;
+    
+    // Los waypoints son todas las paradas excepto la última (que es el destino)
+    const waypoints = routeSheet
+      .slice(0, -1)
+      .map(stop => `${stop.lat},${stop.lng}`)
+      .join('|');
+
+    const url = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}&waypoints=${waypoints}&travelmode=driving`;
+    window.open(url, '_blank');
   };
 
   const addManualStop = () => {
@@ -171,11 +197,6 @@ const Dashboard: React.FC<any> = ({
     if (target < 0 || target >= nextStops.length) return;
     [nextStops[index], nextStops[target]] = [nextStops[target], nextStops[index]];
     setRouteSheet(nextStops);
-  };
-
-  const startNavigation = (lat: number, lng: number) => {
-    const url = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
-    window.open(url, '_blank');
   };
 
   return (
@@ -221,16 +242,24 @@ const Dashboard: React.FC<any> = ({
       <div className="bg-white rounded-[3rem] shadow-2xl overflow-hidden flex flex-col lg:flex-row border border-black/5 lg:h-[750px]">
         
         {/* IZQUIERDA: LISTA DE PARADAS */}
-        <div className="w-full lg:w-[450px] bg-slate-50 flex flex-col border-r border-black/5 h-[45vh] lg:h-full">
+        <div className="w-full lg:w-[450px] bg-slate-50 flex flex-col border-r border-black/5 h-[50vh] lg:h-full">
           <header className="p-6 bg-white border-b space-y-4 shrink-0">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="p-2 bg-emerald-600 rounded-xl text-white shadow-lg"><MapPinned size={20}/></div>
                 <h2 className="text-sm font-black uppercase tracking-widest text-slate-800">Hoja de Ruta</h2>
               </div>
-              <button onClick={generateAutomaticRoute} disabled={isGenerating} className="p-3 bg-slate-900 text-emerald-400 rounded-2xl hover:scale-105 active:scale-95 transition-all shadow-xl disabled:opacity-50">
-                {isGenerating ? <RefreshCw size={18} className="animate-spin"/> : <Zap size={18}/>}
-              </button>
+              <div className="flex gap-2">
+                <button onClick={generateAutomaticRoute} disabled={isGenerating} className="p-3 bg-slate-900 text-emerald-400 rounded-2xl hover:scale-105 active:scale-95 transition-all shadow-xl disabled:opacity-50" title="Generar Automático">
+                  {isGenerating ? <RefreshCw size={18} className="animate-spin"/> : <Zap size={18}/>}
+                </button>
+                {routeSheet.length > 0 && (
+                  <button onClick={startFullNavigation} className="p-3 bg-blue-600 text-white rounded-2xl hover:scale-105 active:scale-95 transition-all shadow-xl flex items-center gap-2" title="Iniciar Ruta Completa">
+                    <Play size={18} fill="currentColor" />
+                    <span className="text-[10px] font-black uppercase tracking-widest hidden sm:block">Iniciar Ruta</span>
+                  </button>
+                )}
+              </div>
             </div>
             <div className="flex gap-2">
               <input type="date" value={selectedRouteDate} onChange={e => setSelectedRouteDate(e.target.value)} className="flex-1 px-4 py-3 bg-slate-100 rounded-xl font-black text-[10px] outline-none" />
@@ -263,9 +292,6 @@ const Dashboard: React.FC<any> = ({
                   <div className="flex-1 min-w-0">
                     <div className="flex justify-between items-start">
                       <span className={`text-[7px] font-black uppercase px-2 py-0.5 rounded-md ${stop.type === 'provider' ? 'bg-orange-100 text-orange-700' : 'bg-blue-100 text-blue-700'}`}>{stop.type === 'provider' ? 'Compra' : stop.type === 'client' ? 'Venta' : 'Extra'}</span>
-                      <button onClick={() => startNavigation(stop.lat, stop.lng)} className="p-1.5 bg-blue-600 text-white rounded-lg shadow-md hover:scale-110 transition-transform">
-                        <Navigation size={14} />
-                      </button>
                     </div>
                     <h4 className="text-[11px] font-black text-slate-800 uppercase truncate mt-1">{stop.name}</h4>
                     <p className="text-[9px] font-bold text-slate-400 uppercase truncate"><MapPin size={8} className="inline mr-1"/> {stop.address}</p>
