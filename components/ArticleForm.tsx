@@ -23,7 +23,7 @@ const ArticleForm: React.FC<any> = ({ onCancel, onSave, initialData, providers =
         porcentaje: initialData.porcentaje?.toString() || '',
         precio_venta: initialData.precio_venta?.toString() || '',
         unidades: initialData.unidades?.toString() || '',
-        unidad_bulto: initialData.unidad_bulto?.toString() || '1',
+        unidad_bulto: initialData.unidad_bulto?.toString() || '0',
         cantidad_minima: initialData.cantidad_minima?.toString() || '5'
       });
     }
@@ -56,7 +56,8 @@ const ArticleForm: React.FC<any> = ({ onCancel, onSave, initialData, providers =
         costo: parseFloat(formData.costo) || 0,
         precio_venta: parseFloat(formData.precio_venta) || 0,
         unidades: parseInt(formData.unidades) || 0,
-        unidad_bulto: parseInt(formData.unidad_bulto) || 1,
+        // CORRECCIÓN: Permitir 0 explícitamente sin fallback a 1
+        unidad_bulto: formData.unidad_bulto === '' ? 0 : parseInt(formData.unidad_bulto),
         cantidad_minima: parseInt(formData.cantidad_minima) || 5
       });
     } catch (err: any) { setLocalError(err.message); } finally { setIsPending(false); }
