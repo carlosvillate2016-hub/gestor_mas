@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   X, Trash2, Package, Search, MapPin, 
   Loader2, DollarSign, GripVertical, CheckCircle2, Save, AlertTriangle, Printer
-} from 'lucide-react';
+} from 'lucide-center';
 
 const getLocalDateISO = () => {
   return new Intl.DateTimeFormat('sv-SE', { 
@@ -56,7 +56,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   const [items, setItems] = useState<any[]>([]);
   const [selection, setSelection] = useState<any>({ id: '', bultos: '', qty: 1, price: 0, disc: 0 });
 
-  const isLocked = useMemo(() => formData.estado === 'Cobrado', [formData.estado]);
+  const isLocked = useMemo(() => formData.estado === 'Cobrado' || formData.estado === 'Pagado', [formData.estado]);
 
   useEffect(() => {
     if (initialData) {
@@ -101,7 +101,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   const subtotal = useMemo(() => items.reduce((sum, it) => sum + (Number(it.totalLinea) || 0), 0), [items]);
   const discountAmount = useMemo(() => subtotal * (Number(formData.descuento_global || 0) / 100), [subtotal, formData.descuento_global]);
   const totalFinal = subtotal - discountAmount;
-  const totalBultos = useMemo(() => items.reduce((a, b) => a + (Number(b.bultos) || 0), 0), [items]);
 
   const filteredClients = useMemo(() => {
     const term = clientSearch.toLowerCase().trim();
@@ -137,19 +136,27 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   const updateItemField = (idx: number, field: string, value: any) => {
     if (isLocked) return;
     const newItems = [...items];
-    const it = { ...newItems[idx], [field]: value };
-    const art = articles.find((a: any) => String(a.id) === String(it.articleId));
-    const ub = Number(art?.unidad_bulto) || 0;
+    const it = { ...newItems[idx] };
     
-    if (field === 'cantidad') {
-      const numVal = Number(value);
-      it.bultos = (ub > 0 && numVal % ub === 0) ? numVal / ub : '';
-    } else if (field === 'bultos') {
-      if (ub > 0) it.cantidad = Number(value) * ub;
+    if (field === 'descripcion') {
+        it.descripcion = value;
+    } else {
+        const numVal = value === '' ? '' : Number(value);
+        it[field] = numVal;
+        
+        const art = articles.find((a: any) => String(a.id) === String(it.articleId));
+        const ub = Number(art?.unidad_bulto) || 0;
+        
+        if (field === 'cantidad') {
+          it.bultos = (ub > 0 && Number(numVal) % ub === 0) ? Number(numVal) / ub : '';
+        } else if (field === 'bultos') {
+          if (ub > 0) it.cantidad = Number(numVal) * ub;
+        }
+        
+        const baseTotal = (Number(it.cantidad) || 0) * (Number(it.precioUnitario) || 0);
+        it.totalLinea = baseTotal * (1 - (Number(it.descuento) || 0) / 100);
     }
     
-    const baseTotal = (Number(it.cantidad) || 0) * (Number(it.precioUnitario) || 0);
-    it.totalLinea = baseTotal * (1 - (Number(it.descuento) || 0) / 100);
     newItems[idx] = it;
     setItems(newItems);
     setIsDirty(true);
@@ -221,7 +228,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     if (isSaving || items.length === 0) return;
     setIsSaving(true);
     try {
-      // Limpieza de datos antes del envío
       const payload = { 
         ...formData, 
         items, 
@@ -420,10 +426,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                       }}
                       className="w-16 py-1 bg-slate-50 border border-slate-200 rounded-lg text-center font-black text-xs outline-none focus:border-emerald-500"
                     />
-                </div>
-                <div className="flex flex-col text-center">
-                    <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Bultos</span>
-                    <span className="text-xs font-black text-slate-400">{totalBultos}</span>
                 </div>
             </div>
 
