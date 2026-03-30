@@ -39,6 +39,7 @@ $input = json_decode($rawData, true) ?: [];
 $action = $_GET['action'] ?? $input['action'] ?? '';
 $baseTable = $_GET['table'] ?? $input['table'] ?? '';
 $providedAdminId = $_GET['admin_id'] ?? $input['admin_id'] ?? '';
+$providedFecha = $_GET['fecha'] ?? $input['fecha'] ?? '';
 
 try {
     if (!file_exists('db_connect.php')) {
@@ -51,7 +52,7 @@ try {
 
     // --- ACCIONES PÚBLICAS ---
     if ($action === 'test') {
-        sendJson(["status" => "online", "v" => 149, "db" => "connected"]);
+        sendJson(["status" => "online", "v" => 150, "db" => "connected"]);
     }
 
     if ($action === 'get_administradores') {
@@ -171,6 +172,11 @@ try {
         if (in_array('admin_id', $cols)) {
             $sql .= " AND admin_id = ?";
             $params[] = $adminId;
+        }
+        // Filtrado por fecha para CAJA
+        if (!empty($providedFecha) && in_array('fecha', $cols)) {
+            $sql .= " AND fecha = ?";
+            $params[] = $providedFecha;
         }
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
