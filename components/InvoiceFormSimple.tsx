@@ -22,7 +22,7 @@ const formatCurrency = (val: number) => {
 const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = [], articles = [], agents = [] }: any) => {
   const today = getLocalDateISO();
   const [clientSearch, setClientSearch] = useState('');
-  const [showClientResults, setShowClientResults] = false;
+  const [showClientResults, setShowClientResults] = useState(false);
   const [productSearch, setProductSearch] = useState('');
   const [showProductResults, setShowProductResults] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -57,6 +57,20 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   const [selection, setSelection] = useState<any>({ id: '', bultos: '', qty: 1, price: 0, disc: 0 });
 
   const isLocked = useMemo(() => formData.estado === 'Cobrado' || formData.estado === 'Pagado', [formData.estado]);
+
+  // Manejar clics fuera de los buscadores
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (clientSearchRef.current && !clientSearchRef.current.contains(event.target as Node)) {
+        setShowClientResults(false);
+      }
+      if (productSearchRef.current && !productSearchRef.current.contains(event.target as Node)) {
+        setShowProductResults(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   useEffect(() => {
     if (initialData) {
@@ -104,7 +118,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
 
   const filteredClients = useMemo(() => {
     const term = clientSearch.toLowerCase().trim();
-    if (!term) return [];
+    if (!term) return (clients || []).slice(0, 25);
     return (clients || []).filter((c: any) => 
       (c.direccion?.toLowerCase().includes(term)) || 
       (c.razon_social?.toLowerCase().includes(term)) ||
@@ -294,7 +308,8 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
               <input 
                 type="text" 
                 value={clientSearch} 
-                disabled={isLocked} 
+                disabled={isLocked}
+                onFocus={() => setShowClientResults(true)}
                 onChange={(e) => { 
                   setClientSearch(e.target.value); 
                   setFormData(prev => ({...prev, cliente: e.target.value})); 
