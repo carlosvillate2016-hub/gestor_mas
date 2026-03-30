@@ -41,7 +41,10 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [], addToast }) => {
     try {
       const session = JSON.parse(sessionStorage.getItem('gestor_mas_session') || '{}');
       if (!session.admin_id) return;
-      const res = await fetch(`./api.php?action=fetch&table=caja&admin_id=${session.admin_id}&fecha=${selectedDate}`);
+      
+      // Si la fecha está vacía, no enviamos el parámetro para obtener todo el historial
+      const url = `./api.php?action=fetch&table=caja&admin_id=${session.admin_id}${selectedDate ? `&fecha=${selectedDate}` : ''}`;
+      const res = await fetch(url);
       const data = await res.json();
       setMovements(Array.isArray(data) ? data : []);
     } catch (e) { 
@@ -55,9 +58,9 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [], addToast }) => {
   useEffect(() => { loadMovements(); }, [selectedDate]);
 
   const totals = useMemo(() => {
-    // 1. Ventas automáticas del sistema
+    // 1. Ventas automáticas del sistema (Filtradas por fecha si existe, sino todas)
     const totalVentasDia = budgets
-      .filter((b: any) => String(b.fecha || '').split(' ')[0] === selectedDate && b.estado !== 'Anulado')
+      .filter((b: any) => (!selectedDate || String(b.fecha || '').split(' ')[0] === selectedDate) && b.estado !== 'Anulado')
       .reduce((acc: number, curr: any) => acc + (Number(curr.total) || 0), 0);
 
     // 2. Movimientos manuales (Cargados en esta vista)
@@ -94,7 +97,7 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [], addToast }) => {
       await fetch(`./api.php?action=save&table=caja&admin_id=${session.admin_id}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...newMovement, monto: Number(newMovement.monto), fecha: selectedDate, id: editingId })
+        body: JSON.stringify({ ...newMovement, monto: Number(newMovement.monto), fecha: selectedDate || getArgentinaDate(), id: editingId })
       });
       setEditingId(null);
       setNewMovement({ tipo: newMovement.tipo, categoria: newMovement.tipo === 'Ingreso' ? 'Cobros' : 'Gastos', descripcion: '', monto: '', metodo_pago: 'Efectivo' });
@@ -112,7 +115,6 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [], addToast }) => {
     loadMovements();
   };
 
-  // Solo mostrar lo que está en la tabla 'caja' (manuales)
   const manualList = useMemo(() => {
     return [...movements].sort((a, b) => b.id - a.id);
   }, [movements]);
@@ -126,7 +128,9 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [], addToast }) => {
           </div>
           <div>
             <h2 className="text-xl sm:text-2xl font-black tracking-tighter uppercase leading-tight">Control de Caja</h2>
-            <p className="text-[10px] font-bold opacity-70 uppercase tracking-widest">Balance del día seleccionado</p>
+            <p className="text-[10px] font-bold opacity-70 uppercase tracking-widest">
+              {selectedDate ? `Balance del día ${selectedDate}` : 'Historial Completo de Caja'}
+            </p>
           </div>
         </div>
         <div className="flex items-center gap-2 relative z-10 w-full md:w-auto">
@@ -201,13 +205,13 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [], addToast }) => {
            <div className="bg-white p-6 rounded-[2.5rem] shadow-xl border border-black/5 overflow-hidden">
              <div className="flex items-center gap-3 mb-6">
                 <RefreshCw size={18} className={`text-slate-400 ${isLoading ? 'animate-spin' : ''}`} />
-                <h4 className="text-[10px] font-black text-slate-900 uppercase tracking-widest">Cronología de Movimientos Manuales</h4>
+                <h4 className="text-[10px] font-black text-slate-900 uppercase tracking-widest">Cronología de Movimientos</h4>
              </div>
              
              <div className="divide-y divide-slate-50">
                {manualList.length === 0 && !isLoading ? (
                  <div className="p-20 text-center">
-                    <p className="text-[10px] font-black text-slate-300 uppercase tracking-widest italic">No hay movimientos manuales registrados hoy</p>
+                    <p className="text-[10px] font-black text-slate-300 uppercase tracking-widest italic">No hay movimientos registrados</p>
                  </div>
                ) : (
                  manualList.map((m, idx) => (
@@ -219,7 +223,10 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [], addToast }) => {
                          <div>
                             <p className={`text-[9px] font-black uppercase tracking-widest ${String(m.tipo).toLowerCase() === 'ingreso' ? 'text-emerald-500' : 'text-rose-400'}`}>{m.categoria}</p>
                             <h4 className="text-sm font-black text-slate-800 uppercase tracking-tight">{m.descripcion || 'Sin detalle'}</h4>
-                            <p className="text-[8px] font-bold text-slate-300 uppercase tracking-widest mt-0.5">{m.metodo_pago}</p>
+                            <div className="flex items-center gap-2 mt-0.5">
+                               <p className="text-[8px] font-bold text-slate-300 uppercase tracking-widest">{m.metodo_pago}</p>
+                               {!selectedDate && <span className="text-[8px] font-black text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded-md">{m.fecha}</span>}
+                            </div>
                          </div>
                       </div>
                       <div className="flex items-center gap-4">
