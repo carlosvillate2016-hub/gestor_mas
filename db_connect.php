@@ -1,13 +1,10 @@
 <?php
 /**
- * db_connect.php - Configuración de Base de Datos Optimizada para Hostinger
+ * db_connect.php - Optimizado para Hostinger
  */
-
-// Usamos 127.0.0.1 para forzar TCP y evitar problemas de sockets o resolución de nombres externos
-$host = '127.0.0.1';
+$host = '127.0.0.1'; // IP local para mayor velocidad en Hostinger
 $db   = 'u573652235_gestor_mas';
 $user = 'u573652235_gestor';
-// Se utiliza la contraseña correcta definida en la configuración del servidor
 $pass = 'W:Fr5B|7y7i'; 
 $port = 3306;
 $charset = 'utf8mb4';
@@ -16,19 +13,17 @@ $options = [
     PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     PDO::ATTR_EMULATE_PREPARES   => false,
-    PDO::ATTR_TIMEOUT            => 5, // Reducimos el timeout para que el error se detecte rápido
+    PDO::ATTR_TIMEOUT            => 3, // Timeout corto para detectar fallas rápido
 ];
 
 try {
-    $dsn = "mysql:host=$host;dbname=$db;charset=$charset;port=$port";
-    $pdo = new PDO($dsn, $user, $pass, $options);
+    $pdo = new PDO("mysql:host=$host;dbname=$db;charset=$charset;port=$port", $user, $pass, $options);
 } catch (PDOException $e) {
-    // Si falla 127.0.0.1, intentamos con localhost
     try {
-        $dsn = "mysql:host=localhost;dbname=$db;charset=$charset;port=$port";
-        $pdo = new PDO($dsn, $user, $pass, $options);
+        // Segundo intento usando 'localhost' (algunos servidores lo prefieren)
+        $pdo = new PDO("mysql:host=localhost;dbname=$db;charset=$charset", $user, $pass, $options);
     } catch (PDOException $e2) {
-        $database_connection_error = $e2->getMessage();
+        // Si falla, no imprimimos nada para no romper el JSON, la API capturará la falta de $pdo
     }
 }
 ?>
