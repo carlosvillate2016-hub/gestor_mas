@@ -22,7 +22,6 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
   const [administradores, setAdministradores] = useState<Array<{id: string, nombre: string}>>([]);
   const [showPassword, setShowPassword] = useState(false);
 
-  // Función para obtener la URL absoluta en HTTPS y evitar redirecciones
   const getSecureApiUrl = (action: string) => {
     const base = window.location.origin;
     return `${base}/api.php?action=${action}`;
@@ -99,7 +98,16 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
     <div className="min-h-screen w-full flex items-center justify-center bg-[#F3CF7A] p-4 lg:p-10">
       <div className="bg-white max-w-lg w-full rounded-[3.5rem] shadow-[0_30px_100px_rgba(0,0,0,0.15)] overflow-hidden animate-m3-sheet border border-white/50">
         <div className={`p-12 text-center text-white transition-colors duration-500 ${isLogin ? 'bg-emerald-600' : 'bg-slate-900'}`}>
-          <div className="w-20 h-20 bg-white rounded-3xl flex items-center justify-center text-emerald-600 font-black text-3xl mx-auto mb-6 shadow-xl">G.M</div>
+          {/* Nuevo Logo Integrado */}
+          <div className="w-24 h-24 bg-white rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-xl overflow-hidden p-2">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" className="w-full h-full">
+              <rect width="512" height="512" rx="128" fill="#059669"/>
+              <path d="M120 340h272v-110c0-15-8-30-22-38l-50-28h-200v176z" fill="white"/>
+              <circle cx="170" cy="355" r="35" fill="#1e293b"/>
+              <circle cx="340" cy="355" r="35" fill="#1e293b"/>
+              <text x="235" y="285" font-family="Arial" font-weight="900" font-size="75" fill="#059669" text-anchor="middle">GM</text>
+            </svg>
+          </div>
           <h1 className="text-3xl font-black uppercase tracking-tighter">GESTOR-MAS</h1>
           <div className="flex items-center justify-center gap-2 mt-2 opacity-70">
             <Database size={14} />

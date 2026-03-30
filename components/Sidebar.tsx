@@ -16,7 +16,6 @@ interface SidebarProps {
 }
 
 const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, setIsOpen, onLogout }) => {
-  // Todos los menús inician contraídos
   const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>({
     'ADMINISTRACION': false,
     'FACTURACION': false,
@@ -45,7 +44,7 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, se
 
   const handleNavigation = (view: ViewState) => {
     onChangeView(view);
-    collapseAll(); // Contraer menús al navegar
+    collapseAll();
     if (window.innerWidth < 1024) setIsOpen(false);
   };
 
@@ -90,7 +89,16 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, se
       <div className={`fixed inset-y-0 left-0 w-72 bg-[#00A877] z-[70] transition-transform duration-500 ease-in-out shadow-2xl flex flex-col lg:static lg:translate-x-0 lg:shadow-none border-r border-white/10 ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         <div className="h-24 flex items-center justify-between px-8 shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-white rounded-2xl flex items-center justify-center text-[#00A877] font-black shadow-lg">GM</div>
+            {/* Nuevo Logotipo Corporativo SVG */}
+            <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center shadow-lg overflow-hidden p-1.5 shrink-0">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" className="w-full h-full">
+                <rect width="512" height="512" rx="128" fill="#059669"/>
+                <path d="M120 340h272v-110c0-15-8-30-22-38l-50-28h-200v176z" fill="white"/>
+                <circle cx="170" cy="355" r="35" fill="#1e293b"/>
+                <circle cx="340" cy="355" r="35" fill="#1e293b"/>
+                <text x="235" y="285" font-family="Arial" font-weight="900" font-size="75" fill="#059669" text-anchor="middle">GM</text>
+              </svg>
+            </div>
             <div className="flex flex-col">
               <span className="font-black tracking-tighter text-xl text-white leading-none">GESTOR-MAS</span>
               <span className="text-[8px] font-black tracking-[0.3em] text-white/60 uppercase">System Plus v.1.0.21</span>
@@ -136,7 +144,6 @@ const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, isOpen, se
           {expandedMenus['CONFIGURACION'] && (
             <div className="space-y-1 px-3">
               <SubMenuItem label="Datos Empresa" view={ViewState.EMPRESA} icon={Building} />
-              {/* Ocultado el acceso a Usuarios */}
             </div>
           )}
 
