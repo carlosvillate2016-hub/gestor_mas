@@ -1,8 +1,8 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge v162 (Resilient Mode)
+ * GESTOR_MAS - API Bridge v163 (Robust JSON Mode)
  */
-error_reporting(0);
+error_reporting(E_ALL);
 ini_set('display_errors', 0);
 
 header("Access-Control-Allow-Origin: *");
@@ -24,14 +24,23 @@ function endWithJson($data, $code = 200) {
 try {
     if (!file_exists('db_connect.php')) throw new Exception("Archivo db_connect.php no encontrado");
     require_once 'db_connect.php';
-    if (!isset($pdo)) throw new Exception("Error de conexión a la base de datos. Verifique credenciales.");
+    if (!isset($pdo)) throw new Exception("Error de conexión a la base de datos.");
 
-    $input = json_decode(file_get_contents('php://input'), true) ?: [];
+    // Lectura robusta de JSON
+    $inputJSON = file_get_contents('php://input');
+    $input = json_decode($inputJSON, true);
+    
+    // Si no es un array válido pero hay contenido, puede haber un error de codificación
+    if (!is_array($input) && !empty($inputJSON)) {
+        throw new Exception("Error al decodificar JSON: " . json_last_error_msg());
+    }
+    $input = $input ?: [];
+
     $action = $_GET['action'] ?? $input['action'] ?? '';
     $adminId = $_GET['admin_id'] ?? $input['admin_id'] ?? '';
 
     if ($action === 'test') {
-        endWithJson(["status" => "ok", "v" => 162, "db" => "connected"]);
+        endWithJson(["status" => "ok", "v" => 163, "db" => "connected"]);
     }
 
     if ($action === 'login') {
@@ -49,6 +58,7 @@ try {
 
     if (empty($adminId)) throw new Exception("Sesión no válida (admin_id faltante)");
 
+    // Mapeo de tablas y sufijos
     $j_list = ['0ca6373096fdcc9b858b2edc942e0284', '1', '573652235', 'c2e0ab9bcd978e1560f67ec35772851dd880'];
     $suffix = in_array($adminId, $j_list) ? '_j' : '_n';
     
@@ -67,17 +77,14 @@ try {
             'clients'=>'clientes'.$suffix, 'providers'=>'proveedores'.$suffix, 'articles'=>'articulo'.$suffix,
             'budgets'=>'presupuesto'.$suffix, 'orders'=>'pedidos'.$suffix
         ];
-        
-        // Obtener lista de tablas existentes para evitar errores fatales
         $existingTables = $pdo->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN);
-
         foreach($sync as $key => $table) {
             if (in_array($table, $existingTables)) {
                 $q = $pdo->prepare("SELECT * FROM `$table` WHERE admin_id = ?");
                 $q->execute([$adminId]);
                 $out[$key] = ["data" => $q->fetchAll() ?: []];
             } else {
-                $out[$key] = ["data" => [], "warning" => "Table $table not found"];
+                $out[$key] = ["data" => []];
             }
         }
         endWithJson($out);
@@ -114,16 +121,24 @@ try {
         $data = $input;
         unset($data['action'], $data['table']);
         $data['admin_id'] = $adminId;
+        
         $pk = ($requestedTable === 'presupuestos') ? 'presupuesto_id' : 'id';
         if ($requestedTable === 'empresa') $pk = 'admin_id';
+        
         $id = $data[$pk] ?? null;
         unset($data[$pk]);
 
-        foreach ($data as $key => $val) {
-            if (is_array($val)) $data[$key] = json_encode($val, JSON_UNESCAPED_UNICODE);
+        // Validación de seguridad para evitar inserts vacíos
+        if (count($data) < 2) {
+            throw new Exception("Datos de guardado insuficientes o corruptos.");
         }
 
-        if ($id && $requestedTable !== 'empresa') {
+        foreach ($data as $key => $val) {
+            if (is_array($val)) $data[$key] = json_encode($val, JSON_UNESCAPED_UNICODE);
+            if ($val === null) $data[$key] = ''; // Convertir nulls a vacíos para evitar errores SQL
+        }
+
+        if ($id && $requestedTable !== 'empresa' && $id !== 'null' && $id !== '') {
             $cols = [];
             foreach ($data as $key => $val) $cols[] = "`$key` = ?";
             $stmt = $pdo->prepare("UPDATE `$tableName` SET " . implode(', ', $cols) . " WHERE `$pk` = ? AND admin_id = ?");
@@ -144,3 +159,4 @@ try {
 } catch (Exception $e) {
     endWithJson(["error" => $e->getMessage()], 500);
 }
+?>

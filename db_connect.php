@@ -5,7 +5,7 @@
 $host = 'localhost'; 
 $db   = 'u573652235_gestor_mas';
 $user = 'u573652235_gestor';
-$pass = 'Jesus1980eduardo';
+$pass = 'B>jywFp8';
 $charset = 'utf8mb4';
 
 $dsn = "mysql:host=$host;dbname=$db;charset=$charset";
