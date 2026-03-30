@@ -120,6 +120,7 @@ const App: React.FC = () => {
       const mapped: any = {};
       Object.keys(result).forEach(k => mapped[k] = result[k].data || []);
       setData(mapped);
+      return mapped; // Devolvemos los datos frescos para uso inmediato
     } catch (e: any) { 
       addToast(e.message, "error"); 
     } finally { 
@@ -135,9 +136,10 @@ const App: React.FC = () => {
 
   useEffect(() => { if (session?.admin_id) syncData(); }, [session, syncData]);
 
-  const cleanupOrdersFromBudget = async (budgetId: any) => {
+  const cleanupOrdersFromBudget = async (budgetId: any, currentOrders: any[]) => {
     if (!session?.admin_id || !budgetId) return;
-    const ordersToProcess = data.orders.filter((o: any) => {
+    
+    const ordersToProcess = currentOrders.filter((o: any) => {
       let items = [];
       try { items = typeof o.items === 'string' ? JSON.parse(o.items) : (Array.isArray(o.items) ? o.items : []); } catch(e) {}
       return items.some((it: any) => Number(it.origin_presupuesto_id) === Number(budgetId));
@@ -147,6 +149,7 @@ const App: React.FC = () => {
       let items = [];
       try { items = typeof order.items === 'string' ? JSON.parse(order.items) : (Array.isArray(order.items) ? order.items : []); } catch(e) {}
       const remainingItems = items.filter((it: any) => Number(it.origin_presupuesto_id) !== Number(budgetId));
+      
       if (remainingItems.length === 0) {
         await safeFetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
       } else {
@@ -166,8 +169,13 @@ const App: React.FC = () => {
     try {
       const isBudget = (table === 'presupuestos' || table === 'presupuesto');
       const budgetId = payload.presupuesto_id || payload.id;
-      if (isBudget && budgetId) await cleanupOrdersFromBudget(budgetId);
 
+      // 1. Si es un presupuesto existente, limpiamos los pedidos vinculados antes de guardar
+      if (isBudget && budgetId) {
+        await cleanupOrdersFromBudget(budgetId, data.orders);
+      }
+
+      // 2. Guardamos el registro principal
       const result = await safeFetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, { 
         method: 'POST', 
         headers: { 'Content-Type': 'application/json' }, 
@@ -176,10 +184,15 @@ const App: React.FC = () => {
       
       if (result.error) throw new Error(result.error);
 
+      // 3. Si es presupuesto, regeneramos los pedidos con los datos ACTUALES
       if (isBudget && payload.estado !== 'Anulado' && (payload.tipo === 'Venta' || payload.tipo === 'Presupuesto')) {
         const pId = result.last_id || budgetId;
         const targetDate = payload.fecha || getArgentinaDate();
         
+        // Sincronizamos para tener los pedidos frescos después de la limpieza
+        const freshData = await syncData();
+        const freshOrders = freshData?.orders || [];
+
         const itemsByProvider = payload.items.reduce((acc: any, item: any) => {
           if (Number(item.cantidad) < 0) return acc;
           const nombreProv = (item.proveedor || "").trim();
@@ -193,7 +206,7 @@ const App: React.FC = () => {
 
         for (const nombreProv in itemsByProvider) {
           const newItemsFromThisBudget = itemsByProvider[nombreProv];
-          const existingOrder = (data.orders || []).find((o: any) => o.proveedor === nombreProv && o.fecha === targetDate);
+          const existingOrder = freshOrders.find((o: any) => o.proveedor === nombreProv && o.fecha === targetDate);
           const provObj = data.providers.find((p: any) => (p.razon_social || "").trim().toUpperCase() === nombreProv.trim().toUpperCase());
 
           let finalItems = [];
@@ -203,6 +216,7 @@ const App: React.FC = () => {
             orderId = existingOrder.id;
             let currentOrderItems = [];
             try { currentOrderItems = typeof existingOrder.items === 'string' ? JSON.parse(existingOrder.items) : (Array.isArray(existingOrder.items) ? existingOrder.items : []); } catch(e) { currentOrderItems = []; }
+            // Filtramos por si acaso quedó algo del mismo presupuesto
             const itemsFromOtherSources = currentOrderItems.filter((it: any) => Number(it.origin_presupuesto_id) !== Number(pId));
             finalItems = [...itemsFromOtherSources, ...newItemsFromThisBudget];
           } else {
@@ -211,7 +225,8 @@ const App: React.FC = () => {
 
           const mergedItemsMap = new Map();
           finalItems.forEach(it => {
-            const key = it.articleId ? `id_${it.articleId}` : `desc_${it.descripcion.trim().toUpperCase()}`;
+            // Usamos origin_presupuesto_id en la clave para evitar colapsar items de distintos presupuestos y permitir borrado individual
+            const key = `${it.articleId || it.descripcion}_${it.origin_presupuesto_id || 'manual'}`;
             if (mergedItemsMap.has(key)) {
               const existing = mergedItemsMap.get(key);
               existing.cantidad = Number(existing.cantidad) + Number(it.cantidad);
@@ -221,6 +236,7 @@ const App: React.FC = () => {
               existing.total_costo = Math.round(existing.cantidad * Number(existing.costo_unitario) * 100) / 100;
             } else { mergedItemsMap.set(key, { ...it }); }
           });
+          
           const consolidatedItems = Array.from(mergedItemsMap.values());
           const totalConsolidado = consolidatedItems.reduce((sum: number, i: any) => sum + (Number(i.total_costo) || 0), 0);
 
@@ -268,7 +284,7 @@ const App: React.FC = () => {
       onConfirm: async () => {
         setIsSyncing(true);
         try {
-          if (table === 'presupuestos' || table === 'presupuesto') await cleanupOrdersFromBudget(id);
+          if (table === 'presupuestos' || table === 'presupuesto') await cleanupOrdersFromBudget(id, data.orders);
           const result = await safeFetch(`${API_URL}?action=delete&table=${table}&id=${id}&admin_id=${session.admin_id}`);
           if (result.error) throw new Error(result.error);
           addToast("Eliminado correctamente"); await syncData();
