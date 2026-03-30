@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gestor-mas-v1.2.0';
+const CACHE_NAME = 'gestor-mas-v1.2.1';
 
 // Forzar actualización inmediata
 self.addEventListener('install', event => {
@@ -14,28 +14,35 @@ self.addEventListener('activate', event => {
   return self.clients.claim();
 });
 
-// Estrategia: Network First (Intentar red siempre, si falla usar cache)
+// Estrategia: Network First con exclusiones críticas
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
 
-  // Ignorar peticiones a la API y PHP (que las maneje el navegador directamente)
-  if (url.pathname.includes('.php') || url.search.includes('action=')) {
+  // NO interceptar llamadas a la API, archivos PHP o el hot-reload de Vite
+  if (url.pathname.includes('.php') || url.search.includes('action=') || url.pathname.includes('@vite') || url.pathname.includes('node_modules')) {
     return;
   }
 
   event.respondWith(
     fetch(event.request)
       .then(response => {
-        // Si la respuesta es válida, guardarla en cache
-        if (response && response.status === 200) {
+        // Solo cachear si la respuesta es válida y es un recurso estático
+        if (response && response.status === 200 && response.type === 'basic') {
           const copy = response.clone();
           caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
         }
         return response;
       })
       .catch(() => {
-        // Si no hay red, intentar cargar desde cache
-        return caches.match(event.request);
+        // Si falla la red, intentar recuperar de caché
+        return caches.match(event.request).then(matched => {
+          if (matched) return matched;
+          // Si no hay nada en caché y es una navegación, devolver el index.html (opcional)
+          if (event.request.mode === 'navigate') {
+            return caches.match('/index.html');
+          }
+          return null;
+        });
       })
   );
 });
