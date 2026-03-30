@@ -3,12 +3,9 @@
  * GESTOR_MAS - API Bridge
  * Handles all CRUD operations and synchronization.
  */
-// Desactivar cualquier salida de errores al navegador que pueda corromper el JSON
-error_reporting(0);
-ini_set('display_errors', 0);
-
-// Iniciar buffering para limpiar cualquier salida accidental
 ob_start();
+error_reporting(E_ALL);
+ini_set('display_errors', 0);
 
 header("Access-Control-Allow-Origin: *");
 header("Content-Type: application/json; charset=UTF-8");
@@ -20,16 +17,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 }
 
 function sendJson($data, $code = 200) {
-    // Limpiar el buffer de salida por si hubo advertencias de PHP
     if (ob_get_length()) ob_clean();
-    
     http_response_code($code);
     echo json_encode($data);
-    // Asegurar que el script termine aquí y no envíe nada más
     exit;
 }
 
-// Capturador de errores fatales para devolver JSON en lugar de HTML
 register_shutdown_function(function() {
     $error = error_get_last();
     if ($error !== NULL && in_array($error['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR])) {
@@ -59,7 +52,7 @@ try {
 
     // --- ACCIONES PÚBLICAS ---
     if ($action === 'test') {
-        sendJson(["status" => "online", "v" => 151, "db" => "connected"]);
+        sendJson(["status" => "online", "v" => 150, "db" => "connected"]);
     }
 
     if ($action === 'get_administradores') {
@@ -88,7 +81,7 @@ try {
     // --- ACCIONES PRIVADAS ---
     $adminId = trim((string)$providedAdminId);
     if (empty($adminId)) {
-        throw new Exception("Sesión no válida o Admin ID faltante.");
+        throw new Exception("Sesión no válida.");
     }
 
     // Mapeo de sufijos
@@ -180,6 +173,7 @@ try {
             $sql .= " AND admin_id = ?";
             $params[] = $adminId;
         }
+        // Filtrado por fecha para CAJA
         if (!empty($providedFecha) && in_array('fecha', $cols)) {
             $sql .= " AND fecha = ?";
             $params[] = $providedFecha;
@@ -196,6 +190,7 @@ try {
         $qCols = $pdo->query("DESCRIBE `$tableName` ");
         $validCols = $qCols->fetchAll(PDO::FETCH_COLUMN);
 
+        // Determinar PK
         $primaryKey = 'id';
         if ($tableName === 'empresa') {
             $primaryKey = 'admin_id';
@@ -207,6 +202,7 @@ try {
 
         $idVal = $input[$primaryKey] ?? $input['id'] ?? null;
         
+        // Para 'empresa', siempre tratamos de ver si ya existe para ese admin_id
         if ($tableName === 'empresa') {
             $check = $pdo->prepare("SELECT 1 FROM empresa WHERE admin_id = ?");
             $check->execute([$adminId]);

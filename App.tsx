@@ -24,8 +24,7 @@ import { Menu, RefreshCw, Loader2, LogOut, Printer, TrendingUp } from 'lucide-re
 import { generateSalesPDF } from './lib/salesPdfGenerator';
 import { generateOrderPDF } from './lib/pdfGenerator';
 
-// Detectar URL base para compatibilidad con móviles
-const API_URL = window.location.origin + window.location.pathname.replace(/\/[^\/]*$/, '') + '/api.php';
+const API_URL = './api.php';
 
 const getArgentinaDate = () => {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date());
@@ -92,12 +91,10 @@ const App: React.FC = () => {
         return JSON.parse(text);
       } catch (e) {
         console.error("Server returned non-JSON:", text);
-        // Mostrar un extracto del error para depuración en móvil
-        const debugText = text.substring(0, 50).replace(/<[^>]*>?/gm, '');
-        throw new Error(`Error de red: El servidor no respondió con JSON válido. ${debugText}`);
+        throw new Error("El servidor no respondió correctamente.");
       }
     } catch (e: any) {
-      throw new Error(`No se pudo conectar con el servidor: ${e.message}`);
+      throw e;
     }
   };
 
@@ -421,7 +418,7 @@ const App: React.FC = () => {
                   <GenericTable 
                     title="Ventas y Presupuestos" 
                     columns={['Nombre Comercial', 'Dirección', 'Localidad', 'Total', 'Fecha', 'Estado']} 
-                    data={!selectedVentaDate ? data.budgets : data.budgets.filter((b: any) => String(b.fecha || '').split(' ')[0] === selectedVentaDate)} 
+                    data={selectedVentaDate ? data.budgets.filter((b: any) => String(b.fecha || '').split(' ')[0] === selectedVentaDate) : data.budgets} 
                     onAdd={() => setIsCreating(true)} 
                     onEdit={setEditingItem} 
                     onDelete={(it) => handleDelete('presupuestos', it.presupuesto_id || it.id)}
@@ -459,7 +456,7 @@ const App: React.FC = () => {
                   <GenericTable 
                     title="Pedidos Compra" 
                     columns={['Nombre', 'Dirección', 'Localidad', 'Total', 'Fecha', 'Estado']} 
-                    data={!selectedOrderDate ? data.orders : data.orders.filter((o: any) => String(o.fecha || '').split(' ')[0] === selectedOrderDate)} 
+                    data={selectedOrderDate ? data.orders.filter((o: any) => String(o.fecha || '').split(' ')[0] === selectedOrderDate) : data.orders} 
                     onEdit={setEditingItem} 
                     onDelete={(it) => handleDelete('pedidos', it.id)}
                     enableDateFilter={true} 
