@@ -94,7 +94,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     const activeDaysSet = new Set<number>();
     let vAcc = 0, cAcc = 0;
 
-    // 1. PROCESAR VENTAS (SOLO INVENTARIO)
+    // 1. PROCESAR VENTAS (INVENTARIO: Cualquier ítem vinculado a un producto del catálogo)
     budgets.forEach(b => {
       if (b.estado === 'Anulado' || !b.fecha) return;
       const parts = b.fecha.split('-');
@@ -104,18 +104,18 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         const factor = 1 - (Number(b.descuento_global || 0) / 100);
         
         const invVentaNeta = items.reduce((acc: number, it: any) => {
-          const isInventory = it.articleId && it.articleId !== 'null' && !it.isManual;
+          // Un ítem es de inventario si tiene articleId, independientemente de si es manual o no
+          const isInventory = it.articleId && it.articleId !== 'null';
           return isInventory ? acc + (Number(it.totalLinea) || 0) : acc;
         }, 0) * factor;
 
-        // Sumamos a la rentabilidad diaria (Ventas - Descuentos)
         months[mIdx][`d${dNum}`] += invVentaNeta;
         if (invVentaNeta !== 0) activeDaysSet.add(dNum);
         if (b.fecha.startsWith(currentMonthStr)) vAcc += invVentaNeta;
       }
     });
 
-    // 2. PROCESAR COMPRAS (SOLO INVENTARIO)
+    // 2. PROCESAR COMPRAS (INVENTARIO: Cualquier ítem vinculado a un producto del catálogo)
     orders.forEach(o => {
       if (o.estado === 'Anulado' || !o.fecha) return;
       const parts = o.fecha.split('-');
@@ -124,11 +124,11 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
         
         const invCompraNeta = items.reduce((acc: number, it: any) => {
-          const isInventory = it.articleId && it.articleId !== 'null' && !it.isManual;
+          // Importante: No filtrar por isManual, ya que las órdenes protegen los ítems así
+          const isInventory = it.articleId && it.articleId !== 'null';
           return isInventory ? acc + (Number(it.total_costo) || Number(it.totalLinea) || 0) : acc;
         }, 0);
 
-        // Restamos las compras de la rentabilidad diaria
         months[mIdx][`d${dNum}`] -= invCompraNeta;
         if (invCompraNeta !== 0) activeDaysSet.add(dNum);
         if (o.fecha.startsWith(currentMonthStr)) cAcc += invCompraNeta;
@@ -150,7 +150,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
       const factor = 1 - (Number(b.descuento_global || 0) / 100);
       items.forEach((it: any) => {
-        const isInventory = it.articleId && it.articleId !== 'null' && !it.isManual;
+        const isInventory = it.articleId && it.articleId !== 'null';
         if (!isInventory) return;
         const art = articles.find((a: any) => String(a.id) === String(it.articleId));
         const gain = (Number(it.cantidad) * Number(it.precioUnitario) * (1 - (Number(it.descuento)/100)) * factor) - (Number(it.cantidad) * Number(art?.costo || 0));
@@ -170,7 +170,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       const prov = o.proveedor || 'S/D';
       const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
       const invTotal = items.reduce((acc: number, it: any) => {
-        const isInventory = it.articleId && it.articleId !== 'null' && !it.isManual;
+        const isInventory = it.articleId && it.articleId !== 'null';
         return isInventory ? acc + (Number(it.total_costo) || Number(it.totalLinea) || 0) : acc;
       }, 0);
       if (invTotal !== 0) map.set(prov, (map.get(prov) || 0) + invTotal);
