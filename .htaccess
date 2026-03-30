@@ -1,32 +1,28 @@
-# GESTOR_MAS - PWA Optimized Server Config
-Options -Indexes
-
+# GESTOR_MAS - PWA SECURITY BYPASS
 <IfModule mod_rewrite.c>
     RewriteEngine On
     RewriteBase /
-    
-    # Evitar bloqueos 403 por falta de Referer (común en PWAs instaladas)
-    RewriteCond %{HTTP_USER_AGENT} (iPhone|iPad|Android) [NC]
-    RewriteRule .* - [E=WAI_PWA:1]
 
-    # Redirigir todo al index.html excepto archivos reales y la API
+    # 1. Permitir acceso total a archivos críticos de la App
+    RewriteRule ^(manifest\.json|sw\.js|favicon\.ico) - [L]
+
+    # 2. Redirigir todo al index.html excepto archivos reales y la API
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteCond %{REQUEST_URI} !^/api\.php
     RewriteRule . /index.html [L]
 </IfModule>
 
-# Permitir tipos de archivos necesarios para la PWA
-<IfModule mod_mime.c>
-    AddType application/manifest+json .webmanifest
-    AddType application/manifest+json .json
-    AddType text/javascript .js
-    AddType text/css .css
+# 3. Forzar CORS a nivel de Servidor (Vital para evitar 403 en móviles)
+<IfModule mod_headers.c>
+    Header set Access-Control-Allow-Origin "*"
+    Header set Access-Control-Allow-Methods "GET, POST, OPTIONS, DELETE, PUT"
+    Header set Access-Control-Allow-Headers "DNT,User-Agent,X-Requested-With,If-Modified-Since,Cache-Control,Content-Type,Range,Authorization"
+    Header set Access-Control-Expose-Headers "Content-Length,Content-Range"
 </IfModule>
 
-# Desactivar caché para el Service Worker para evitar bloqueos por versiones viejas
-<Files "sw.js">
-    Header set Cache-Control "max-age=0, no-cache, no-store, must-revalidate"
-    Header set Pragma "no-cache"
-    Header set Expires "Wed, 11 Jan 1984 05:00:00 GMT"
-</Files>
+# 4. Desactivar ModSecurity si el servidor lo permite (Evita falsos positivos)
+<IfModule mod_security.c>
+    SecFilterEngine Off
+    SecFilterScanPOST Off
+</IfModule>

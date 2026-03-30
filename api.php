@@ -1,31 +1,33 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge v153 (Shielded for PWA/Mobile)
+ * GESTOR_MAS - API Bridge v154 (Anti-403 Shield)
  */
+// Limpiar cualquier salida previa para evitar errores de cabeceras
+while (ob_get_level()) ob_end_clean();
 ob_start();
+
 error_reporting(0);
 ini_set('display_errors', 0);
 
-// Encabezados de CORS más permisivos para evitar 403 en móviles
+// Encabezados CORS ultra-permisivos
 header("Access-Control-Allow-Origin: *");
-header("Access-Control-Allow-Methods: GET, POST, OPTIONS, DELETE");
-header("Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With, Origin, Accept");
+header("Access-Control-Allow-Methods: GET, POST, OPTIONS, DELETE, PUT");
+header("Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With, Origin, Accept, User-Agent");
 header("Content-Type: application/json; charset=UTF-8");
 
+// Manejo de Preflight (OPTIONS)
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     http_response_code(200);
     exit;
 }
 
 function endWithJson($data, $code = 200) {
-    if (ob_get_length()) ob_clean();
+    ob_clean();
     http_response_code($code);
     echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR);
-    ob_end_flush();
     exit;
 }
 
-// Resto del código de la API (login, sync_all, etc.) se mantiene igual
 try {
     if (!file_exists('db_connect.php')) throw new Exception("Error de base de datos");
     require_once 'db_connect.php';
@@ -36,7 +38,7 @@ try {
     $adminId = $_GET['admin_id'] ?? $input['admin_id'] ?? '';
 
     if ($action === 'test') {
-        endWithJson(["status" => "ok", "v" => 153, "mode" => "PWA_SHIELD_ACTIVE"]);
+        endWithJson(["status" => "ok", "v" => 154, "shield" => "active"]);
     }
 
     if ($action === 'login') {
@@ -54,7 +56,6 @@ try {
 
     if (empty($adminId)) throw new Exception("Sesión inválida");
 
-    // Lógica de sincronización y tablas se mantiene intacta...
     $j_list = ['0ca6373096fdcc9b858b2edc942e0284', '1', '573652235', 'c2e0ab9bcd978e1560f67ec35772851dd880'];
     $suffix = in_array($adminId, $j_list) ? '_j' : '_n';
     $allT = $pdo->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN);
