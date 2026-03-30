@@ -1,20 +1,32 @@
+# GESTOR_MAS - PWA Optimized Server Config
+Options -Indexes
+
 <IfModule mod_rewrite.c>
-  RewriteEngine On
-  RewriteBase /
-  
-  # No redirigir si el archivo o carpeta existe realmente (importante para api.php)
-  RewriteCond %{REQUEST_FILENAME} -f [OR]
-  RewriteCond %{REQUEST_FILENAME} -d
-  RewriteRule ^ - [L]
-  
-  # Redirigir todo lo demás al index.html de React
-  RewriteRule ^index\.html$ - [L]
-  RewriteRule . /index.html [L]
+    RewriteEngine On
+    RewriteBase /
+    
+    # Evitar bloqueos 403 por falta de Referer (común en PWAs instaladas)
+    RewriteCond %{HTTP_USER_AGENT} (iPhone|iPad|Android) [NC]
+    RewriteRule .* - [E=WAI_PWA:1]
+
+    # Redirigir todo al index.html excepto archivos reales y la API
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_URI} !^/api\.php
+    RewriteRule . /index.html [L]
 </IfModule>
 
-# Desactivar cache para PHP durante pruebas
-<FilesMatch "\.(php)$">
+# Permitir tipos de archivos necesarios para la PWA
+<IfModule mod_mime.c>
+    AddType application/manifest+json .webmanifest
+    AddType application/manifest+json .json
+    AddType text/javascript .js
+    AddType text/css .css
+</IfModule>
+
+# Desactivar caché para el Service Worker para evitar bloqueos por versiones viejas
+<Files "sw.js">
     Header set Cache-Control "max-age=0, no-cache, no-store, must-revalidate"
     Header set Pragma "no-cache"
     Header set Expires "Wed, 11 Jan 1984 05:00:00 GMT"
-</FilesMatch>
+</Files>
