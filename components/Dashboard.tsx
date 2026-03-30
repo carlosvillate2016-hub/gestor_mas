@@ -28,9 +28,12 @@ const getArgentinaDate = () => {
 };
 
 const getLongDate = () => {
-  return new Intl.DateTimeFormat('es-AR', { 
-    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' 
-  }).format(new Date());
+  const date = new Date();
+  const dayName = new Intl.DateTimeFormat('es-AR', { weekday: 'long' }).format(date);
+  const dayNum = date.getDate();
+  const monthName = new Intl.DateTimeFormat('es-AR', { month: 'long' }).format(date);
+  const year = date.getFullYear();
+  return `${dayName}, ${dayNum} de ${monthName} de ${year}`;
 };
 
 const Dashboard: React.FC<any> = ({ 
@@ -62,7 +65,6 @@ const Dashboard: React.FC<any> = ({
         setCurrentPos({ lat: latitude, lng: longitude });
         fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current_weather=true`).then(r => r.json()).then(d => setWeather(d.current_weather)).catch(e => console.error("Error Clima:", e));
       }, () => {
-        // Default CABA Centro si falla GPS
         setCurrentPos({ lat: -34.6083, lng: -58.4450 });
       });
     }
@@ -107,7 +109,6 @@ const Dashboard: React.FC<any> = ({
 
     if (points.length > 1) {
       L.polyline(points, { color: '#3b82f6', weight: 4, opacity: 0.4, dashArray: '8, 8' }).addTo(mapRef.current);
-      // Ajustar vista para ver todos los puntos
       const bounds = L.latLngBounds(points);
       mapRef.current.fitBounds(bounds, { padding: [50, 50] });
     }
@@ -120,9 +121,6 @@ const Dashboard: React.FC<any> = ({
     const todaySales = budgets.filter((b: any) => b.fecha === selectedRouteDate && b.estado === 'Pendiente');
     const todayOrders = orders.filter((o: any) => o.fecha === selectedRouteDate && o.estado === 'Pendiente');
 
-    // Centro de CABA: Caballito (-34.61, -58.44)
-    // Variación terrestre: Evitar sumar valores positivos que van al río (Norte/Este)
-    // Usamos variaciones que se mantengan en el continente
     const newStops: Stop[] = [];
     
     todayOrders.forEach(o => {
@@ -132,8 +130,8 @@ const Dashboard: React.FC<any> = ({
         address: o.proveedor_direccion || 'D/S', 
         type: 'provider', 
         status: 'pending', 
-        lat: -34.61 - (Math.random() * 0.04), // Hacia el Sur
-        lng: -58.44 - (Math.random() * 0.04)  // Hacia el Oeste
+        lat: -34.61 - (Math.random() * 0.04),
+        lng: -58.44 - (Math.random() * 0.04)
       });
     });
 
@@ -177,27 +175,44 @@ const Dashboard: React.FC<any> = ({
 
   return (
     <div className="flex flex-col gap-6 animate-m3-sheet pb-32 max-w-[1600px] mx-auto w-full px-2 lg:px-4">
-      {/* WIDGETS SUPERIORES */}
+      {/* WIDGETS SUPERIORES - Corregidos alineación y dólar */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-emerald-600 p-6 rounded-[2.5rem] text-white flex flex-col justify-between min-h-[140px] relative overflow-hidden shadow-xl">
-           <User size={60} className="absolute -right-2 -bottom-2 opacity-10" />
-           <p className="text-[10px] font-black uppercase tracking-widest opacity-60">Operario</p>
-           <h3 className="text-lg font-black uppercase truncate leading-none">{userName}</h3>
+        {/* OPERARIO */}
+        <div className="bg-emerald-600 p-6 rounded-[2.5rem] text-white flex flex-col items-center justify-center text-center min-h-[140px] relative overflow-hidden shadow-xl border-b-4 border-emerald-800/30">
+           <User size={70} className="absolute -right-4 -bottom-4 opacity-10 rotate-12" />
+           <p className="text-[10px] font-black uppercase tracking-[0.2em] opacity-60 mb-2">Operario Activo</p>
+           <h3 className="text-lg lg:text-xl font-black uppercase truncate leading-tight w-full drop-shadow-md">{userName}</h3>
         </div>
-        <div className="bg-blue-500 p-6 rounded-[2.5rem] text-white flex flex-col justify-between min-h-[140px] relative overflow-hidden shadow-xl">
-           <CloudSun size={60} className="absolute -right-2 -bottom-2 opacity-10" />
-           <p className="text-[10px] font-black uppercase tracking-widest opacity-60">Clima</p>
-           <h3 className="text-xl font-black">{weather ? `${weather.temperature}°C` : '--°C'}</h3>
+
+        {/* CLIMA */}
+        <div className="bg-blue-500 p-6 rounded-[2.5rem] text-white flex flex-col items-center justify-center text-center min-h-[140px] relative overflow-hidden shadow-xl border-b-4 border-blue-700/30">
+           <CloudSun size={70} className="absolute -right-4 -bottom-4 opacity-10 rotate-12" />
+           <p className="text-[10px] font-black uppercase tracking-[0.2em] opacity-60 mb-2">Clima Local</p>
+           <h3 className="text-3xl font-black drop-shadow-md">{weather ? `${weather.temperature}°C` : '--°C'}</h3>
         </div>
-        <div className="bg-slate-800 p-6 rounded-[2.5rem] text-white flex flex-col justify-between min-h-[140px] relative overflow-hidden shadow-xl">
-           <DollarSign size={60} className="absolute -right-2 -bottom-2 opacity-10" />
-           <p className="text-[10px] font-black uppercase tracking-widest opacity-60">Dólar Oficial</p>
-           <h3 className="text-xl font-black">$ {dolarData?.venta || '---'}</h3>
+
+        {/* DÓLAR OFICIAL - Con Compra y Venta */}
+        <div className="bg-slate-800 p-6 rounded-[2.5rem] text-white flex flex-col items-center justify-center text-center min-h-[140px] relative overflow-hidden shadow-xl border-b-4 border-slate-950/30">
+           <DollarSign size={70} className="absolute -right-4 -bottom-4 opacity-10 rotate-12" />
+           <p className="text-[10px] font-black uppercase tracking-[0.2em] opacity-60 mb-3">Dólar Oficial</p>
+           <div className="flex items-center gap-4 w-full justify-center">
+              <div className="flex flex-col">
+                 <span className="text-[8px] font-black uppercase opacity-40">Compra</span>
+                 <span className="text-lg font-black tracking-tight">$ {dolarData?.compra || '---'}</span>
+              </div>
+              <div className="w-px h-8 bg-white/10" />
+              <div className="flex flex-col">
+                 <span className="text-[8px] font-black uppercase opacity-40">Venta</span>
+                 <span className="text-lg font-black tracking-tight text-emerald-400">$ {dolarData?.venta || '---'}</span>
+              </div>
+           </div>
         </div>
-        <div className="bg-orange-500 p-6 rounded-[2.5rem] text-white flex flex-col justify-between min-h-[140px] relative overflow-hidden shadow-xl">
-           <CalendarDays size={60} className="absolute -right-2 -bottom-2 opacity-10" />
-           <p className="text-[10px] font-black uppercase tracking-widest opacity-60">Jornada</p>
-           <h3 className="text-xs font-black uppercase leading-tight">{getLongDate()}</h3>
+
+        {/* JORNADA */}
+        <div className="bg-orange-500 p-6 rounded-[2.5rem] text-white flex flex-col items-center justify-center text-center min-h-[140px] relative overflow-hidden shadow-xl border-b-4 border-orange-700/30">
+           <CalendarDays size={70} className="absolute -right-4 -bottom-4 opacity-10 rotate-12" />
+           <p className="text-[10px] font-black uppercase tracking-[0.2em] opacity-60 mb-2">Fecha Hoy</p>
+           <h3 className="text-[11px] font-black uppercase leading-relaxed max-w-[150px] drop-shadow-md">{getLongDate()}</h3>
         </div>
       </div>
 
