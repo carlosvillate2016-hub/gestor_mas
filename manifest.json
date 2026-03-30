@@ -4,7 +4,7 @@
   "description": "Sistema de Gestión para Distribuidoras",
   "icons": [
     {
-      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='128' fill='%23059669'/%3E%3Cpath d='M120 340h272v-110c0-15-8-30-22-38l-50-28h-200v176z' fill='white'/%3E%3Ccircle cx='170' cy='355' r='35' fill='%231e293b'/%3E%3Ccircle cx='340' cy='355' r='35' fill='%231e293b'/%3E%3Ctext x='235' y='285' font-family='Arial' font-weight='900' font-size='75' fill='%23059669' text-anchor='middle'%3EGM%3C/text%3E%3C/svg%3E",
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='128' fill='%23059669'/%3E%3Ccircle cx='256' cy='160' r='65' fill='white'/%3E%3Cpath d='M100 450 v-30 c0-80 60-140 140-140 h30 c80 0 140 60 140 140 v30' fill='white'/%3E%3Crect x='310' y='280' width='120' height='160' rx='10' fill='%23FAF3E1' stroke='%23059669' stroke-width='8'/%3E%3Cpath d='M335 320 h70 M335 355 h70 M335 390 h70' stroke='%23059669' stroke-width='6' stroke-linecap='round'/%3E%3Ctext x='230' y='415' font-family='Arial' font-weight='900' font-size='100' fill='%23059669' text-anchor='middle'%3EGM%3C/text%3E%3C/svg%3E",
       "sizes": "512x512",
       "type": "image/svg+xml",
       "purpose": "any maskable"
