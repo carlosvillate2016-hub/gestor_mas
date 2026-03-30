@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge v163 (Robust JSON Mode)
+ * GESTOR_MAS - API Bridge v164 (Escaped Columns & Robust Mode)
  */
 error_reporting(E_ALL);
 ini_set('display_errors', 0);
@@ -26,21 +26,14 @@ try {
     require_once 'db_connect.php';
     if (!isset($pdo)) throw new Exception("Error de conexión a la base de datos.");
 
-    // Lectura robusta de JSON
     $inputJSON = file_get_contents('php://input');
-    $input = json_decode($inputJSON, true);
-    
-    // Si no es un array válido pero hay contenido, puede haber un error de codificación
-    if (!is_array($input) && !empty($inputJSON)) {
-        throw new Exception("Error al decodificar JSON: " . json_last_error_msg());
-    }
-    $input = $input ?: [];
+    $input = json_decode($inputJSON, true) ?: [];
 
     $action = $_GET['action'] ?? $input['action'] ?? '';
     $adminId = $_GET['admin_id'] ?? $input['admin_id'] ?? '';
 
     if ($action === 'test') {
-        endWithJson(["status" => "ok", "v" => 163, "db" => "connected"]);
+        endWithJson(["status" => "ok", "v" => 164, "db" => "connected"]);
     }
 
     if ($action === 'login') {
@@ -58,7 +51,6 @@ try {
 
     if (empty($adminId)) throw new Exception("Sesión no válida (admin_id faltante)");
 
-    // Mapeo de tablas y sufijos
     $j_list = ['0ca6373096fdcc9b858b2edc942e0284', '1', '573652235', 'c2e0ab9bcd978e1560f67ec35772851dd880'];
     $suffix = in_array($adminId, $j_list) ? '_j' : '_n';
     
@@ -128,14 +120,9 @@ try {
         $id = $data[$pk] ?? null;
         unset($data[$pk]);
 
-        // Validación de seguridad para evitar inserts vacíos
-        if (count($data) < 2) {
-            throw new Exception("Datos de guardado insuficientes o corruptos.");
-        }
-
         foreach ($data as $key => $val) {
             if (is_array($val)) $data[$key] = json_encode($val, JSON_UNESCAPED_UNICODE);
-            if ($val === null) $data[$key] = ''; // Convertir nulls a vacíos para evitar errores SQL
+            if ($val === null) $data[$key] = '';
         }
 
         if ($id && $requestedTable !== 'empresa' && $id !== 'null' && $id !== '') {
@@ -147,8 +134,9 @@ try {
         } else {
             if ($requestedTable === 'empresa') $pdo->prepare("DELETE FROM empresa WHERE admin_id = ?")->execute([$adminId]);
             $cols = array_keys($data);
+            $escapedCols = array_map(function($c) { return "`$c`"; }, $cols);
             $placeholders = array_fill(0, count($cols), '?');
-            $stmt = $pdo->prepare("INSERT INTO `$tableName` (" . implode(', ', $cols) . ") VALUES (" . implode(', ', $placeholders) . ")");
+            $stmt = $pdo->prepare("INSERT INTO `$tableName` (" . implode(', ', $escapedCols) . ") VALUES (" . implode(', ', $placeholders) . ")");
             $stmt->execute(array_values($data));
             endWithJson(["status" => "success", "last_id" => $pdo->lastInsertId()]);
         }
