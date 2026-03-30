@@ -5,7 +5,8 @@ import './index.css';
 
 console.log("Iniciando GESTOR_MAS...");
 
-// Registro de Service Worker para habilitar PWA e Instalación
+// Service Worker desactivado temporalmente para evitar errores de MIME type en Hostinger
+/*
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js')
@@ -13,6 +14,7 @@ if ('serviceWorker' in navigator) {
       .catch(err => console.log('Error al registrar SW', err));
   });
 }
+*/
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {

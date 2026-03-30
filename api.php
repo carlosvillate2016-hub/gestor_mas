@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge v160 (Completa)
+ * GESTOR_MAS - API Bridge v161 (Debug Mode)
  */
 header("Access-Control-Allow-Origin: *");
 header("Access-Control-Allow-Methods: GET, POST, OPTIONS, DELETE");
@@ -19,16 +19,16 @@ function endWithJson($data, $code = 200) {
 }
 
 try {
-    if (!file_exists('db_connect.php')) throw new Exception("Archivo de conexión no encontrado");
+    if (!file_exists('db_connect.php')) throw new Exception("Archivo db_connect.php no encontrado");
     require_once 'db_connect.php';
-    if (!isset($pdo)) throw new Exception("Error de conexión a la base de datos");
+    if (!isset($pdo)) throw new Exception("Error de conexión: No se pudo crear el objeto PDO. Verifique credenciales.");
 
     $input = json_decode(file_get_contents('php://input'), true) ?: [];
     $action = $_GET['action'] ?? $input['action'] ?? '';
     $adminId = $_GET['admin_id'] ?? $input['admin_id'] ?? '';
 
     if ($action === 'test') {
-        endWithJson(["status" => "ok", "v" => 160]);
+        endWithJson(["status" => "ok", "v" => 161, "db" => "connected"]);
     }
 
     if ($action === 'login') {
@@ -49,9 +49,8 @@ try {
         endWithJson(["success" => true, "data" => $stmt->fetchAll()]);
     }
 
-    if (empty($adminId)) throw new Exception("Sesión no válida");
+    if (empty($adminId)) throw new Exception("Sesión no válida (admin_id faltante)");
 
-    // Lógica de mapeo de tablas
     $j_list = ['0ca6373096fdcc9b858b2edc942e0284', '1', '573652235', 'c2e0ab9bcd978e1560f67ec35772851dd880'];
     $suffix = in_array($adminId, $j_list) ? '_j' : '_n';
     
@@ -69,7 +68,6 @@ try {
     $isGlobal = in_array($requestedTable, $globalTables);
     $tableName = $isGlobal ? ($requestedTable) : (($nameMap[$requestedTable] ?? $requestedTable) . $suffix);
 
-    // ACCIÓN: SYNC ALL
     if ($action === 'sync_all') {
         $out = [];
         $sync = [
@@ -85,7 +83,6 @@ try {
         endWithJson($out);
     }
 
-    // ACCIÓN: FETCH
     if ($action === 'fetch') {
         $sql = "SELECT * FROM `$tableName` WHERE admin_id = ?";
         $params = [$adminId];
@@ -98,10 +95,9 @@ try {
         endWithJson($stmt->fetchAll());
     }
 
-    // ACCIÓN: DELETE
     if ($action === 'delete') {
         $id = $_GET['id'] ?? $input['id'] ?? '';
-        if (empty($id)) throw new Exception("ID no proporcionado");
+        if (empty($id)) throw new Exception("ID no proporcionado para eliminar");
         
         $pk = ($requestedTable === 'presupuestos') ? 'presupuesto_id' : 'id';
         if ($requestedTable === 'empresa') $pk = 'admin_id';
@@ -111,7 +107,6 @@ try {
         endWithJson(["status" => "success", "deleted" => $id]);
     }
 
-    // ACCIÓN: SAVE
     if ($action === 'save') {
         $data = $input;
         unset($data['action'], $data['table']);
@@ -123,7 +118,6 @@ try {
         $id = $data[$pk] ?? null;
         unset($data[$pk]);
 
-        // Convertir arrays/objetos a JSON para MySQL
         foreach ($data as $key => $val) {
             if (is_array($val)) $data[$key] = json_encode($val, JSON_UNESCAPED_UNICODE);
         }
@@ -146,8 +140,8 @@ try {
         }
     }
 
-    endWithJson(["error" => "Acción no reconocida"], 400);
+    endWithJson(["error" => "Acción '$action' no reconocida"], 400);
 
 } catch (Exception $e) {
-    endWithJson(["error" => $e->getMessage()], 500);
+    endWithJson(["error" => $e->getMessage(), "trace" => $e->getTraceAsString()], 500);
 }
