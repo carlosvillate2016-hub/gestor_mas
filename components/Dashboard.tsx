@@ -1,4 +1,3 @@
-Clientes)">
 import React, { useState, useEffect, memo, useRef, useMemo } from 'react';
 import { 
   User, Calendar, Clock, CloudSun, Sun,
@@ -159,19 +158,9 @@ const Dashboard: React.FC<any> = ({
 
   const startFullNavigation = () => {
     if (routeSheet.length === 0) return;
-    
-    // Construir URL de Google Maps con múltiples paradas
-    // Formato: https://www.google.com/maps/dir/?api=1&origin=ORIGEN&destination=DESTINO&waypoints=P1|P2|P3
-    
     const origin = currentPos ? `${currentPos.lat},${currentPos.lng}` : '';
     const destination = `${routeSheet[routeSheet.length - 1].lat},${routeSheet[routeSheet.length - 1].lng}`;
-    
-    // Los waypoints son todas las paradas excepto la última (que es el destino)
-    const waypoints = routeSheet
-      .slice(0, -1)
-      .map(stop => `${stop.lat},${stop.lng}`)
-      .join('|');
-
+    const waypoints = routeSheet.slice(0, -1).map(stop => `${stop.lat},${stop.lng}`).join('|');
     const url = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}&waypoints=${waypoints}&travelmode=driving`;
     window.open(url, '_blank');
   };
