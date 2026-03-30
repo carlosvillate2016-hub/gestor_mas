@@ -172,6 +172,9 @@ const App: React.FC = () => {
         const targetDate = payload.fecha || getArgentinaDate();
         
         const itemsByProvider = payload.items.reduce((acc: any, item: any) => {
+          // REGLA SOLICITADA: Ignorar artículos con cantidad negativa para el pedido de compra
+          if (Number(item.cantidad) < 0) return acc;
+
           const nombreProv = item.proveedor || "Sin Proveedor";
           if (!acc[nombreProv]) acc[nombreProv] = [];
           
