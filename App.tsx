@@ -70,12 +70,14 @@ const App: React.FC = () => {
   }, []);
 
   const totalVentasDia = useMemo(() => {
+    if (!selectedVentaDate) return 0;
     return (data.budgets || [])
       .filter((b: any) => String(b.fecha || '').split(' ')[0] === selectedVentaDate && b.estado !== 'Anulado')
       .reduce((acc: number, curr: any) => acc + (Number(curr.total) || 0), 0);
   }, [data.budgets, selectedVentaDate]);
 
   const totalPedidosDia = useMemo(() => {
+    if (!selectedOrderDate) return 0;
     return (data.orders || [])
       .filter((o: any) => String(o.fecha || '').split(' ')[0] === selectedOrderDate && o.estado !== 'Anulado')
       .reduce((acc: number, curr: any) => acc + (Number(curr.total) || 0), 0);
@@ -172,10 +174,7 @@ const App: React.FC = () => {
         const targetDate = payload.fecha || getArgentinaDate();
         
         const itemsByProvider = payload.items.reduce((acc: any, item: any) => {
-          // REGLA 1: Ignorar artículos con cantidad negativa
           if (Number(item.cantidad) < 0) return acc;
-          
-          // REGLA 2: Ignorar artículos sin proveedor (vacío, "Sin Proveedor" o "MANUAL")
           const nombreProv = (item.proveedor || "").trim();
           if (!nombreProv || nombreProv === "Sin Proveedor" || nombreProv === "MANUAL") return acc;
 
@@ -419,7 +418,7 @@ const App: React.FC = () => {
                   <GenericTable 
                     title="Ventas y Presupuestos" 
                     columns={['Nombre Comercial', 'Dirección', 'Localidad', 'Total', 'Fecha', 'Estado']} 
-                    data={data.budgets.filter((b: any) => String(b.fecha || '').split(' ')[0] === selectedVentaDate)} 
+                    data={selectedVentaDate ? data.budgets.filter((b: any) => String(b.fecha || '').split(' ')[0] === selectedVentaDate) : data.budgets} 
                     onAdd={() => setIsCreating(true)} 
                     onEdit={setEditingItem} 
                     onDelete={(it) => handleDelete('presupuestos', it.presupuesto_id || it.id)}
@@ -434,12 +433,12 @@ const App: React.FC = () => {
                     onPageChange={setCurrentPage} 
                     beforeDateContent={
                       <div className="bg-white/10 px-4 py-2 rounded-xl border border-white/10 backdrop-blur-md flex flex-col items-center justify-center min-w-[100px] mr-2">
-                        <span className="text-[7px] font-black uppercase tracking-widest opacity-60">Total Día</span>
-                        <span className="text-[10px] font-black">$ {formatCurrency(totalVentasDia)}</span>
+                        <span className="text-[7px] font-black uppercase tracking-widest opacity-60">{selectedVentaDate ? 'Total Día' : 'Ventas Totales'}</span>
+                        <span className="text-[10px] font-black">$ {formatCurrency(selectedVentaDate ? totalVentasDia : data.budgets.reduce((acc: number, b: any) => acc + (b.estado !== 'Anulado' ? Number(b.total) : 0), 0))}</span>
                       </div>
                     }
                     afterAddContent={
-                      (session?.admin_id === 'b904c8f47786' ? selectedBudgetIds.length > 0 : selectedBudgetIds.length > 0) && (
+                      selectedBudgetIds.length > 0 && (
                         <button 
                           onClick={() => { 
                             const selectedSales = data.budgets.filter((b: any) => selectedBudgetIds.includes(b.presupuesto_id || b.id)); 
@@ -457,7 +456,7 @@ const App: React.FC = () => {
                   <GenericTable 
                     title="Pedidos Compra" 
                     columns={['Nombre', 'Dirección', 'Localidad', 'Total', 'Fecha', 'Estado']} 
-                    data={data.orders.filter((o: any) => String(o.fecha || '').split(' ')[0] === selectedOrderDate)} 
+                    data={selectedOrderDate ? data.orders.filter((o: any) => String(o.fecha || '').split(' ')[0] === selectedOrderDate) : data.orders} 
                     onEdit={setEditingItem} 
                     onDelete={(it) => handleDelete('pedidos', it.id)}
                     enableDateFilter={true} 
@@ -471,8 +470,8 @@ const App: React.FC = () => {
                     onPageChange={setCurrentPage} 
                     beforeDateContent={
                       <div className="bg-white/10 px-4 py-2 rounded-xl border border-white/10 backdrop-blur-md flex flex-col items-center justify-center min-w-[100px] mr-2">
-                        <span className="text-[7px] font-black uppercase tracking-widest opacity-60">Total Día</span>
-                        <span className="text-[10px] font-black">$ {formatCurrency(totalPedidosDia)}</span>
+                        <span className="text-[7px] font-black uppercase tracking-widest opacity-60">{selectedOrderDate ? 'Total Día' : 'Pedidos Totales'}</span>
+                        <span className="text-[10px] font-black">$ {formatCurrency(selectedOrderDate ? totalPedidosDia : data.orders.reduce((acc: number, o: any) => acc + (o.estado !== 'Anulado' ? Number(o.total) : 0), 0))}</span>
                       </div>
                     }
                     afterAddContent={selectedOrderIds.length > 0 && (<button onClick={() => { const selectedOrders = data.orders.filter((o: any) => selectedOrderIds.includes(o.id)); generateOrderPDF(selectedOrders, { companyData: data.empresa?.[0], printOnly: true }); }} className="h-11 px-4 bg-blue-600 text-white rounded-xl flex items-center justify-center shadow-xl active:scale-95 transition-all"><Printer size={18} /></button>)}
