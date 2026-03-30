@@ -6,7 +6,7 @@ import {
   Activity, MapPinned, DollarSign, Radio, 
   TrendingUp, ChevronRight, ChevronLeft,
   Zap, Timer, Ruler, MousePointer2, GripVertical,
-  CalendarDays, ArrowRight, CheckCircle2, XCircle, Edit3, Save, X, AlertTriangle
+  CalendarDays, ArrowRight, CheckCircle2, XCircle, Edit3, Save, X, AlertTriangle, ExternalLink
 } from 'lucide-react';
 
 type StopStatus = 'pending' | 'completed' | 'failed';
@@ -173,25 +173,27 @@ const Dashboard: React.FC<any> = ({
     setRouteSheet(nextStops);
   };
 
+  const startNavigation = (lat: number, lng: number) => {
+    const url = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+    window.open(url, '_blank');
+  };
+
   return (
     <div className="flex flex-col gap-6 animate-m3-sheet pb-32 max-w-[1600px] mx-auto w-full px-2 lg:px-4">
-      {/* WIDGETS SUPERIORES - Corregidos alineación y dólar */}
+      {/* WIDGETS SUPERIORES */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* OPERARIO */}
         <div className="bg-emerald-600 p-6 rounded-[2.5rem] text-white flex flex-col items-center justify-center text-center min-h-[140px] relative overflow-hidden shadow-xl border-b-4 border-emerald-800/30">
            <User size={70} className="absolute -right-4 -bottom-4 opacity-10 rotate-12" />
            <p className="text-[10px] font-black uppercase tracking-[0.2em] opacity-60 mb-2">Operario Activo</p>
            <h3 className="text-lg lg:text-xl font-black uppercase truncate leading-tight w-full drop-shadow-md">{userName}</h3>
         </div>
 
-        {/* CLIMA */}
         <div className="bg-blue-500 p-6 rounded-[2.5rem] text-white flex flex-col items-center justify-center text-center min-h-[140px] relative overflow-hidden shadow-xl border-b-4 border-blue-700/30">
            <CloudSun size={70} className="absolute -right-4 -bottom-4 opacity-10 rotate-12" />
            <p className="text-[10px] font-black uppercase tracking-[0.2em] opacity-60 mb-2">Clima Local</p>
            <h3 className="text-3xl font-black drop-shadow-md">{weather ? `${weather.temperature}°C` : '--°C'}</h3>
         </div>
 
-        {/* DÓLAR OFICIAL - Con Compra y Venta */}
         <div className="bg-slate-800 p-6 rounded-[2.5rem] text-white flex flex-col items-center justify-center text-center min-h-[140px] relative overflow-hidden shadow-xl border-b-4 border-slate-950/30">
            <DollarSign size={70} className="absolute -right-4 -bottom-4 opacity-10 rotate-12" />
            <p className="text-[10px] font-black uppercase tracking-[0.2em] opacity-60 mb-3">Dólar Oficial</p>
@@ -208,7 +210,6 @@ const Dashboard: React.FC<any> = ({
            </div>
         </div>
 
-        {/* JORNADA */}
         <div className="bg-orange-500 p-6 rounded-[2.5rem] text-white flex flex-col items-center justify-center text-center min-h-[140px] relative overflow-hidden shadow-xl border-b-4 border-orange-700/30">
            <CalendarDays size={70} className="absolute -right-4 -bottom-4 opacity-10 rotate-12" />
            <p className="text-[10px] font-black uppercase tracking-[0.2em] opacity-60 mb-2">Fecha Hoy</p>
@@ -220,12 +221,12 @@ const Dashboard: React.FC<any> = ({
       <div className="bg-white rounded-[3rem] shadow-2xl overflow-hidden flex flex-col lg:flex-row border border-black/5 lg:h-[750px]">
         
         {/* IZQUIERDA: LISTA DE PARADAS */}
-        <div className="w-full lg:w-[450px] bg-slate-50 flex flex-col border-r border-black/5">
-          <header className="p-6 bg-white border-b space-y-4">
+        <div className="w-full lg:w-[450px] bg-slate-50 flex flex-col border-r border-black/5 h-[45vh] lg:h-full">
+          <header className="p-6 bg-white border-b space-y-4 shrink-0">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="p-2 bg-emerald-600 rounded-xl text-white shadow-lg"><MapPinned size={20}/></div>
-                <h2 className="text-sm font-black uppercase tracking-widest text-slate-800">Ruta del Día</h2>
+                <h2 className="text-sm font-black uppercase tracking-widest text-slate-800">Hoja de Ruta</h2>
               </div>
               <button onClick={generateAutomaticRoute} disabled={isGenerating} className="p-3 bg-slate-900 text-emerald-400 rounded-2xl hover:scale-105 active:scale-95 transition-all shadow-xl disabled:opacity-50">
                 {isGenerating ? <RefreshCw size={18} className="animate-spin"/> : <Zap size={18}/>}
@@ -260,12 +261,19 @@ const Dashboard: React.FC<any> = ({
                     <div className="flex-1 w-px bg-slate-100" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <span className={`text-[7px] font-black uppercase px-2 py-0.5 rounded-md ${stop.type === 'provider' ? 'bg-orange-100 text-orange-700' : 'bg-blue-100 text-blue-700'}`}>{stop.type === 'provider' ? 'Compra' : stop.type === 'client' ? 'Venta' : 'Extra'}</span>
+                    <div className="flex justify-between items-start">
+                      <span className={`text-[7px] font-black uppercase px-2 py-0.5 rounded-md ${stop.type === 'provider' ? 'bg-orange-100 text-orange-700' : 'bg-blue-100 text-blue-700'}`}>{stop.type === 'provider' ? 'Compra' : stop.type === 'client' ? 'Venta' : 'Extra'}</span>
+                      <button onClick={() => startNavigation(stop.lat, stop.lng)} className="p-1.5 bg-blue-600 text-white rounded-lg shadow-md hover:scale-110 transition-transform">
+                        <Navigation size={14} />
+                      </button>
+                    </div>
                     <h4 className="text-[11px] font-black text-slate-800 uppercase truncate mt-1">{stop.name}</h4>
                     <p className="text-[9px] font-bold text-slate-400 uppercase truncate"><MapPin size={8} className="inline mr-1"/> {stop.address}</p>
                     <div className="flex gap-2 mt-3">
-                      <button onClick={() => { const next = [...routeSheet]; next[idx].status = 'completed'; setRouteSheet(next); }} className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-[8px] font-black uppercase tracking-widest shadow-md">Visto</button>
-                      <button onClick={() => { const next = [...routeSheet]; next[idx].status = 'failed'; setRouteSheet(next); }} className="px-3 py-1.5 bg-rose-100 text-rose-600 rounded-lg text-[8px] font-black uppercase tracking-widest">Error</button>
+                      <button onClick={() => { const next = [...routeSheet]; next[idx].status = 'completed'; setRouteSheet(next); }} className="flex-1 py-2 bg-emerald-600 text-white rounded-lg text-[8px] font-black uppercase tracking-widest shadow-md flex items-center justify-center gap-1">
+                        <CheckCircle2 size={10} /> Visto
+                      </button>
+                      <button onClick={() => { const next = [...routeSheet]; next[idx].status = 'failed'; setRouteSheet(next); }} className="flex-1 py-2 bg-rose-100 text-rose-600 rounded-lg text-[8px] font-black uppercase tracking-widest">Error</button>
                     </div>
                   </div>
                   <div className="flex flex-col gap-1 opacity-40">
@@ -280,14 +288,14 @@ const Dashboard: React.FC<any> = ({
         </div>
 
         {/* DERECHA: MAPA */}
-        <div className="flex-1 relative flex flex-col min-h-[350px] lg:min-h-0">
+        <div className="flex-1 relative flex flex-col min-h-[40vh] lg:min-h-0">
           <div id="map-container" className="flex-1 z-0 grayscale-[0.2] contrast-[1.1]" />
           
           <div className="absolute top-4 right-4 z-10 w-48 lg:w-72 space-y-2 pointer-events-none">
              <div className="bg-slate-900/90 backdrop-blur-xl p-3 rounded-[1.5rem] border border-white/10 shadow-2xl pointer-events-auto">
                 <div className="flex items-center gap-2 mb-2 text-orange-400">
                    <Radio size={14} className="animate-pulse" />
-                   <span className="text-[8px] font-black uppercase tracking-widest">Tránsito</span>
+                   <span className="text-[8px] font-black uppercase tracking-widest">Tránsito en Vivo</span>
                 </div>
                 <div className="space-y-2">
                    <div className="flex items-center gap-2 bg-white/5 p-2 rounded-xl border border-white/5">
