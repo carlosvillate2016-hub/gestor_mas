@@ -131,42 +131,50 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     const categoryOrder = [
       "CAMISETAS", "CAMISETAS CIUDAD", "BOLSA TELA", "BANDAS ELASTICAS", 
       "ARRANQUES CHICOS", "ARRANQUES GRUESOS", "ARRANQUES FINOS", "PAPELES", 
-      "LAMINAS", "FILM", "ETIQUETA BALANZA", "TICKET", "RESIDUOS", 
+      "LAMINAS", "FILM PVC", "ETIQUETA BALANZA", "TICKET", "RESIDUOS", 
       "CONSORCIO", "FREEZER Y HORNO", "ROLLOS OGAREÑOS", "EXPANDIDO", 
       "ETIQUETA DE MOTEX", "CINTAS", "DESCARTABLE", "GUANTES", 
       "POLIPROPILENO", "RESMAS"
     ];
 
-    const getFirstTwoWords = (str: string) => {
-      if (!str) return "";
-      return str.trim().split(/\s+/).slice(0, 2).join(" ").toUpperCase();
-    };
-
     const getPriorityScore = (item: any) => {
       const desc = (item.descripcion || '').toUpperCase();
       const qty = Number(item.cantidad) || 0;
-      if (desc.includes('SALDO') || desc.includes('ANTERIOR')) return 10;
+      const cat = (item.categoria || '').toUpperCase();
+
+      // 1. SALDO / ANTERIOR (Siempre arriba)
+      if (desc.includes('SALDO') || desc.includes('ANTERIOR')) return 0;
+
+      // 2. ARTICULOS CON CANTIDAD NEGATIVA (Siempre al final de todo)
       if (qty < 0) return 10000;
+
+      // 3. DEVOLUCION (Debajo de Entrega/Transferencia)
       if (desc.includes('DEVOLUCION')) return 9000;
+
+      // 4. ENTREGA / TRANSFERENCIA (Al final del listado de categorías)
       if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 8000;
-      const itemCat2 = getFirstTwoWords(item.categoria || '');
-      for (let i = 0; i < categoryOrder.length; i++) {
-        const catRef = categoryOrder[i].toUpperCase();
-        const catRefWords2 = getFirstTwoWords(catRef);
-        if (itemCat2 === catRefWords2) return 100 + i;
-      }
+
+      // 5. ORDEN POR CATEGORIA (Cuerpo principal)
+      const catIndex = categoryOrder.findIndex(c => cat.includes(c));
+      if (catIndex !== -1) return 100 + catIndex;
+
+      // 6. OTROS (Sin categoría en lista)
       return 5000;
     };
 
     const sortedItems = [...items].sort((a, b) => {
       const scoreA = getPriorityScore(a);
       const scoreB = getPriorityScore(b);
+      
       if (scoreA !== scoreB) return scoreA - scoreB;
+      
+      // Si tienen la misma prioridad, ordenar alfabéticamente por descripción
       return (a.descripcion || '').localeCompare(b.descripcion || '', 'es', { sensitivity: 'base' });
     });
 
     setItems(sortedItems);
     setIsDirty(true);
+    addToast("Lista ordenada por categorías y prioridad", "success");
   };
 
   const handleDragStart = (idx: number) => setDraggedIndex(idx);
