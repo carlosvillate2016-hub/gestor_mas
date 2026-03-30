@@ -56,7 +56,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   const [items, setItems] = useState<any[]>([]);
   const [selection, setSelection] = useState<any>({ id: '', bultos: '', qty: 1, price: 0, disc: 0 });
 
-  const isLocked = useMemo(() => formData.estado === 'Cobrado', [formData.estado]);
+  const isLocked = useMemo(() => formData.estado === 'Cobrado' || formData.estado === 'Pagado', [formData.estado]);
 
   useEffect(() => {
     if (initialData) {
@@ -137,23 +137,44 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   const updateItemField = (idx: number, field: string, value: any) => {
     if (isLocked) return;
     const newItems = [...items];
-    const it = { ...newItems[idx], [field]: value };
-    const art = articles.find((a: any) => String(a.id) === String(it.articleId));
-    const ub = Number(art?.unidad_bulto) || 0;
+    const it = { ...newItems[idx] };
     
-    if (field === 'cantidad') {
-      const numVal = Number(value);
-      it.bultos = (ub > 0 && numVal % ub === 0) ? numVal / ub : '';
-    } else if (field === 'bultos') {
-      if (ub > 0) it.cantidad = Number(value) * ub;
+    if (field === 'descripcion') {
+        it.descripcion = value;
+    } else {
+        const numVal = value === '' ? '' : Number(value);
+        it[field] = numVal;
+        
+        const art = articles.find((a: any) => String(a.id) === String(it.articleId));
+        const ub = Number(art?.unidad_bulto) || 0;
+        
+        if (field === 'cantidad') {
+          it.bultos = (ub > 0 && Number(numVal) % ub === 0) ? Number(numVal) / ub : '';
+        } else if (field === 'bultos') {
+          if (ub > 0) it.cantidad = Number(numVal) * ub;
+        }
+        
+        const baseTotal = (Number(it.cantidad) || 0) * (Number(it.precioUnitario) || 0);
+        it.totalLinea = baseTotal * (1 - (Number(it.descuento) || 0) / 100);
     }
     
-    const baseTotal = Number(it.cantidad) * Number(it.precioUnitario);
-    it.totalLinea = baseTotal * (1 - (Number(it.descuento) || 0) / 100);
     newItems[idx] = it;
     setItems(newItems);
     setIsDirty(true);
   };
+
+  const handleDragStart = (idx: number) => setDraggedIndex(idx);
+  const handleDragOver = (e: React.DragEvent, idx: number) => {
+    e.preventDefault();
+    if (draggedIndex === null || draggedIndex === idx) return;
+    const newItems = [...items];
+    const item = newItems.splice(draggedIndex, 1)[0];
+    newItems.splice(idx, 0, item);
+    setDraggedIndex(idx);
+    setItems(newItems);
+    setIsDirty(true);
+  };
+  const handleDragEnd = () => setDraggedIndex(null);
 
   const handleInsertItem = () => {
     if (!selection.id || isLocked) return;
@@ -343,13 +364,45 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
 
           <div className="space-y-2 pb-32">
             {items.map((it, idx) => (
-              <div key={idx} className="bg-white p-3 lg:px-6 lg:py-2 rounded-xl border flex flex-col lg:flex-row items-center gap-3">
-                <div className="flex-1 min-w-0 font-black text-xs uppercase">{it.descripcion}</div>
-                <div className="flex gap-4">
-                  <div className="text-center w-12"><span className="text-[7px] block">BULT</span>{it.bultos || '-'}</div>
-                  <div className="text-center w-12"><span className="text-[7px] block">CANT</span>{it.cantidad}</div>
-                  <div className="text-right w-24"><span className="text-[7px] block">TOTAL</span>$ {formatCurrency(Number(it.totalLinea))}</div>
-                  <button onClick={() => setItems(items.filter((_, i) => i !== idx))} className="text-rose-400 p-1.5"><Trash2 size={16} /></button>
+              <div 
+                key={idx} 
+                draggable={!isLocked}
+                onDragStart={() => handleDragStart(idx)}
+                onDragOver={(e) => handleDragOver(e, idx)}
+                onDragEnd={handleDragEnd}
+                className={`bg-white p-3 lg:px-6 lg:py-2 rounded-xl border flex flex-col lg:flex-row items-center gap-3 transition-all ${draggedIndex === idx ? 'opacity-30 scale-95 border-emerald-500' : 'border-black/5 hover:border-emerald-200'}`}
+              >
+                <div className="flex flex-1 items-center gap-3 min-w-0 w-full">
+                    <GripVertical size={20} className="text-slate-300 cursor-grab shrink-0" />
+                    <textarea 
+                      value={it.descripcion} 
+                      onChange={e => updateItemField(idx, 'descripcion', e.target.value)} 
+                      disabled={isLocked} 
+                      rows={1}
+                      className="flex-1 font-black text-xs uppercase bg-transparent outline-none text-slate-800 resize-none py-1" 
+                    />
+                </div>
+                <div className="flex flex-wrap lg:flex-nowrap items-center justify-between lg:justify-end gap-2 lg:gap-4 w-full lg:w-auto shrink-0">
+                    <div className="flex items-center gap-1 w-[48%] lg:w-16">
+                        <span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Bult:</span>
+                        <input type="text" value={it.bultos} onChange={e => updateItemField(idx, 'bultos', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" />
+                    </div>
+                    <div className="flex items-center gap-1 w-[48%] lg:w-16">
+                        <span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Unid:</span>
+                        <input type="text" value={it.cantidad} onChange={e => updateItemField(idx, 'cantidad', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" />
+                    </div>
+                    <div className="flex items-center gap-1 w-[48%] lg:w-24">
+                        <span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Prec:</span>
+                        <input type="number" value={it.precioUnitario} onChange={e => updateItemField(idx, 'precioUnitario', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" />
+                    </div>
+                    <div className="flex items-center gap-1 w-[48%] lg:w-16">
+                        <span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Desc%:</span>
+                        <input type="number" value={it.descuento} onChange={e => updateItemField(idx, 'descuento', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" />
+                    </div>
+                    <div className="w-full lg:w-28 text-right lg:pr-2">
+                        <p className="font-black text-xs lg:text-sm text-emerald-700">$ {formatCurrency(Number(it.totalLinea))}</p>
+                    </div>
+                    <button onClick={() => setItems(items.filter((_, i) => i !== idx))} disabled={isLocked} className="p-2 text-rose-300 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-all shrink-0"><Trash2 size={16} /></button>
                 </div>
               </div>
             ))}
