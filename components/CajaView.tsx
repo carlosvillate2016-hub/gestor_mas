@@ -32,7 +32,7 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [], addToast }) => {
   });
 
   const categories = {
-    Ingreso: ['Ventas', 'Cobros', 'Inicio de Caja', 'Otros'],
+    Ingreso: ['Cobros', 'Inicio de Caja', 'Ventas Manuales', 'Otros'],
     Egreso: ['Gastos', 'Pago a Proveedor', 'Retiro de Socio', 'Otros']
   };
 
@@ -43,11 +43,7 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [], addToast }) => {
       if (!session.admin_id) return;
       const res = await fetch(`./api.php?action=fetch&table=caja&admin_id=${session.admin_id}&fecha=${selectedDate}`);
       const data = await res.json();
-      if (Array.isArray(data)) {
-        setMovements(data);
-      } else {
-        setMovements([]);
-      }
+      setMovements(Array.isArray(data) ? data : []);
     } catch (e) { 
       console.error(e); 
       setMovements([]);
@@ -59,12 +55,12 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [], addToast }) => {
   useEffect(() => { loadMovements(); }, [selectedDate]);
 
   const totals = useMemo(() => {
-    // 1. Calcular ventas automáticas del día desde presupuestos
+    // 1. Ventas automáticas del sistema
     const totalVentasDia = budgets
       .filter((b: any) => String(b.fecha || '').split(' ')[0] === selectedDate && b.estado !== 'Anulado')
       .reduce((acc: number, curr: any) => acc + (Number(curr.total) || 0), 0);
 
-    // 2. Calcular movimientos manuales distinguiendo Ingresos y Egresos (case-insensitive)
+    // 2. Movimientos manuales (Cargados en esta vista)
     const manualTotals = movements.reduce((acc, m) => {
       const tipo = String(m.tipo || '').toLowerCase();
       const monto = Number(m.monto) || 0;
@@ -73,15 +69,15 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [], addToast }) => {
       return acc;
     }, { ingresos: 0, egresos: 0 });
     
-    const ingresosTotales = manualTotals.ingresos + totalVentasDia;
-    const egresosTotales = manualTotals.egresos;
-    const balanceNeto = ingresosTotales - egresosTotales;
+    // Total Entradas = Sistema + Manuales
+    const entradasTotales = manualTotals.ingresos + totalVentasDia;
+    const balanceNeto = entradasTotales - manualTotals.egresos;
     
     return { 
       ventasAuto: totalVentasDia,
       ingresosManual: manualTotals.ingresos,
-      ingresosTotales, 
-      egresosTotales, 
+      entradasTotales, 
+      egresosTotales: manualTotals.egresos, 
       balance: balanceNeto 
     };
   }, [movements, budgets, selectedDate]);
@@ -116,25 +112,10 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [], addToast }) => {
     loadMovements();
   };
 
-  const combinedList = useMemo(() => {
-    const list = [...movements.map(m => ({ ...m, isAuto: false }))];
-    const dailySales = budgets
-      .filter((b: any) => String(b.fecha || '').split(' ')[0] === selectedDate && b.estado !== 'Anulado');
-    
-    dailySales.forEach(s => {
-      list.push({
-        id: `auto-${s.presupuesto_id || s.id}`,
-        tipo: 'Ingreso',
-        categoria: 'Ventas (Auto)',
-        descripcion: `Venta N° ${s.numero || s.id} - ${s.nombre_comercial || s.cliente}`,
-        monto: s.total,
-        metodo_pago: s.condicion || 'Efectivo',
-        isAuto: true
-      });
-    });
-
-    return list.sort((a, b) => (b.id && !String(b.id).startsWith('auto') ? 1 : -1));
-  }, [movements, budgets, selectedDate]);
+  // Solo mostrar lo que está en la tabla 'caja' (manuales)
+  const manualList = useMemo(() => {
+    return [...movements].sort((a, b) => b.id - a.id);
+  }, [movements]);
 
   return (
     <div className="space-y-6 animate-m3-sheet pb-40 lg:pb-12 px-2 sm:px-0">
@@ -156,16 +137,16 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [], addToast }) => {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="bg-white p-8 rounded-[2.5rem] shadow-xl border border-black/5 flex flex-col justify-between min-h-[160px]">
            <div>
-              <p className="text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] mb-1">Total Entradas</p>
-              <h3 className="text-3xl font-black text-emerald-700 tracking-tighter">$ {fN(totals.ingresosTotales)}</h3>
+              <p className="text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] mb-1">Total Entradas (Ventas + Manual)</p>
+              <h3 className="text-3xl font-black text-emerald-700 tracking-tighter">$ {fN(totals.entradasTotales)}</h3>
            </div>
            <div className="flex gap-4 mt-4 pt-4 border-t border-slate-50">
               <div className="flex flex-col">
-                 <span className="text-[7px] font-black text-slate-400 uppercase">Auto</span>
+                 <span className="text-[7px] font-black text-slate-400 uppercase">Ventas Sistema</span>
                  <span className="text-[11px] font-black text-emerald-600">$ {fN(totals.ventasAuto)}</span>
               </div>
               <div className="flex flex-col">
-                 <span className="text-[7px] font-black text-slate-400 uppercase">Manual</span>
+                 <span className="text-[7px] font-black text-slate-400 uppercase">Ingreso Manual</span>
                  <span className="text-[11px] font-black text-slate-600">$ {fN(totals.ingresosManual)}</span>
               </div>
            </div>
@@ -220,16 +201,16 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [], addToast }) => {
            <div className="bg-white p-6 rounded-[2.5rem] shadow-xl border border-black/5 overflow-hidden">
              <div className="flex items-center gap-3 mb-6">
                 <RefreshCw size={18} className={`text-slate-400 ${isLoading ? 'animate-spin' : ''}`} />
-                <h4 className="text-[10px] font-black text-slate-900 uppercase tracking-widest">Cronología de Caja</h4>
+                <h4 className="text-[10px] font-black text-slate-900 uppercase tracking-widest">Cronología de Movimientos Manuales</h4>
              </div>
              
              <div className="divide-y divide-slate-50">
-               {combinedList.length === 0 && !isLoading ? (
+               {manualList.length === 0 && !isLoading ? (
                  <div className="p-20 text-center">
-                    <p className="text-[10px] font-black text-slate-300 uppercase tracking-widest">No hay actividad para hoy</p>
+                    <p className="text-[10px] font-black text-slate-300 uppercase tracking-widest italic">No hay movimientos manuales registrados hoy</p>
                  </div>
                ) : (
-                 combinedList.map((m, idx) => (
+                 manualList.map((m, idx) => (
                    <div key={m.id || idx} className="py-5 flex items-center justify-between group hover:bg-slate-50/50 transition-all rounded-2xl px-4">
                       <div className="flex items-center gap-4">
                          <div className={`p-3 rounded-2xl ${String(m.tipo).toLowerCase() === 'ingreso' ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-500'}`}>
@@ -245,11 +226,9 @@ const CajaView: React.FC<CajaViewProps> = ({ budgets = [], addToast }) => {
                         <span className={`text-lg font-black tracking-tighter ${String(m.tipo).toLowerCase() === 'ingreso' ? 'text-emerald-700' : 'text-rose-600'}`}>
                           {String(m.tipo).toLowerCase() === 'ingreso' ? '+' : '-'} $ {fN(Number(m.monto))}
                         </span>
-                        {!m.isAuto && (
-                          <button onClick={() => setConfirmDeleteId(m.id)} className="p-2.5 text-slate-200 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all opacity-0 group-hover:opacity-100">
-                            <Trash2 size={16} />
-                          </button>
-                        )}
+                        <button onClick={() => setConfirmDeleteId(m.id)} className="p-2.5 text-slate-200 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all opacity-0 group-hover:opacity-100">
+                           <Trash2 size={16} />
+                        </button>
                       </div>
                    </div>
                  ))
