@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   X, Trash2, Package, Search, MapPin, 
-  Loader2, DollarSign, GripVertical, CheckCircle2, Save, AlertTriangle
+  Loader2, DollarSign, GripVertical, CheckCircle2, Save, AlertTriangle, Printer
 } from 'lucide-react';
 
 const getLocalDateISO = () => {
@@ -28,7 +28,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   const [isSaving, setIsSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
-  const [showCobradoModal, setShowCobradoModal] = useState(false);
   
   const clientSearchRef = useRef<HTMLDivElement>(null);
   const productSearchRef = useRef<HTMLDivElement>(null);
@@ -102,6 +101,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   const subtotal = useMemo(() => items.reduce((sum, it) => sum + (Number(it.totalLinea) || 0), 0), [items]);
   const discountAmount = useMemo(() => subtotal * (Number(formData.descuento_global || 0) / 100), [subtotal, formData.descuento_global]);
   const totalFinal = subtotal - discountAmount;
+  const totalBultos = useMemo(() => items.reduce((a, b) => a + (Number(b.bultos) || 0), 0), [items]);
 
   const filteredClients = useMemo(() => {
     const term = clientSearch.toLowerCase().trim();
@@ -134,19 +134,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     setIsDirty(true);
   };
 
-  const handleClientInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value;
-    setClientSearch(val);
-    // IMPORTANTE: Actualizamos el nombre del cliente en el formData aunque estemos escribiendo manualmente
-    setFormData(prev => ({ 
-      ...prev, 
-      cliente: val, 
-      direccion: prev.cliente_id ? val : prev.direccion 
-    }));
-    setShowClientResults(true);
-    setIsDirty(true);
-  };
-
   const updateItemField = (idx: number, field: string, value: any) => {
     if (isLocked) return;
     const newItems = [...items];
@@ -159,7 +146,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       it.bultos = (ub > 0 && numVal % ub === 0) ? numVal / ub : '';
     } else if (field === 'bultos') {
       if (ub > 0) it.cantidad = Number(value) * ub;
-      else it.bultos = ''; 
     }
     
     const baseTotal = Number(it.cantidad) * Number(it.precioUnitario);
@@ -175,50 +161,38 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     const isManual = selection.id === 'manual_blank';
     const newQty = Number(selection.qty) || 0;
     const newPrice = Number(selection.price) || 0;
-    const newBultos = selection.bultos === '' ? 0 : Number(selection.bultos);
     
     const existingIdx = (!isManual && newPrice > 0)
-      ? items.findIndex(it => String(it.articleId) === String(selection.id) && Number(it.precioUnitario) > 0)
+      ? items.findIndex(it => String(it.articleId) === String(selection.id))
       : -1;
 
     if (existingIdx > -1) {
       const newItems = [...items];
       const it = { ...newItems[existingIdx] };
+      it.cantidad = Number(it.cantidad) + newQty;
       const art = articles.find(a => String(a.id) === String(it.articleId));
       const ub = Number(art?.unidad_bulto) || 0;
-      
-      it.cantidad = Number(it.cantidad) + newQty;
-      const currentBultos = (it.bultos === '' || it.bultos === null) ? 0 : Number(it.bultos);
-      const totalBultos = currentBultos + newBultos;
-      
-      if (ub > 0) {
-        it.bultos = (it.cantidad % ub === 0) ? it.cantidad / ub : (totalBultos || '');
-      } else {
-        it.bultos = totalBultos || '';
-      }
+      if (ub > 0) it.bultos = it.cantidad / ub;
       
       const baseTotal = Number(it.cantidad) * Number(it.precioUnitario);
       it.totalLinea = baseTotal * (1 - (Number(it.descuento) || 0) / 100);
-      
       newItems[existingIdx] = it;
       setItems(newItems);
     } else {
       let newItem: any;
       if (isManual) {
-        newItem = { id: Date.now(), articleId: null, descripcion: 'CARGA MANUAL...', cantidad: newQty, bultos: selection.bultos, precioUnitario: newPrice, descuento: 0, totalLinea: newQty * newPrice, proveedor: 'MANUAL' };
+        newItem = { articleId: null, descripcion: 'CARGA MANUAL...', cantidad: newQty, bultos: selection.bultos, precioUnitario: newPrice, descuento: 0, totalLinea: newQty * newPrice, proveedor: 'MANUAL' };
       } else {
         const art = articles.find(a => String(a.id) === selection.id);
         if (!art) return;
-        const baseTotal = newQty * newPrice;
         newItem = { 
-          id: Date.now(), 
           articleId: art.id, 
           descripcion: art.descripcion, 
           cantidad: newQty, 
-          bultos: selection.bultos === '' ? '' : Number(selection.bultos), 
+          bultos: selection.bultos, 
           precioUnitario: newPrice, 
           descuento: Number(selection.disc), 
-          totalLinea: baseTotal * (1 - Number(selection.disc) / 100), 
+          totalLinea: (newQty * newPrice) * (1 - Number(selection.disc) / 100), 
           proveedor: art.proveedor || 'S/D' 
         };
       }
@@ -232,13 +206,8 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
 
   const handleSimpleSave = async () => {
     if (isSaving || items.length === 0) return;
-    if (!formData.cliente) {
-      alert("Por favor ingrese el nombre del cliente o dirección.");
-      return;
-    }
     setIsSaving(true);
     try {
-      // Nos aseguramos que el payload sea plano y contenga todo
       const payload = { 
         ...formData, 
         items, 
@@ -247,13 +216,13 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       };
       await onSave(payload);
     } catch (e) {
-      console.error("Error al guardar:", e);
+      console.error(e);
       setIsSaving(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-[9999] bg-black/40 backdrop-blur-sm flex items-center justify-center p-0 lg:p-2 overflow-hidden">
+    <div className="fixed inset-0 z-[9999] bg-black/40 backdrop-blur-sm flex items-center justify-center p-0 lg:p-2">
       <div className="w-full h-full lg:max-w-[99vw] lg:max-h-[98vh] bg-[#FAF3E1] lg:rounded-[1.5rem] shadow-2xl border border-white/20 overflow-hidden flex flex-col animate-m3-sheet">
         <header className="px-6 py-4 flex justify-between items-center bg-[#2D3132] text-white shrink-0">
           <div className="flex items-center gap-3">
@@ -289,18 +258,13 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                 </select>
              </div>
              <div className="space-y-1">
-               <label className="text-[10px] font-black text-slate-400 uppercase">Estado</label>
-               <select 
-                 value={formData.estado} 
-                 onChange={e => handleStatusChange(e.target.value)} 
-                 disabled={isLocked} 
-                 className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-black text-[10px] outline-none"
-               >
-                 <option value="Pendiente">Pendiente</option>
-                 <option value="Firmado">Firmado</option>
-                 <option value="Cobrado">Cobrado</option>
-                 <option value="Anulado">Anulado</option>
-               </select>
+                <label className="text-[10px] font-black text-slate-400 uppercase">Estado</label>
+                <select value={formData.estado} onChange={e => { setFormData({...formData, estado: e.target.value}); setIsDirty(true); }} disabled={isLocked} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-black text-[10px] outline-none">
+                  <option value="Pendiente">Pendiente</option>
+                  <option value="Firmado">Firmado</option>
+                  <option value="Cobrado">Cobrado</option>
+                  <option value="Anulado">Anulado</option>
+                </select>
              </div>
           </div>
 
@@ -311,7 +275,12 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                 type="text" 
                 value={clientSearch} 
                 disabled={isLocked} 
-                onChange={handleClientInputChange} 
+                onChange={(e) => { 
+                  setClientSearch(e.target.value); 
+                  setFormData(prev => ({...prev, cliente: e.target.value})); 
+                  setShowClientResults(true); 
+                  setIsDirty(true); 
+                }} 
                 placeholder="Buscar cliente o escribir dirección..." 
                 className="w-full px-4 py-3 border border-slate-200 rounded-xl font-black text-[10px]" 
               />
@@ -327,9 +296,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
             </div>
           </div>
 
-          {/* Resto del formulario... mantenemos la lógica de productos igual */}
           <div className="bg-[#417646] p-6 rounded-xl shadow-xl space-y-4">
-             {/* Panel de productos omitido por brevedad en este ejemplo, pero se mantiene el original */}
              <div className="relative" ref={productSearchRef}>
               <input type="text" value={productSearch} onChange={(e) => { setProductSearch(e.target.value); setShowProductResults(true); }} onFocus={() => setShowProductResults(true)} placeholder="BUSCAR PRODUCTOS (A-Z)..." className="w-full px-4 py-4 bg-white rounded-xl font-black text-[11px]" />
               {showProductResults && (
@@ -389,17 +356,42 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
           </div>
         </div>
 
-        <footer className="shrink-0 bg-white border-t p-6 lg:p-10 shadow-2xl flex flex-col md:flex-row items-center justify-between gap-6">
-            <div className="bg-emerald-50 px-8 py-4 rounded-[2rem] border border-emerald-100 text-center">
-                <span className="text-[10px] font-black text-emerald-600 uppercase mb-1 block">Total Operación</span>
-                <h3 className="text-3xl font-black text-slate-900 leading-none tracking-tighter">$ {formatCurrency(totalFinal)}</h3>
+        <footer className="shrink-0 bg-white border-t p-4 lg:px-10 lg:py-6 shadow-2xl flex flex-col md:flex-row items-center justify-between gap-4">
+            <div className="flex items-center gap-6">
+                <div className="flex flex-col">
+                    <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Subtotal</span>
+                    <span className="text-sm font-black text-slate-600">$ {formatCurrency(subtotal)}</span>
+                </div>
+                <div className="flex flex-col items-center">
+                    <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Desc %</span>
+                    <input 
+                      type="number" 
+                      value={formData.descuento_global} 
+                      onChange={e => {
+                        const val = Number(e.target.value);
+                        setFormData({...formData, descuento_global: val});
+                        setIsDirty(true);
+                      }}
+                      className="w-16 py-1 bg-slate-50 border border-slate-200 rounded-lg text-center font-black text-xs outline-none focus:border-emerald-500"
+                    />
+                </div>
+                <div className="flex flex-col text-center">
+                    <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Bultos</span>
+                    <span className="text-xs font-black text-slate-400">{totalBultos}</span>
+                </div>
             </div>
+
+            <div className="bg-emerald-50 px-8 py-3 rounded-2xl border border-emerald-100 flex flex-col items-center">
+                <span className="text-[8px] font-black text-emerald-600 uppercase tracking-widest mb-0.5">Total Final</span>
+                <span className="text-xl lg:text-2xl font-black text-emerald-700 tracking-tighter">$ {formatCurrency(totalFinal)}</span>
+            </div>
+
             <button 
               onClick={handleSimpleSave} 
               disabled={items.length === 0 || isSaving || !isDirty} 
-              className="w-full md:px-16 py-6 bg-[#417646] text-white rounded-[2rem] font-black text-xs uppercase tracking-[0.2em] shadow-2xl active:scale-95 flex items-center justify-center gap-3 disabled:opacity-50"
+              className="w-full md:w-auto md:px-12 py-4 bg-slate-900 text-emerald-400 rounded-2xl font-black text-[10px] uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center justify-center gap-2"
             >
-              {isSaving ? <Loader2 className="animate-spin" size={20} /> : <Save size={20} />}
+              {isSaving ? <Loader2 className="animate-spin" size={16} /> : <CheckCircle2 size={16} />}
               Confirmar Venta
             </button>
         </footer>
