@@ -129,7 +129,7 @@ const Dashboard: React.FC<any> = ({
       providerStops.push({ 
         id: `o-${o.id}`, 
         name: o.proveedor || 'Proveedor', 
-        address: o.proveedor_direccion || 'D/S', 
+        address: (o.proveedor_direccion || 'D/S').toUpperCase(), 
         type: 'provider', 
         status: 'pending', 
         lat: -34.61 - (Math.random() * 0.04),
@@ -140,8 +140,8 @@ const Dashboard: React.FC<any> = ({
     todaySales.forEach(s => {
       clientStops.push({ 
         id: `s-${s.presupuesto_id || s.id}`, 
-        name: s.nombre_comercial || s.cliente || 'Cliente', 
-        address: s.direccion || 'D/S', 
+        name: (s.nombre_comercial || s.cliente || 'Cliente').toUpperCase(), 
+        address: (s.direccion || 'D/S').toUpperCase(), 
         type: 'client', 
         status: 'pending', 
         lat: -34.61 + (Math.random() * 0.04 - 0.02), 
@@ -149,7 +149,6 @@ const Dashboard: React.FC<any> = ({
       });
     });
 
-    // Unir priorizando proveedores primero
     setTimeout(() => { 
       setRouteSheet([...providerStops, ...clientStops]); 
       setIsGenerating(false); 
@@ -158,9 +157,12 @@ const Dashboard: React.FC<any> = ({
 
   const startFullNavigation = () => {
     if (routeSheet.length === 0) return;
+    
+    // Usamos las direcciones de texto para que Google Maps calcule el recorrido exacto
     const origin = currentPos ? `${currentPos.lat},${currentPos.lng}` : '';
-    const destination = `${routeSheet[routeSheet.length - 1].lat},${routeSheet[routeSheet.length - 1].lng}`;
-    const waypoints = routeSheet.slice(0, -1).map(stop => `${stop.lat},${stop.lng}`).join('|');
+    const destination = encodeURIComponent(routeSheet[routeSheet.length - 1].address);
+    const waypoints = routeSheet.slice(0, -1).map(stop => encodeURIComponent(stop.address)).join('|');
+    
     const url = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}&waypoints=${waypoints}&travelmode=driving`;
     window.open(url, '_blank');
   };
@@ -282,8 +284,8 @@ const Dashboard: React.FC<any> = ({
                     <div className="flex justify-between items-start">
                       <span className={`text-[7px] font-black uppercase px-2 py-0.5 rounded-md ${stop.type === 'provider' ? 'bg-orange-100 text-orange-700' : 'bg-blue-100 text-blue-700'}`}>{stop.type === 'provider' ? 'Compra' : stop.type === 'client' ? 'Venta' : 'Extra'}</span>
                     </div>
-                    <h4 className="text-[11px] font-black text-slate-800 uppercase truncate mt-1">{stop.name}</h4>
-                    <p className="text-[9px] font-bold text-slate-400 uppercase truncate"><MapPin size={8} className="inline mr-1"/> {stop.address}</p>
+                    <h4 className="text-[11px] font-black text-slate-800 uppercase truncate mt-1">{stop.address}</h4>
+                    <p className="text-[9px] font-bold text-slate-400 uppercase truncate"><User size={8} className="inline mr-1"/> {stop.name}</p>
                     <div className="flex gap-2 mt-3">
                       <button onClick={() => { const next = [...routeSheet]; next[idx].status = 'completed'; setRouteSheet(next); }} className="flex-1 py-2 bg-emerald-600 text-white rounded-lg text-[8px] font-black uppercase tracking-widest shadow-md flex items-center justify-center gap-1">
                         <CheckCircle2 size={10} /> Visto
