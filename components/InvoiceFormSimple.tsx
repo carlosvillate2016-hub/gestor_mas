@@ -258,18 +258,13 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     if (isSaving) return;
     setIsSaving(true);
     try {
-      // Estructuramos el payload con el estado actualizado
       const finalPayload = { 
         ...formData, 
         estado: 'Cobrado',
         items, 
         total: totalFinal 
       };
-      
-      // Llamamos a onSave y esperamos a que termine
       await onSave(finalPayload);
-      
-      // Cerramos el modal (el formulario se cerrará automáticamente por el cambio de estado en App.tsx)
       setShowCobradoModal(false);
     } catch (e) {
       console.error("Error al cobrar:", e);
@@ -477,27 +472,27 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       </div>
 
       {showCobradoModal && (
-        <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/80 backdrop-blur-md px-4">
-           <div className="bg-white rounded-[3rem] shadow-2xl w-full max-sm overflow-hidden animate-m3-sheet border-4 border-emerald-600">
-              <div className="p-10 flex flex-col items-center text-center">
-                 <div className="w-20 h-20 bg-emerald-50 text-emerald-600 rounded-[2rem] flex items-center justify-center mb-6 shadow-xl border-2 border-emerald-100">
-                    <CheckCircle2 size={40} />
+        <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 backdrop-blur-sm px-4">
+           <div className="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-[320px] overflow-hidden animate-m3-sheet border-2 border-emerald-500">
+              <div className="p-6 flex flex-col items-center text-center">
+                 <div className="w-14 h-14 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center mb-4 shadow-sm">
+                    <CheckCircle2 size={28} />
                  </div>
-                 <h4 className="text-xl font-black text-emerald-700 uppercase mb-4 tracking-tighter leading-tight">Confirmar Cobro</h4>
-                 <p className="text-xs font-black text-slate-600 uppercase mb-10 leading-relaxed">
-                    Confirmar Cobro desea cobrarle este comprobante a <span className="text-emerald-600 font-black">{formData.nombre_comercial || formData.cliente || 'CONSUMIDOR FINAL'}</span> el importe de <span className="text-emerald-600 font-black">$ {formatCurrency(totalFinal)}</span> si presiona cobrar se archivará como finalizada.
+                 <h4 className="text-sm font-black text-emerald-700 uppercase mb-2 tracking-tighter">Confirmar Cobro</h4>
+                 <p className="text-[10px] font-bold text-slate-500 uppercase mb-6 leading-tight">
+                    ¿Desea archivar esta venta como <span className="text-emerald-600">COBRADA</span>?
                  </p>
-                 <div className="flex gap-4 w-full">
+                 <div className="flex gap-2 w-full">
                     <button 
                       onClick={confirmCobrado} 
                       disabled={isSaving}
-                      className="flex-1 py-5 bg-emerald-600 text-white font-black rounded-2xl text-[10px] uppercase shadow-xl active:scale-95 flex items-center justify-center gap-2"
+                      className="flex-1 py-3 bg-emerald-600 text-white font-black rounded-xl text-[9px] uppercase shadow-md active:scale-95 flex items-center justify-center gap-2"
                     >
-                       {isSaving ? <Loader2 className="animate-spin" size={16} /> : 'COBRAR'}
+                       {isSaving ? <Loader2 className="animate-spin" size={12} /> : 'COBRAR'}
                     </button>
                     <button 
                       onClick={() => setShowCobradoModal(false)}
-                      className="flex-1 py-5 bg-slate-100 text-slate-500 font-black rounded-2xl text-[10px] uppercase active:scale-95"
+                      className="flex-1 py-3 bg-slate-100 text-slate-500 font-black rounded-xl text-[9px] uppercase active:scale-95"
                     >
                        CANCELAR
                     </button>

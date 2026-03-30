@@ -166,7 +166,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
         'Pago Parcial': 'bg-blue-100 text-blue-700',
         'Pendiente': 'bg-blue-600 text-white',
         'Anulado': 'bg-rose-100 text-rose-600',
-        'Cobrado': 'bg-emerald-600 text-white',
+        'Cobrado': 'bg-[#41DBB7] text-[#065f46]', // Color verde brillante de la imagen
         'Firmado': 'bg-purple-600 text-white',
         'Saldo Pasado': 'bg-rose-600 text-white'
       };
@@ -258,7 +258,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
                           <span className="text-[9px] font-black uppercase tracking-widest">Siguiente Boleta</span>
                        </div>
                     ) : isBlocked ? (
-                      <div className="px-4 py-2 bg-emerald-900 text-white rounded-2xl border border-emerald-800 flex items-center gap-2">
+                      <div className="px-4 py-2 bg-[#2D3132] text-white rounded-2xl border border-slate-800 flex items-center gap-2">
                          <CheckCircle2 size={14} />
                          <span className="text-[9px] font-black uppercase tracking-widest">Finalizado</span>
                       </div>
@@ -326,7 +326,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
                         </div>
                       ) : isBlocked ? (
                         <div className="flex justify-end">
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-900 text-white rounded-full text-[9px] font-black uppercase tracking-widest border border-emerald-950">
+                          <span className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#2D3132] text-white rounded-full text-[9px] font-black uppercase tracking-widest shadow-sm">
                             <CheckCircle2 size={12} /> FINALIZADO
                           </span>
                         </div>
