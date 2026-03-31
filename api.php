@@ -1,6 +1,6 @@
 <?php
 /**
- * GESTOR_MAS - API Bridge v164 (Escaped Columns & Robust Mode)
+ * GESTOR_MAS - API Bridge v165 (Smart Column Filtering)
  */
 error_reporting(E_ALL);
 ini_set('display_errors', 0);
@@ -33,7 +33,7 @@ try {
     $adminId = $_GET['admin_id'] ?? $input['admin_id'] ?? '';
 
     if ($action === 'test') {
-        endWithJson(["status" => "ok", "v" => 164, "db" => "connected"]);
+        endWithJson(["status" => "ok", "v" => 165, "db" => "connected"]);
     }
 
     if ($action === 'login') {
@@ -62,6 +62,11 @@ try {
         'proveedores' => 'proveedores'
     ];
 
+    $globalTables = ['usuarios', 'agentes', 'transportistas', 'empresa', 'configuracion', 'caja'];
+    $requestedTable = $_GET['table'] ?? $input['table'] ?? '';
+    $isGlobal = in_array($requestedTable, $globalTables);
+    $tableName = $isGlobal ? ($requestedTable) : (($nameMap[$requestedTable] ?? $requestedTable) . $suffix);
+
     if ($action === 'sync_all') {
         $out = [];
         $sync = [
@@ -81,11 +86,6 @@ try {
         }
         endWithJson($out);
     }
-
-    $globalTables = ['usuarios', 'agentes', 'transportistas', 'empresa', 'configuracion', 'caja'];
-    $requestedTable = $_GET['table'] ?? $input['table'] ?? '';
-    $isGlobal = in_array($requestedTable, $globalTables);
-    $tableName = $isGlobal ? ($requestedTable) : (($nameMap[$requestedTable] ?? $requestedTable) . $suffix);
 
     if ($action === 'fetch') {
         $sql = "SELECT * FROM `$tableName` WHERE admin_id = ?";
@@ -120,24 +120,32 @@ try {
         $id = $data[$pk] ?? null;
         unset($data[$pk]);
 
+        // SMART FILTER: Obtener columnas reales de la tabla
+        $stmtCols = $pdo->query("DESCRIBE `$tableName` ");
+        $validCols = $stmtCols->fetchAll(PDO::FETCH_COLUMN);
+        
+        // Limpiar datos y filtrar solo columnas válidas
+        $filteredData = [];
         foreach ($data as $key => $val) {
-            if (is_array($val)) $data[$key] = json_encode($val, JSON_UNESCAPED_UNICODE);
-            if ($val === null) $data[$key] = '';
+            if (in_array($key, $validCols)) {
+                if (is_array($val)) $val = json_encode($val, JSON_UNESCAPED_UNICODE);
+                $filteredData[$key] = ($val === null) ? '' : $val;
+            }
         }
 
         if ($id && $requestedTable !== 'empresa' && $id !== 'null' && $id !== '') {
-            $cols = [];
-            foreach ($data as $key => $val) $cols[] = "`$key` = ?";
-            $stmt = $pdo->prepare("UPDATE `$tableName` SET " . implode(', ', $cols) . " WHERE `$pk` = ? AND admin_id = ?");
-            $stmt->execute(array_merge(array_values($data), [$id, $adminId]));
+            $colsArr = [];
+            foreach ($filteredData as $key => $val) $colsArr[] = "`$key` = ?";
+            $stmt = $pdo->prepare("UPDATE `$tableName` SET " . implode(', ', $colsArr) . " WHERE `$pk` = ? AND admin_id = ?");
+            $stmt->execute(array_merge(array_values($filteredData), [$id, $adminId]));
             endWithJson(["status" => "success", "updated" => $id]);
         } else {
             if ($requestedTable === 'empresa') $pdo->prepare("DELETE FROM empresa WHERE admin_id = ?")->execute([$adminId]);
-            $cols = array_keys($data);
+            $cols = array_keys($filteredData);
             $escapedCols = array_map(function($c) { return "`$c`"; }, $cols);
             $placeholders = array_fill(0, count($cols), '?');
             $stmt = $pdo->prepare("INSERT INTO `$tableName` (" . implode(', ', $escapedCols) . ") VALUES (" . implode(', ', $placeholders) . ")");
-            $stmt->execute(array_values($data));
+            $stmt->execute(array_values($filteredData));
             endWithJson(["status" => "success", "last_id" => $pdo->lastInsertId()]);
         }
     }
