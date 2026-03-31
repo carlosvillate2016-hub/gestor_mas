@@ -365,12 +365,10 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
           <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-sm overflow-hidden border-4 border-emerald-600">
             <div className="p-8 flex flex-col items-center text-center">
               <div className="w-16 h-16 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center mb-6 shadow-lg border border-emerald-100">
-                <DollarSign size={40} />
+                <DollarSign size={40} className="text-emerald-600" />
               </div>
-              <h3 className="text-emerald-700 font-black text-sm uppercase leading-relaxed mb-8">
-                ¿DESEA COBRAR ESTE PRESUPUESTO A NOMBRE DE <br/>
-                <span className="text-emerald-900 text-base">{(formData.nombre_comercial || formData.cliente || 'CLIENTE').toUpperCase()}</span> <br/>
-                EL VALOR DE <span className="text-emerald-900 text-base">$ {formatCurrency(totalFinal)}</span>?
+              <h3 className="text-emerald-600 font-black text-xs uppercase leading-relaxed mb-8">
+                DESEA COBRAR ESTE PRESUPUESTO A {(formData.nombre_comercial || formData.cliente || 'CLIENTE').toUpperCase()} EL VALOR DE $ {formatCurrency(totalFinal)}
               </h3>
               <div className="flex gap-3 w-full">
                 <button onClick={() => { setShowCobradoModal(false); handleSimpleSave('Cobrado'); }} className="flex-1 py-4 bg-emerald-600 text-white font-black rounded-xl hover:bg-emerald-700 transition-all shadow-xl active:scale-95 uppercase text-[10px] tracking-widest">
