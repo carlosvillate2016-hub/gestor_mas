@@ -194,6 +194,7 @@ const App: React.FC = () => {
         const freshOrders = freshData?.orders || [];
 
         const itemsByProvider = payload.items.reduce((acc: any, item: any) => {
+          // Permitimos negativos para que se reflejen devoluciones en el pedido
           const nombreProv = (item.proveedor || "").trim();
           if (!nombreProv || nombreProv === "Sin Proveedor" || nombreProv === "MANUAL") return acc;
           if (!acc[nombreProv]) acc[nombreProv] = [];
