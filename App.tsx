@@ -120,7 +120,7 @@ const App: React.FC = () => {
       const mapped: any = {};
       Object.keys(result).forEach(k => mapped[k] = result[k].data || []);
       setData(mapped);
-      return mapped; // Devolvemos los datos frescos para uso inmediato
+      return mapped; 
     } catch (e: any) { 
       addToast(e.message, "error"); 
     } finally { 
@@ -170,12 +170,10 @@ const App: React.FC = () => {
       const isBudget = (table === 'presupuestos' || table === 'presupuesto');
       const budgetId = payload.presupuesto_id || payload.id;
 
-      // 1. Si es un presupuesto existente, limpiamos los pedidos vinculados antes de guardar
       if (isBudget && budgetId) {
         await cleanupOrdersFromBudget(budgetId, data.orders);
       }
 
-      // 2. Guardamos el registro principal
       const result = await safeFetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, { 
         method: 'POST', 
         headers: { 'Content-Type': 'application/json' }, 
@@ -184,12 +182,10 @@ const App: React.FC = () => {
       
       if (result.error) throw new Error(result.error);
 
-      // 3. Si es presupuesto, regeneramos los pedidos con los datos ACTUALES
       if (isBudget && payload.estado !== 'Anulado' && (payload.tipo === 'Venta' || payload.tipo === 'Presupuesto')) {
         const pId = result.last_id || budgetId;
         const targetDate = payload.fecha || getArgentinaDate();
         
-        // Sincronizamos para tener los pedidos frescos después de la limpieza
         const freshData = await syncData();
         const freshOrders = freshData?.orders || [];
 
@@ -216,7 +212,6 @@ const App: React.FC = () => {
             orderId = existingOrder.id;
             let currentOrderItems = [];
             try { currentOrderItems = typeof existingOrder.items === 'string' ? JSON.parse(existingOrder.items) : (Array.isArray(existingOrder.items) ? existingOrder.items : []); } catch(e) { currentOrderItems = []; }
-            // Filtramos por si acaso quedó algo del mismo presupuesto
             const itemsFromOtherSources = currentOrderItems.filter((it: any) => Number(it.origin_presupuesto_id) !== Number(pId));
             finalItems = [...itemsFromOtherSources, ...newItemsFromThisBudget];
           } else {
@@ -225,8 +220,11 @@ const App: React.FC = () => {
 
           const mergedItemsMap = new Map();
           finalItems.forEach(it => {
-            // Usamos origin_presupuesto_id en la clave para evitar colapsar items de distintos presupuestos y permitir borrado individual
-            const key = `${it.articleId || it.descripcion}_${it.origin_presupuesto_id || 'manual'}`;
+            // LÓGICA DE CONTROL POR DETALLE: Agrupamos por ID de artículo o por Descripción (normalizada)
+            const key = (it.articleId && it.articleId !== 'null') 
+              ? String(it.articleId) 
+              : String(it.descripcion).trim().toUpperCase();
+
             if (mergedItemsMap.has(key)) {
               const existing = mergedItemsMap.get(key);
               existing.cantidad = Number(existing.cantidad) + Number(it.cantidad);

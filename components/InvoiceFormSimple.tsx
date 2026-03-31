@@ -99,8 +99,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       try {
         loadedItems = typeof initialData.items === 'string' ? JSON.parse(initialData.items) : (Array.isArray(initialData.items) ? initialData.items : []);
       } catch (e) { loadedItems = []; }
-      
-      // Respetamos el orden tal cual viene de la base de datos
       setItems(loadedItems);
       setIsDirty(false);
     } else if (nextId) {
@@ -186,10 +184,15 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     const newPrice = Number(selection.price) || 0;
     const newDisc = Number(selection.disc) || 0;
 
-    // Buscamos si ya existe el artículo exacto (mismo ID y mismo precio)
-    const existingIdx = (!isManual) 
-      ? items.findIndex(it => String(it.articleId) === String(selection.id) && Number(it.precioUnitario) === newPrice) 
-      : -1;
+    // LÓGICA DE CONTROL POR DETALLE: Buscamos duplicados por descripción o ID
+    const selectedArt = articles.find(a => String(a.id) === selection.id);
+    const targetDesc = isManual ? 'CARGA MANUAL...' : (selectedArt?.descripcion || '').trim().toUpperCase();
+
+    const existingIdx = items.findIndex(it => {
+      if (!isManual && it.articleId && String(it.articleId) === String(selection.id)) return true;
+      if (String(it.descripcion).trim().toUpperCase() === targetDesc) return true;
+      return false;
+    });
 
     if (existingIdx > -1) {
       const newItems = [...items];
@@ -197,21 +200,20 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       it.cantidad = Number(it.cantidad) + newQty;
       const prevBultos = it.bultos === '' ? 0 : Number(it.bultos);
       it.bultos = (prevBultos + newBultos) || '';
+      it.precioUnitario = newPrice; // Actualizamos al precio más reciente seleccionado
       const baseTotal = Number(it.cantidad) * Number(it.precioUnitario);
       it.totalLinea = baseTotal * (1 - (Number(it.descuento) || 0) / 100);
       newItems[existingIdx] = it;
-      setItems(newItems); // No ordenamos, mantenemos el orden actual
+      setItems(newItems);
       addToast("Artículo existente: se sumaron cantidades");
     } else {
       let newItem: any;
       if (isManual) {
         newItem = { articleId: null, descripcion: 'CARGA MANUAL...', cantidad: newQty, bultos: selection.bultos, precioUnitario: newPrice, descuento: 0, totalLinea: newQty * newPrice, proveedor: 'MANUAL', categoria: 'MANUAL' };
       } else {
-        const art = articles.find(a => String(a.id) === selection.id);
-        if (!art) return;
-        newItem = { articleId: art.id, descripcion: art.descripcion, cantidad: newQty, bultos: selection.bultos, precioUnitario: newPrice, descuento: newDisc, totalLinea: (newQty * newPrice) * (1 - newDisc / 100), proveedor: art.proveedor || 'S/D', categoria: art.categoria || 'VARIOS' };
+        if (!selectedArt) return;
+        newItem = { articleId: selectedArt.id, descripcion: selectedArt.descripcion, cantidad: newQty, bultos: selection.bultos, precioUnitario: newPrice, descuento: newDisc, totalLinea: (newQty * newPrice) * (1 - newDisc / 100), proveedor: selectedArt.proveedor || 'S/D', categoria: selectedArt.categoria || 'VARIOS' };
       }
-      // Agregamos al final de la lista para respetar el orden de inserción
       setItems([...items, newItem]);
     }
 
