@@ -5,7 +5,6 @@ import {
   X, Trash2, Package, Search, MapPin, 
   Loader2, DollarSign, GripVertical, CheckCircle2, Save, AlertTriangle, Printer
 } from 'lucide-react';
-import ConfirmDialog from './ConfirmDialog';
 
 const getLocalDateISO = () => {
   return new Intl.DateTimeFormat('sv-SE', { 
@@ -60,7 +59,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
 
   const isLocked = useMemo(() => initialData?.estado === 'Cobrado' || initialData?.estado === 'Pagado', [initialData]);
 
-  // Manejar clics fuera de los buscadores
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (clientSearchRef.current && !clientSearchRef.current.contains(event.target as Node)) {
@@ -104,12 +102,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       setItems(loadedItems);
       setIsDirty(false);
     } else if (nextId) {
-      setFormData(f => ({ 
-        ...f, 
-        numero: nextId.toString().padStart(6, '0'), 
-        presupuesto_id: null,
-        estado: 'Pendiente'
-      }));
+      setFormData(f => ({ ...f, numero: nextId.toString().padStart(6, '0'), presupuesto_id: null, estado: 'Pendiente' }));
       setIsDirty(false);
     }
   }, [initialData, nextId, today]);
@@ -154,26 +147,17 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     if (isLocked) return;
     const newItems = [...items];
     const it = { ...newItems[idx] };
-    
-    if (field === 'descripcion') {
-        it.descripcion = value;
-    } else {
+    if (field === 'descripcion') it.descripcion = value;
+    else {
         const numVal = value === '' ? '' : Number(value);
         it[field] = numVal;
-        
         const art = articles.find((a: any) => String(a.id) === String(it.articleId));
         const ub = Number(art?.unidad_bulto) || 0;
-        
-        if (field === 'cantidad') {
-          it.bultos = (ub > 0 && Number(numVal) % ub === 0) ? Number(numVal) / ub : '';
-        } else if (field === 'bultos') {
-          if (ub > 0) it.cantidad = Number(numVal) * ub;
-        }
-        
+        if (field === 'cantidad') it.bultos = (ub > 0 && Number(numVal) % ub === 0) ? Number(numVal) / ub : '';
+        else if (field === 'bultos') if (ub > 0) it.cantidad = Number(numVal) * ub;
         const baseTotal = (Number(it.cantidad) || 0) * (Number(it.precioUnitario) || 0);
         it.totalLinea = baseTotal * (1 - (Number(it.descuento) || 0) / 100);
     }
-    
     newItems[idx] = it;
     setItems(newItems);
     setIsDirty(true);
@@ -194,15 +178,10 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
 
   const handleInsertItem = () => {
     if (!selection.id || isLocked) return;
-    
     const isManual = selection.id === 'manual_blank';
     const newQty = Number(selection.qty) || 0;
     const newPrice = Number(selection.price) || 0;
-    
-    const existingIdx = (!isManual && newPrice > 0)
-      ? items.findIndex(it => String(it.articleId) === String(selection.id))
-      : -1;
-
+    const existingIdx = (!isManual && newPrice > 0) ? items.findIndex(it => String(it.articleId) === String(selection.id)) : -1;
     if (existingIdx > -1) {
       const newItems = [...items];
       const it = { ...newItems[existingIdx] };
@@ -210,32 +189,20 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       const art = articles.find(a => String(a.id) === String(it.articleId));
       const ub = Number(art?.unidad_bulto) || 0;
       if (ub > 0) it.bultos = it.cantidad / ub;
-      
       const baseTotal = Number(it.cantidad) * Number(it.precioUnitario);
       it.totalLinea = baseTotal * (1 - (Number(it.descuento) || 0) / 100);
       newItems[existingIdx] = it;
       setItems(newItems);
     } else {
       let newItem: any;
-      if (isManual) {
-        newItem = { articleId: null, descripcion: 'CARGA MANUAL...', cantidad: newQty, bultos: selection.bultos, precioUnitario: newPrice, descuento: 0, totalLinea: newQty * newPrice, proveedor: 'MANUAL' };
-      } else {
+      if (isManual) newItem = { articleId: null, descripcion: 'CARGA MANUAL...', cantidad: newQty, bultos: selection.bultos, precioUnitario: newPrice, descuento: 0, totalLinea: newQty * newPrice, proveedor: 'MANUAL' };
+      else {
         const art = articles.find(a => String(a.id) === selection.id);
         if (!art) return;
-        newItem = { 
-          articleId: art.id, 
-          descripcion: art.descripcion, 
-          cantidad: newQty, 
-          bultos: selection.bultos, 
-          precioUnitario: newPrice, 
-          descuento: Number(selection.disc), 
-          totalLinea: (newQty * newPrice) * (1 - Number(selection.disc) / 100), 
-          proveedor: art.proveedor || 'S/D' 
-        };
+        newItem = { articleId: art.id, descripcion: art.descripcion, cantidad: newQty, bultos: selection.bultos, precioUnitario: newPrice, descuento: Number(selection.disc), totalLinea: (newQty * newPrice) * (1 - Number(selection.disc) / 100), proveedor: art.proveedor || 'S/D' };
       }
       setItems([...items, newItem]);
     }
-
     setProductSearch('');
     setSelection({ id: '', bultos: '', qty: 1, price: 0, disc: 0 });
     setIsDirty(true);
@@ -243,38 +210,18 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
 
   const handleSimpleSave = async (finalStatus?: string) => {
     if (isSaving || items.length === 0) return;
-    
     const statusToSave = finalStatus || formData.estado;
-    
     setIsSaving(true);
     try {
-      const payload = { 
-        ...formData, 
-        estado: statusToSave,
-        items, 
-        total: Number(totalFinal.toFixed(2)),
-        cliente: (formData.cliente || clientSearch).trim()
-      };
+      const payload = { ...formData, estado: statusToSave, items, total: Number(totalFinal.toFixed(2)), cliente: (formData.cliente || clientSearch).trim() };
       await onSave(payload);
-    } catch (e) {
-      console.error(e);
-      setIsSaving(false);
-    }
+    } catch (e) { console.error(e); setIsSaving(false); }
   };
 
   const handleStatusChange = (val: string) => {
     if (isLocked) return;
-    if (val === 'Cobrado') {
-      setShowCobradoModal(true);
-    } else {
-      setFormData({...formData, estado: val});
-      setIsDirty(true);
-    }
-  };
-
-  const confirmCobrado = () => {
-    setShowCobradoModal(false);
-    handleSimpleSave('Cobrado');
+    if (val === 'Cobrado') setShowCobradoModal(true);
+    else { setFormData({...formData, estado: val}); setIsDirty(true); }
   };
 
   return (
@@ -327,20 +274,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
           <div className="bg-white p-4 rounded-xl shadow-sm">
             <div className="relative" ref={clientSearchRef}>
               <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2 block">Dirección de Entrega / Cliente (Editable)</label>
-              <input 
-                type="text" 
-                value={clientSearch} 
-                disabled={isLocked}
-                onFocus={() => !isLocked && setShowClientResults(true)}
-                onChange={(e) => { 
-                  setClientSearch(e.target.value); 
-                  setFormData(prev => ({...prev, cliente: e.target.value})); 
-                  setShowClientResults(true); 
-                  setIsDirty(true); 
-                }} 
-                placeholder="Buscar cliente o escribir dirección..." 
-                className="w-full px-4 py-3 border border-slate-200 rounded-xl font-black text-[10px]" 
-              />
+              <input type="text" value={clientSearch} disabled={isLocked} onFocus={() => !isLocked && setShowClientResults(true)} onChange={(e) => { setClientSearch(e.target.value); setFormData(prev => ({...prev, cliente: e.target.value})); setShowClientResults(true); setIsDirty(true); }} placeholder="Buscar cliente o escribir dirección..." className="w-full px-4 py-3 border border-slate-200 rounded-xl font-black text-[10px]" />
               {showClientResults && filteredClients.length > 0 && !isLocked && (
                 <div className="absolute left-0 right-0 top-full mt-1 z-[150] bg-white rounded-xl shadow-2xl border max-h-[250px] overflow-y-auto">
                   {filteredClients.map((c: any) => (
@@ -360,12 +294,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                 <div className="absolute left-0 right-0 top-full mt-2 z-[99999] bg-white rounded-xl shadow-2xl border max-h-[300px] overflow-y-auto">
                   <button onClick={() => { setProductSearch('CARGA MANUAL...'); setSelection({ id: 'manual_blank', price: 0, qty: 1, bultos: '', disc: 0 }); setShowProductResults(false); }} className="w-full text-left p-4 bg-blue-50 font-black text-[11px] text-blue-700">+ AGREGAR ITEM MANUAL</button>
                   {articles.filter((a:any) => a.descripcion.toLowerCase().includes(productSearch.toLowerCase())).slice(0,30).map((a: any) => (
-                    <button key={a.id} onClick={() => { 
-                      setProductSearch(a.descripcion); 
-                      const ub = Number(a.unidad_bulto) || 0;
-                      setSelection({ id: String(a.id), price: Number(a.precio_venta) || 0, qty: ub > 0 ? ub : 1, bultos: ub > 0 ? 1 : '', disc: 0 }); 
-                      setShowProductResults(false); 
-                    }} className="w-full text-left p-4 hover:bg-emerald-50 border-b flex justify-between items-center">
+                    <button key={a.id} onClick={() => { setProductSearch(a.descripcion); const ub = Number(a.unidad_bulto) || 0; setSelection({ id: String(a.id), price: Number(a.precio_venta) || 0, qty: ub > 0 ? ub : 1, bultos: ub > 0 ? 1 : '', disc: 0 }); setShowProductResults(false); }} className="w-full text-left p-4 hover:bg-emerald-50 border-b flex justify-between items-center">
                       <span className="text-[11px] font-black uppercase">{a.descripcion}</span>
                       <span className="text-[10px] font-black text-emerald-600">$ {formatCurrency(Number(a.precio_venta))}</span>
                     </button>
@@ -400,44 +329,17 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
 
           <div className="space-y-2 pb-32">
             {items.map((it, idx) => (
-              <div 
-                key={idx} 
-                draggable={!isLocked}
-                onDragStart={() => handleDragStart(idx)}
-                onDragOver={(e) => handleDragOver(e, idx)}
-                onDragEnd={handleDragEnd}
-                className={`bg-white p-3 lg:px-6 lg:py-2 rounded-xl border flex flex-col lg:flex-row items-center gap-3 transition-all ${draggedIndex === idx ? 'opacity-30 scale-95 border-emerald-500' : 'border-black/5 hover:border-emerald-200'}`}
-              >
+              <div key={idx} draggable={!isLocked} onDragStart={() => handleDragStart(idx)} onDragOver={(e) => handleDragOver(e, idx)} onDragEnd={handleDragEnd} className={`bg-white p-3 lg:px-6 lg:py-2 rounded-xl border flex flex-col lg:flex-row items-center gap-3 transition-all ${draggedIndex === idx ? 'opacity-30 scale-95 border-emerald-500' : 'border-black/5 hover:border-emerald-200'}`}>
                 <div className="flex flex-1 items-center gap-3 min-w-0 w-full">
                     <GripVertical size={20} className="text-slate-300 cursor-grab shrink-0" />
-                    <textarea 
-                      value={it.descripcion} 
-                      onChange={e => updateItemField(idx, 'descripcion', e.target.value)} 
-                      disabled={isLocked} 
-                      rows={1}
-                      className="flex-1 font-black text-xs uppercase bg-transparent outline-none text-slate-800 resize-none py-1" 
-                    />
+                    <textarea value={it.descripcion} onChange={e => updateItemField(idx, 'descripcion', e.target.value)} disabled={isLocked} rows={1} className="flex-1 font-black text-xs uppercase bg-transparent outline-none text-slate-800 resize-none py-1" />
                 </div>
                 <div className="flex flex-wrap lg:flex-nowrap items-center justify-between lg:justify-end gap-2 lg:gap-4 w-full lg:w-auto shrink-0">
-                    <div className="flex items-center gap-1 w-[48%] lg:w-16">
-                        <span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Bult:</span>
-                        <input type="text" value={it.bultos} onChange={e => updateItemField(idx, 'bultos', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" />
-                    </div>
-                    <div className="flex items-center gap-1 w-[48%] lg:w-16">
-                        <span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Unid:</span>
-                        <input type="text" value={it.cantidad} onChange={e => updateItemField(idx, 'cantidad', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" />
-                    </div>
-                    <div className="flex items-center gap-1 w-[48%] lg:w-24">
-                        <span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Prec:</span>
-                        <input type="number" value={it.precioUnitario} onChange={e => updateItemField(idx, 'precioUnitario', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" />
-                    </div>
-                    <div className="flex items-center gap-1 w-[48%] lg:w-16">
-                        <span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Desc%:</span>
-                        <input type="number" value={it.descuento} onChange={e => updateItemField(idx, 'descuento', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" />
-                    </div>
-                    <div className="w-full lg:w-28 text-right lg:pr-2">
-                        <p className="font-black text-xs lg:text-sm text-emerald-700">$ {formatCurrency(Number(it.totalLinea))}</p>
-                    </div>
+                    <div className="flex items-center gap-1 w-[48%] lg:w-16"><span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Bult:</span><input type="text" value={it.bultos} onChange={e => updateItemField(idx, 'bultos', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" /></div>
+                    <div className="flex items-center gap-1 w-[48%] lg:w-16"><span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Unid:</span><input type="text" value={it.cantidad} onChange={e => updateItemField(idx, 'cantidad', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" /></div>
+                    <div className="flex items-center gap-1 w-[48%] lg:w-24"><span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Prec:</span><input type="number" value={it.precioUnitario} onChange={e => updateItemField(idx, 'precioUnitario', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" /></div>
+                    <div className="flex items-center gap-1 w-[48%] lg:w-16"><span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Desc%:</span><input type="number" value={it.descuento} onChange={e => updateItemField(idx, 'descuento', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" /></div>
+                    <div className="w-full lg:w-28 text-right lg:pr-2"><p className="font-black text-xs lg:text-sm text-emerald-700">$ {formatCurrency(Number(it.totalLinea))}</p></div>
                     <button onClick={() => setItems(items.filter((_, i) => i !== idx))} disabled={isLocked} className="p-2 text-rose-300 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-all shrink-0"><Trash2 size={16} /></button>
                 </div>
               </div>
@@ -447,49 +349,41 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
 
         <footer className="shrink-0 bg-white border-t p-4 lg:px-10 lg:py-6 shadow-2xl flex flex-col md:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-6">
-                <div className="flex flex-col">
-                    <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Subtotal</span>
-                    <span className="text-sm font-black text-slate-600">$ {formatCurrency(subtotal)}</span>
-                </div>
-                <div className="flex flex-col items-center">
-                    <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Desc %</span>
-                    <input 
-                      type="number" 
-                      value={formData.descuento_global} 
-                      disabled={isLocked}
-                      onChange={e => {
-                        const val = Number(e.target.value);
-                        setFormData({...formData, descuento_global: val});
-                        setIsDirty(true);
-                      }}
-                      className="w-16 py-1 bg-slate-50 border border-slate-200 rounded-lg text-center font-black text-xs outline-none focus:border-emerald-500"
-                    />
-                </div>
+                <div className="flex flex-col"><span className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Subtotal</span><span className="text-sm font-black text-slate-600">$ {formatCurrency(subtotal)}</span></div>
+                <div className="flex flex-col items-center"><span className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Desc %</span><input type="number" value={formData.descuento_global} disabled={isLocked} onChange={e => { setFormData({...formData, descuento_global: Number(e.target.value)}); setIsDirty(true); }} className="w-16 py-1 bg-slate-50 border border-slate-200 rounded-lg text-center font-black text-xs outline-none focus:border-emerald-500" /></div>
             </div>
-
-            <div className="bg-emerald-50 px-8 py-3 rounded-2xl border border-emerald-100 flex flex-col items-center">
-                <span className="text-[8px] font-black text-emerald-600 uppercase tracking-widest mb-0.5">Total Final</span>
-                <span className="text-xl lg:text-2xl font-black text-emerald-700 tracking-tighter">$ {formatCurrency(totalFinal)}</span>
-            </div>
-
-            <button 
-              onClick={() => handleSimpleSave()} 
-              disabled={items.length === 0 || isSaving || (!isDirty && !isLocked)} 
-              className="w-full md:w-auto md:px-12 py-4 bg-slate-900 text-emerald-400 rounded-2xl font-black text-[10px] uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center justify-center gap-2"
-            >
+            <div className="bg-emerald-50 px-8 py-3 rounded-2xl border border-emerald-100 flex flex-col items-center"><span className="text-[8px] font-black text-emerald-600 uppercase tracking-widest mb-0.5">Total Final</span><span className="text-xl lg:text-2xl font-black text-emerald-700 tracking-tighter">$ {formatCurrency(totalFinal)}</span></div>
+            <button onClick={() => handleSimpleSave()} disabled={items.length === 0 || isSaving || (!isDirty && !isLocked)} className="w-full md:w-auto md:px-12 py-4 bg-slate-900 text-emerald-400 rounded-2xl font-black text-[10px] uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center justify-center gap-2">
               {isSaving ? <Loader2 className="animate-spin" size={16} /> : <CheckCircle2 size={16} />}
               {isLocked ? 'Cerrar Formulario' : 'Confirmar Venta'}
             </button>
         </footer>
       </div>
 
-      <ConfirmDialog 
-        isOpen={showCobradoModal}
-        title="Finalizar Venta"
-        message="¿Desea marcar esta venta como COBRADA? Una vez finalizada, no podrá editar los productos ni el cliente."
-        onConfirm={confirmCobrado}
-        onCancel={() => setShowCobradoModal(false)}
-      />
+      {showCobradoModal && (
+        <div className="fixed inset-0 z-[10000] bg-black/60 backdrop-blur-md flex items-center justify-center p-4 animate-m3-sheet">
+          <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-sm overflow-hidden border-4 border-emerald-600">
+            <div className="p-8 flex flex-col items-center text-center">
+              <div className="w-16 h-16 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center mb-6 shadow-lg border border-emerald-100">
+                <DollarSign size={40} />
+              </div>
+              <h3 className="text-emerald-700 font-black text-sm uppercase leading-relaxed mb-8">
+                ¿DESEA COBRAR ESTE PRESUPUESTO A NOMBRE DE <br/>
+                <span className="text-emerald-900 text-base">{(formData.nombre_comercial || formData.cliente || 'CLIENTE').toUpperCase()}</span> <br/>
+                EL VALOR DE <span className="text-emerald-900 text-base">$ {formatCurrency(totalFinal)}</span>?
+              </h3>
+              <div className="flex gap-3 w-full">
+                <button onClick={() => { setShowCobradoModal(false); handleSimpleSave('Cobrado'); }} className="flex-1 py-4 bg-emerald-600 text-white font-black rounded-xl hover:bg-emerald-700 transition-all shadow-xl active:scale-95 uppercase text-[10px] tracking-widest">
+                  COBRAR
+                </button>
+                <button onClick={() => setShowCobradoModal(false)} className="flex-1 py-4 bg-slate-100 text-slate-500 font-black rounded-xl hover:bg-slate-200 transition-all active:scale-95 uppercase text-[10px] tracking-widest">
+                  CANCELAR
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
