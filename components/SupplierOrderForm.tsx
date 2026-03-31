@@ -11,6 +11,16 @@ const getLocalDate = () => {
 
 const fN = (val: number) => val.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+// JERARQUÍA DE CATEGORÍAS SOLICITADA
+const CATEGORY_ORDER = [
+  'CAMISETAS', 'CAMISETAS CIUDAD', 'BOLSA TELA', 'BANDAS ELASTICAS', 
+  'ARRANQUES CHICOS', 'ARRANQUES GRUESOS', 'ARRANQUES FINOS', 'PAPELES', 
+  'LAMINAS', 'FILM PVC', 'ETIQUETA BALANZA', 'TICKET', 'RESIDUOS', 
+  'CONSORCIO', 'FREEZER Y HORNO', 'ROLLOS OGAREÑOS', 'EXPANDIDO', 
+  'ETIQUETA DE MOTEX', 'CINTAS', 'DESCARTABLE', 'GUANTES', 
+  'POLIPROPILENO', 'RESMAS'
+];
+
 const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], providers = [], addToast }: any) => {
   const [formData, setFormData] = useState({ 
     id: null as number | null, 
@@ -57,19 +67,56 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
   const sortItems = useCallback((list: any[]) => {
     return [...list].sort((a, b) => {
-      const catA = (a.categoria || 'S/C').toUpperCase();
-      const catB = (b.categoria || 'S/C').toUpperCase();
-      if (catA < catB) return -1;
-      if (catA > catB) return 1;
-      const descA = (a.descripcion || '').toUpperCase();
-      const descB = (b.descripcion || '').toUpperCase();
+      const descA = String(a.descripcion || '').toUpperCase();
+      const descB = String(b.descripcion || '').toUpperCase();
+      const catA = String(a.categoria || 'S/C').toUpperCase();
+      const catB = String(b.categoria || 'S/C').toUpperCase();
+      const cantA = Number(a.cantidad || 0);
+      const cantB = Number(b.cantidad || 0);
+
+      // Función para determinar el grupo de prioridad
+      const getGroup = (desc: string, cat: string, cant: number) => {
+        // 1. Cabecera: SALDO, ANTERIOR
+        if (desc.includes('SALDO') || desc.includes('ANTERIOR')) return 0;
+        
+        // 5. Final: Negativos (Solo si no es saldo/anterior/entrega/etc)
+        // Pero el usuario pidió: Entrega/Transf -> Devolución -> Negativos.
+        // Así que primero revisamos las palabras clave del final.
+        
+        if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 2;
+        if (desc.includes('DEVOLUCION')) return 3;
+        if (cant < 0) return 4;
+
+        // 2. Grupo Principal: Jerarquía de categorías
+        return 1;
+      };
+
+      const groupA = getGroup(descA, catA, cantA);
+      const groupB = getGroup(descB, catB, cantB);
+
+      if (groupA !== groupB) return groupA - groupB;
+
+      // Si están en el mismo grupo, aplicamos lógica interna
+      if (groupA === 1) {
+        // Orden por jerarquía de CATEGORY_ORDER
+        const idxA = CATEGORY_ORDER.indexOf(catA);
+        const idxB = CATEGORY_ORDER.indexOf(catB);
+        
+        const sortValA = idxA === -1 ? 999 : idxA;
+        const sortValB = idxB === -1 ? 999 : idxB;
+
+        if (sortValA !== sortValB) return sortValA - sortValB;
+        return descA.localeCompare(descB);
+      }
+
+      // Para los demás grupos (0, 2, 3, 4), orden alfabético por descripción
       return descA.localeCompare(descB);
     });
   }, []);
 
   const handleManualSort = () => {
     setItems(prev => sortItems(prev));
-    addToast("Lista ordenada por categoría");
+    addToast("Lista organizada según jerarquía");
     setIsDirty(true);
   };
 
@@ -165,18 +212,11 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     let newItem: any = null;
 
     if (selectedArtId === 'manual_blank') {
-      const defaultDesc = 'NUEVO ÍTEM MANUAL...';
-      // Buscar si ya hay un ítem manual con la descripción por defecto
-      existingIdx = items.findIndex(it => it.articleId === null && it.descripcion === defaultDesc);
-      
-      if (existingIdx === -1) {
-        newItem = { articleId: null, descripcion: defaultDesc, cantidad: 1, bultos: 1, costo_unitario: 0, total_costo: 0, categoria: 'MANUAL', isManual: true };
-      }
+      newItem = { articleId: null, descripcion: 'NUEVO ÍTEM MANUAL...', cantidad: 1, bultos: 1, costo_unitario: 0, total_costo: 0, categoria: 'MANUAL', isManual: true };
     } else {
       const art = artMap.get(selectedArtId);
       if (!art) return;
       
-      // Buscar si ya existe este artículo por ID
       existingIdx = items.findIndex(it => String(it.articleId) === String(selectedArtId));
 
       if (existingIdx === -1) {
@@ -196,28 +236,20 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     }
 
     if (existingIdx > -1) {
-      // Sumar al existente
       const newItems = [...items];
       const it = { ...newItems[existingIdx] };
+      const art = it.articleId ? artMap.get(String(it.articleId)) : null;
+      const ub = Number(art?.unidad_bulto || 1);
       
-      if (selectedArtId === 'manual_blank') {
-          it.cantidad = Number(it.cantidad) + 1;
-          const curB = (it.bultos === '' || it.bultos === '0') ? 0 : Number(it.bultos);
-          it.bultos = curB + 1;
-      } else {
-          const art = artMap.get(selectedArtId);
-          const ub = Number(art?.unidad_bulto || 1);
-          it.cantidad = Number(it.cantidad) + ub;
-          const curB = (it.bultos === '' || it.bultos === '0') ? 0 : Number(it.bultos);
-          it.bultos = curB + 1;
-      }
-      
+      it.cantidad = Number(it.cantidad) + ub;
+      const curB = (it.bultos === '' || it.bultos === '0') ? 0 : Number(it.bultos);
+      it.bultos = curB + 1;
       it.total_costo = Math.round(it.cantidad * Number(it.costo_unitario) * 100) / 100;
+      
       newItems[existingIdx] = it;
       setItems(sortItems(newItems));
-      addToast("Cantidad actualizada en ítem existente");
+      addToast("Cantidad sumada a ítem existente");
     } else if (newItem) {
-      // Agregar nuevo
       setItems(prev => sortItems([...prev, newItem]));
     }
     
@@ -260,24 +292,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         setFormData({...formData, estado: val});
         setIsDirty(true);
     }
-  };
-
-  const confirmSaldoPasado = async () => {
-    const updatedData = { ...formData, estado: 'Saldo Pasado' };
-    setFormData(updatedData);
-    setShowSaldoModal(false);
-    setIsSaving(true);
-    try { await onSave({ ...updatedData, items, total: formData.total }); onCancel(); }
-    catch (e) { console.error(e); } finally { setIsSaving(false); }
-  };
-
-  const confirmPagado = async () => {
-    const updatedData = { ...formData, estado: 'Pagado' };
-    setFormData(updatedData);
-    setShowPagadoModal(false);
-    setIsSaving(true);
-    try { await onSave({ ...updatedData, items, total: formData.total }); onCancel(); }
-    catch (e) { console.error(e); } finally { setIsSaving(false); }
   };
 
   const handleLocalSave = async () => {
