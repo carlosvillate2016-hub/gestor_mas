@@ -55,6 +55,19 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     return filtered.sort((a, b) => (a.descripcion || "").localeCompare(b.descripcion || ""));
   }, [articles, formData.proveedor]);
 
+  // Función de ordenamiento (idéntica a la solicitada anteriormente para coherencia)
+  const sortItems = (list: any[]) => {
+    return [...list].sort((a, b) => {
+      const catA = (a.categoria || 'S/C').toUpperCase();
+      const catB = (b.categoria || 'S/C').toUpperCase();
+      if (catA < catB) return -1;
+      if (catA > catB) return 1;
+      const descA = (a.descripcion || '').toUpperCase();
+      const descB = (b.descripcion || '').toUpperCase();
+      return descA.localeCompare(descB);
+    });
+  };
+
   useEffect(() => {
     if (initialData) {
       setFormData({ 
@@ -93,7 +106,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         };
       });
       
-      setItems(mapped);
+      setItems(sortItems(mapped));
       setIsDirty(false);
     }
   }, [initialData, articles]);
@@ -127,73 +140,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     setIsDirty(true);
   };
 
-  const handleSortByCategory = () => {
-    const categoryOrder = [
-      "CAMISETAS", 
-      "CAMISETAS CIUDAD", 
-      "BOLSA TELA", 
-      "BANDAS ELASTICAS", 
-      "ARRANQUES CHICOS", 
-      "ARRANQUES GRUESOS", 
-      "ARRANQUES FINOS", 
-      "PAPELES", 
-      "LAMINAS", 
-      "FILM PVC", 
-      "ETIQUETA BALANZA", 
-      "TICKET", 
-      "RESIDUOS", 
-      "CONSORCIO", 
-      "FREEZER Y HORNO", 
-      "ROLLOS OGAREÑOS", 
-      "EXPANDIDO", 
-      "ETIQUETA DE MOTEX", 
-      "CINTAS", 
-      "DESCARTABLE", 
-      "GUANTES", 
-      "POLIPROPILENO", 
-      "RESMAS"
-    ];
-
-    const getPriorityScore = (item: any) => {
-      const desc = (item.descripcion || '').toUpperCase();
-      const qty = Number(item.cantidad) || 0;
-      const cat = (item.categoria || '').toUpperCase();
-
-      // 1. SALDO / ANTERIOR (Siempre arriba)
-      if (desc.includes('SALDO') || desc.includes('ANTERIOR')) return 0;
-
-      // 2. ARTICULOS CON CANTIDAD NEGATIVA (Siempre al final de todo)
-      if (qty < 0) return 10000;
-
-      // 3. DEVOLUCION (Debajo de Entrega/Transferencia)
-      if (desc.includes('DEVOLUCION')) return 9000;
-
-      // 4. ENTREGA / TRANSFERENCIA (Al final del listado de categorías)
-      if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 8000;
-
-      // 5. ORDEN POR CATEGORIA (Cuerpo principal)
-      const catIndex = categoryOrder.findIndex(c => cat.includes(c));
-      if (catIndex !== -1) return 100 + catIndex;
-
-      // 6. OTROS (Sin categoría en lista)
-      return 5000;
-    };
-
-    const sortedItems = [...items].sort((a, b) => {
-      const scoreA = getPriorityScore(a);
-      const scoreB = getPriorityScore(b);
-      
-      if (scoreA !== scoreB) return scoreA - scoreB;
-      
-      // Si tienen la misma prioridad, ordenar alfabéticamente por descripción
-      return (a.descripcion || '').localeCompare(b.descripcion || '', 'es', { sensitivity: 'base' });
-    });
-
-    setItems(sortedItems);
-    setIsDirty(true);
-    addToast("Lista ordenada por categorías y prioridad", "success");
-  };
-
   const handleDragStart = (idx: number) => setDraggedIndex(idx);
   const handleDragOver = (e: React.DragEvent, idx: number) => {
     e.preventDefault();
@@ -209,16 +155,48 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
   const handleAddItem = () => {
     if (!selectedArtId || isLocked) return;
+    
     if (selectedArtId === 'manual_blank') {
       const newItem = { articleId: null, descripcion: 'NUEVO ÍTEM MANUAL...', cantidad: 1, bultos: 1, costo_unitario: 0, total_costo: 0, categoria: 'MANUAL', isManual: true };
-      setItems(prev => [...prev, newItem]);
+      setItems(prev => sortItems([...prev, newItem]));
     } else {
       const art = artMap.get(selectedArtId);
       if (!art) return;
+      
+      const newPrice = Number(art.costo || 0);
       const ub = Number(art.unidad_bulto || 1);
-      const newItem = { articleId: art.id, descripcion: art.descripcion, cantidad: ub, bultos: 1, costo_unitario: Number(art.costo || 0), total_costo: Math.round(ub * Number(art.costo || 0) * 100) / 100, categoria: (art.categoria || 'S/C').toUpperCase(), isManual: true };
-      setItems(prev => [...prev, newItem]);
+      
+      // Buscar si ya existe el artículo con el mismo ID en la lista
+      const existingIdx = items.findIndex(it => String(it.articleId) === String(selectedArtId));
+
+      if (existingIdx > -1) {
+        const newItems = [...items];
+        const it = { ...newItems[existingIdx] };
+        
+        // Sumar unidades (un bulto por cada vez que se agrega)
+        it.cantidad = Number(it.cantidad) + ub;
+        const currentBultos = (it.bultos === '' || it.bultos === '0') ? 0 : Number(it.bultos);
+        it.bultos = currentBultos + 1;
+        it.total_costo = Math.round(it.cantidad * Number(it.costo_unitario) * 100) / 100;
+        
+        newItems[existingIdx] = it;
+        setItems(sortItems(newItems));
+        addToast("Cantidad actualizada en artículo existente");
+      } else {
+        const newItem = { 
+          articleId: art.id, 
+          descripcion: art.descripcion, 
+          cantidad: ub, 
+          bultos: 1, 
+          costo_unitario: newPrice, 
+          total_costo: Math.round(ub * newPrice * 100) / 100, 
+          categoria: (art.categoria || 'S/C').toUpperCase(), 
+          isManual: true 
+        };
+        setItems(prev => sortItems([...prev, newItem]));
+      }
     }
+    
     setSelectedArtId('');
     setIsDirty(true);
   };
@@ -247,7 +225,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     }
     
     newItems[index] = it;
-    setItems(newItems);
+    setItems(newItems); // No re-ordenamos mientras escribe para no perder el foco
     setIsDirty(true);
   };
 
@@ -361,10 +339,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
               </div>
               <div className="md:col-span-4 flex gap-2">
                 <button onClick={handleAddItem} disabled={!selectedArtId || isLocked} className="flex-1 py-4 bg-slate-900 text-emerald-400 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-xl active:scale-95 transition-all">Añadir</button>
-                <button onClick={handleSortByCategory} disabled={items.length < 2 || isLocked} className="px-5 py-4 bg-white/10 hover:bg-white/20 text-white rounded-xl active:scale-95 transition-all border border-white/20 flex items-center justify-center gap-2" title="Ordenar por Categoría">
-                   <span className="text-[10px] font-black uppercase hidden sm:block">Ordenar Categorías</span>
-                   <ListFilter size={20} />
-                </button>
               </div>
             </div>
           </div>
