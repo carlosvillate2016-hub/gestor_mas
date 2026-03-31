@@ -59,19 +59,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
 
   const isLocked = useMemo(() => initialData?.estado === 'Cobrado' || initialData?.estado === 'Pagado', [initialData]);
 
-  // Función para ordenar items por categoría y descripción
-  const sortItems = (list: any[]) => {
-    return [...list].sort((a, b) => {
-      const catA = (a.categoria || 'VARIOS').toUpperCase();
-      const catB = (b.categoria || 'VARIOS').toUpperCase();
-      if (catA < catB) return -1;
-      if (catA > catB) return 1;
-      const descA = (a.descripcion || '').toUpperCase();
-      const descB = (b.descripcion || '').toUpperCase();
-      return descA.localeCompare(descB);
-    });
-  };
-
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (clientSearchRef.current && !clientSearchRef.current.contains(event.target as Node)) {
@@ -112,11 +99,13 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       try {
         loadedItems = typeof initialData.items === 'string' ? JSON.parse(initialData.items) : (Array.isArray(initialData.items) ? initialData.items : []);
       } catch (e) { loadedItems = []; }
-      setItems(sortItems(loadedItems));
-      setIsDirty(false); // Inicia deshabilitado al cargar datos existentes
+      
+      // Respetamos el orden tal cual viene de la base de datos
+      setItems(loadedItems);
+      setIsDirty(false);
     } else if (nextId) {
       setFormData(f => ({ ...f, numero: nextId.toString().padStart(6, '0'), presupuesto_id: null, estado: 'Pendiente' }));
-      setIsDirty(false); // Inicia deshabilitado en nueva creación
+      setIsDirty(false);
     }
   }, [initialData, nextId, today]);
 
@@ -153,7 +142,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     }));
     setClientSearch(c.direccion || c.razon_social);
     setShowClientResults(false);
-    setIsDirty(true); // Activa el botón
+    setIsDirty(true);
   };
 
   const updateItemField = (idx: number, field: string, value: any) => {
@@ -173,7 +162,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     }
     newItems[idx] = it;
     setItems(newItems);
-    setIsDirty(true); // Activa el botón
+    setIsDirty(true);
   };
 
   const handleDragStart = (idx: number) => !isLocked && setDraggedIndex(idx);
@@ -197,6 +186,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     const newPrice = Number(selection.price) || 0;
     const newDisc = Number(selection.disc) || 0;
 
+    // Buscamos si ya existe el artículo exacto (mismo ID y mismo precio)
     const existingIdx = (!isManual) 
       ? items.findIndex(it => String(it.articleId) === String(selection.id) && Number(it.precioUnitario) === newPrice) 
       : -1;
@@ -210,7 +200,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       const baseTotal = Number(it.cantidad) * Number(it.precioUnitario);
       it.totalLinea = baseTotal * (1 - (Number(it.descuento) || 0) / 100);
       newItems[existingIdx] = it;
-      setItems(sortItems(newItems));
+      setItems(newItems); // No ordenamos, mantenemos el orden actual
       addToast("Artículo existente: se sumaron cantidades");
     } else {
       let newItem: any;
@@ -221,12 +211,13 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
         if (!art) return;
         newItem = { articleId: art.id, descripcion: art.descripcion, cantidad: newQty, bultos: selection.bultos, precioUnitario: newPrice, descuento: newDisc, totalLinea: (newQty * newPrice) * (1 - newDisc / 100), proveedor: art.proveedor || 'S/D', categoria: art.categoria || 'VARIOS' };
       }
-      setItems(sortItems([...items, newItem]));
+      // Agregamos al final de la lista para respetar el orden de inserción
+      setItems([...items, newItem]);
     }
 
     setProductSearch('');
     setSelection({ id: '', bultos: '', qty: 1, price: 0, disc: 0 });
-    setIsDirty(true); // Activa el botón
+    setIsDirty(true);
   };
 
   const handleSimpleSave = async (finalStatus?: string) => {
@@ -236,7 +227,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     try {
       const payload = { ...formData, estado: statusToSave, items, total: Number(totalFinal.toFixed(2)), cliente: (formData.cliente || clientSearch).trim() };
       await onSave(payload);
-      setIsDirty(false); // Deshabilita el botón tras guardar con éxito
+      setIsDirty(false);
     } catch (e) { 
       console.error(e); 
       setIsSaving(false); 
@@ -248,7 +239,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     if (val === 'Cobrado') setShowCobradoModal(true);
     else { 
       setFormData({...formData, estado: val}); 
-      setIsDirty(true); // Activa el botón al cambiar estado
+      setIsDirty(true);
     }
   };
 
