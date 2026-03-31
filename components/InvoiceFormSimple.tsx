@@ -113,10 +113,10 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
         loadedItems = typeof initialData.items === 'string' ? JSON.parse(initialData.items) : (Array.isArray(initialData.items) ? initialData.items : []);
       } catch (e) { loadedItems = []; }
       setItems(sortItems(loadedItems));
-      setIsDirty(false);
+      setIsDirty(false); // Inicia deshabilitado al cargar datos existentes
     } else if (nextId) {
       setFormData(f => ({ ...f, numero: nextId.toString().padStart(6, '0'), presupuesto_id: null, estado: 'Pendiente' }));
-      setIsDirty(false);
+      setIsDirty(false); // Inicia deshabilitado en nueva creación
     }
   }, [initialData, nextId, today]);
 
@@ -153,7 +153,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     }));
     setClientSearch(c.direccion || c.razon_social);
     setShowClientResults(false);
-    setIsDirty(true);
+    setIsDirty(true); // Activa el botón
   };
 
   const updateItemField = (idx: number, field: string, value: any) => {
@@ -165,7 +165,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
         const numVal = value === '' ? '' : Number(value);
         it[field] = numVal;
         const art = articles.find((a: any) => String(a.id) === String(it.articleId));
-        const ub = Number(art?.unidad_bulto) || 0;
+        const ub = Number(art?.unidades_bulto || art?.unidad_bulto) || 0;
         if (field === 'cantidad') it.bultos = (ub > 0 && Number(numVal) % ub === 0) ? Number(numVal) / ub : '';
         else if (field === 'bultos') if (ub > 0) it.cantidad = Number(numVal) * ub;
         const baseTotal = (Number(it.cantidad) || 0) * (Number(it.precioUnitario) || 0);
@@ -173,7 +173,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     }
     newItems[idx] = it;
     setItems(newItems);
-    setIsDirty(true);
+    setIsDirty(true); // Activa el botón
   };
 
   const handleDragStart = (idx: number) => !isLocked && setDraggedIndex(idx);
@@ -197,7 +197,6 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     const newPrice = Number(selection.price) || 0;
     const newDisc = Number(selection.disc) || 0;
 
-    // Buscar si ya existe el artículo con el mismo precio en la lista
     const existingIdx = (!isManual) 
       ? items.findIndex(it => String(it.articleId) === String(selection.id) && Number(it.precioUnitario) === newPrice) 
       : -1;
@@ -205,17 +204,13 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     if (existingIdx > -1) {
       const newItems = [...items];
       const it = { ...newItems[existingIdx] };
-      
-      // Sumar cantidades y bultos
       it.cantidad = Number(it.cantidad) + newQty;
       const prevBultos = it.bultos === '' ? 0 : Number(it.bultos);
       it.bultos = (prevBultos + newBultos) || '';
-      
       const baseTotal = Number(it.cantidad) * Number(it.precioUnitario);
       it.totalLinea = baseTotal * (1 - (Number(it.descuento) || 0) / 100);
-      
       newItems[existingIdx] = it;
-      setItems(sortItems(newItems)); // Ordenar después de sumar
+      setItems(sortItems(newItems));
       addToast("Artículo existente: se sumaron cantidades");
     } else {
       let newItem: any;
@@ -226,12 +221,12 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
         if (!art) return;
         newItem = { articleId: art.id, descripcion: art.descripcion, cantidad: newQty, bultos: selection.bultos, precioUnitario: newPrice, descuento: newDisc, totalLinea: (newQty * newPrice) * (1 - newDisc / 100), proveedor: art.proveedor || 'S/D', categoria: art.categoria || 'VARIOS' };
       }
-      setItems(sortItems([...items, newItem])); // Ordenar lista con el nuevo item
+      setItems(sortItems([...items, newItem]));
     }
 
     setProductSearch('');
     setSelection({ id: '', bultos: '', qty: 1, price: 0, disc: 0 });
-    setIsDirty(true);
+    setIsDirty(true); // Activa el botón
   };
 
   const handleSimpleSave = async (finalStatus?: string) => {
@@ -241,13 +236,20 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     try {
       const payload = { ...formData, estado: statusToSave, items, total: Number(totalFinal.toFixed(2)), cliente: (formData.cliente || clientSearch).trim() };
       await onSave(payload);
-    } catch (e) { console.error(e); setIsSaving(false); }
+      setIsDirty(false); // Deshabilita el botón tras guardar con éxito
+    } catch (e) { 
+      console.error(e); 
+      setIsSaving(false); 
+    }
   };
 
   const handleStatusChange = (val: string) => {
     if (isLocked) return;
     if (val === 'Cobrado') setShowCobradoModal(true);
-    else { setFormData({...formData, estado: val}); setIsDirty(true); }
+    else { 
+      setFormData({...formData, estado: val}); 
+      setIsDirty(true); // Activa el botón al cambiar estado
+    }
   };
 
   return (
@@ -366,7 +368,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                     <div className="flex items-center gap-1 w-[48%] lg:w-24"><span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Prec:</span><input type="number" value={it.precioUnitario} onChange={e => updateItemField(idx, 'precioUnitario', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" /></div>
                     <div className="flex items-center gap-1 w-[48%] lg:w-16"><span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Desc%:</span><input type="number" value={it.descuento} onChange={e => updateItemField(idx, 'descuento', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" /></div>
                     <div className="w-full lg:w-28 text-right lg:pr-2"><p className="font-black text-xs lg:text-sm text-emerald-700">$ {formatCurrency(Number(it.totalLinea))}</p></div>
-                    <button onClick={() => setItems(items.filter((_, i) => i !== idx))} disabled={isLocked} className="p-2 text-rose-300 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-all shrink-0"><Trash2 size={16} /></button>
+                    <button onClick={() => { setItems(items.filter((_, i) => i !== idx)); setIsDirty(true); }} disabled={isLocked} className="p-2 text-rose-300 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-all shrink-0"><Trash2 size={16} /></button>
                 </div>
               </div>
             ))}
@@ -397,7 +399,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                 </div>
             </div>
 
-            <button onClick={() => handleSimpleSave()} disabled={items.length === 0 || isSaving || (!isDirty && !isLocked)} className="w-full md:w-auto md:px-14 py-5 bg-slate-900 text-emerald-400 rounded-2xl font-black text-xs uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center justify-center gap-2 shrink-0">
+            <button onClick={() => handleSimpleSave()} disabled={items.length === 0 || isSaving || (!isDirty && !isLocked)} className="w-full md:w-auto md:px-14 py-5 bg-slate-900 text-emerald-400 rounded-2xl font-black text-xs uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center justify-center gap-2 shrink-0 disabled:opacity-50">
               {isSaving ? <Loader2 className="animate-spin" size={18} /> : <CheckCircle2 size={18} />}
               {isLocked ? 'Cerrar Formulario' : 'Confirmar Venta'}
             </button>
