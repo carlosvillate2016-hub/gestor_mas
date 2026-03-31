@@ -59,6 +59,19 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
 
   const isLocked = useMemo(() => initialData?.estado === 'Cobrado' || initialData?.estado === 'Pagado', [initialData]);
 
+  // Función para ordenar items por categoría y descripción
+  const sortItems = (list: any[]) => {
+    return [...list].sort((a, b) => {
+      const catA = (a.categoria || 'VARIOS').toUpperCase();
+      const catB = (b.categoria || 'VARIOS').toUpperCase();
+      if (catA < catB) return -1;
+      if (catA > catB) return 1;
+      const descA = (a.descripcion || '').toUpperCase();
+      const descB = (b.descripcion || '').toUpperCase();
+      return descA.localeCompare(descB);
+    });
+  };
+
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (clientSearchRef.current && !clientSearchRef.current.contains(event.target as Node)) {
@@ -99,7 +112,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       try {
         loadedItems = typeof initialData.items === 'string' ? JSON.parse(initialData.items) : (Array.isArray(initialData.items) ? initialData.items : []);
       } catch (e) { loadedItems = []; }
-      setItems(loadedItems);
+      setItems(sortItems(loadedItems));
       setIsDirty(false);
     } else if (nextId) {
       setFormData(f => ({ ...f, numero: nextId.toString().padStart(6, '0'), presupuesto_id: null, estado: 'Pendiente' }));
@@ -180,29 +193,42 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     if (!selection.id || isLocked) return;
     const isManual = selection.id === 'manual_blank';
     const newQty = Number(selection.qty) || 0;
+    const newBultos = Number(selection.bultos) || 0;
     const newPrice = Number(selection.price) || 0;
-    const existingIdx = (!isManual && newPrice > 0) ? items.findIndex(it => String(it.articleId) === String(selection.id)) : -1;
+    const newDisc = Number(selection.disc) || 0;
+
+    // Buscar si ya existe el artículo con el mismo precio en la lista
+    const existingIdx = (!isManual) 
+      ? items.findIndex(it => String(it.articleId) === String(selection.id) && Number(it.precioUnitario) === newPrice) 
+      : -1;
+
     if (existingIdx > -1) {
       const newItems = [...items];
       const it = { ...newItems[existingIdx] };
+      
+      // Sumar cantidades y bultos
       it.cantidad = Number(it.cantidad) + newQty;
-      const art = articles.find(a => String(a.id) === String(it.articleId));
-      const ub = Number(art?.unidad_bulto) || 0;
-      if (ub > 0) it.bultos = it.cantidad / ub;
+      const prevBultos = it.bultos === '' ? 0 : Number(it.bultos);
+      it.bultos = (prevBultos + newBultos) || '';
+      
       const baseTotal = Number(it.cantidad) * Number(it.precioUnitario);
       it.totalLinea = baseTotal * (1 - (Number(it.descuento) || 0) / 100);
+      
       newItems[existingIdx] = it;
-      setItems(newItems);
+      setItems(sortItems(newItems)); // Ordenar después de sumar
+      addToast("Artículo existente: se sumaron cantidades");
     } else {
       let newItem: any;
-      if (isManual) newItem = { articleId: null, descripcion: 'CARGA MANUAL...', cantidad: newQty, bultos: selection.bultos, precioUnitario: newPrice, descuento: 0, totalLinea: newQty * newPrice, proveedor: 'MANUAL' };
-      else {
+      if (isManual) {
+        newItem = { articleId: null, descripcion: 'CARGA MANUAL...', cantidad: newQty, bultos: selection.bultos, precioUnitario: newPrice, descuento: 0, totalLinea: newQty * newPrice, proveedor: 'MANUAL', categoria: 'MANUAL' };
+      } else {
         const art = articles.find(a => String(a.id) === selection.id);
         if (!art) return;
-        newItem = { articleId: art.id, descripcion: art.descripcion, cantidad: newQty, bultos: selection.bultos, precioUnitario: newPrice, descuento: Number(selection.disc), totalLinea: (newQty * newPrice) * (1 - Number(selection.disc) / 100), proveedor: art.proveedor || 'S/D' };
+        newItem = { articleId: art.id, descripcion: art.descripcion, cantidad: newQty, bultos: selection.bultos, precioUnitario: newPrice, descuento: newDisc, totalLinea: (newQty * newPrice) * (1 - newDisc / 100), proveedor: art.proveedor || 'S/D', categoria: art.categoria || 'VARIOS' };
       }
-      setItems([...items, newItem]);
+      setItems(sortItems([...items, newItem])); // Ordenar lista con el nuevo item
     }
+
     setProductSearch('');
     setSelection({ id: '', bultos: '', qty: 1, price: 0, disc: 0 });
     setIsDirty(true);
