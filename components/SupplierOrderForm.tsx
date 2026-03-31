@@ -11,31 +11,31 @@ const getLocalDate = () => {
 
 const fN = (val: number) => val.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-// JERARQUÍA ESTRICTA SOLICITADA (Orden de aparición en el cuerpo central)
-const CATEGORY_ORDER = [
-  'CAMISETAS', 
-  'CAMISETAS CIUDAD', 
-  'BOLSA TELA', 
-  'BANDAS ELASTICAS', 
-  'ARRANQUES CHICOS', 
-  'ARRANQUES GRUESOS', 
-  'ARRANQUES FINOS', 
-  'PAPELES', 
-  'LAMINAS', 
-  'FILM PVC', 
-  'ETIQUETA BALANZA', 
-  'TICKET', 
-  'RESIDUOS', 
-  'CONSORCIO', 
-  'FREEZER Y HORNO', 
-  'ROLLOS OGAREÑOS', 
-  'EXPANDIDO', 
-  'ETIQUETA DE MOTEX', 
-  'CINTAS', 
-  'DESCARTABLE', 
-  'GUANTES', 
-  'POLIPROPILENO', 
-  'RESMAS'
+// MAPEO DE JERARQUÍA ESTRICTA SEGÚN PROTOCOLO SOLICITADO
+const CATEGORY_HIERARCHY = [
+  { keywords: ['CAMISETA'], label: 'CAMISETAS' },
+  { keywords: ['CAMISETA CIUDAD'], label: 'CAMISETAS CIUDAD' },
+  { keywords: ['BOLSA TELA', 'BOLSA DE TELA'], label: 'BOLSA TELA' },
+  { keywords: ['BANDA ELASTICA', 'BANDAS ELASTICAS'], label: 'BANDAS ELASTICAS' },
+  { keywords: ['ARRANQUE CHICO'], label: 'ARRANQUES CHICOS' },
+  { keywords: ['ARRANQUE GRUESO'], label: 'ARRANQUES GRUESOS' },
+  { keywords: ['ARRANQUE FINO', 'ARRANQUE AD'], label: 'ARRANQUES FINOS' },
+  { keywords: ['PAPEL'], label: 'PAPELES' },
+  { keywords: ['LAMINA', 'FOLEX'], label: 'LAMINAS' },
+  { keywords: ['FILM PVC'], label: 'FILM PVC' },
+  { keywords: ['ETIQUETA BALANZA'], label: 'ETIQUETA BALANZA' },
+  { keywords: ['TICKET'], label: 'TICKET' },
+  { keywords: ['RESIDUO'], label: 'RESIDUOS' },
+  { keywords: ['CONSORCIO'], label: 'CONSORCIO' },
+  { keywords: ['FREEZER', 'HORNO'], label: 'FREEZER Y HORNO' },
+  { keywords: ['ROLLO OGAREÑO'], label: 'ROLLOS OGAREÑOS' },
+  { keywords: ['EXPANDIDO', 'BANDEJA'], label: 'EXPANDIDO' },
+  { keywords: ['MOTEX'], label: 'ETIQUETA DE MOTEX' },
+  { keywords: ['CINTA'], label: 'CINTAS' },
+  { keywords: ['DESCARTABLE'], label: 'DESCARTABLE' },
+  { keywords: ['GUANTE'], label: 'GUANTES' },
+  { keywords: ['POLIPROPILENO'], label: 'POLIPROPILENO' },
+  { keywords: ['RESMA'], label: 'RESMAS' }
 ];
 
 const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], providers = [], addToast }: any) => {
@@ -80,54 +80,49 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     return filtered.sort((a, b) => (a.descripcion || "").localeCompare(b.descripcion || ""));
   }, [articles, formData.proveedor]);
 
-  // MOTOR DE ORDENAMIENTO ESTRICTO SEGÚN PROTOCOLO
+  // MOTOR DE ORDENAMIENTO ESTRICTO POR CATEGORÍAS Y BLOQUES
   const sortItems = useCallback((list: any[]) => {
-    return [...list].sort((a, b) => {
+    // Agregamos un índice original para garantizar estabilidad en el ordenamiento
+    const itemsWithOrder = list.map((it, idx) => ({ ...it, originalIdx: idx }));
+
+    return itemsWithOrder.sort((a, b) => {
       const descA = String(a.descripcion || '').toUpperCase().trim();
       const descB = String(b.descripcion || '').toUpperCase().trim();
       const cantA = Number(a.cantidad || 0);
       const cantB = Number(b.cantidad || 0);
 
-      // 1. DETERMINAR BLOQUE DE PRIORIDAD
-      const getBlock = (d: string, c: number) => {
-        // PRIMERAS FILAS: SALDO o ANTERIOR
-        if (d.includes('SALDO') || d.includes('ANTERIOR')) return 0;
-        // ÚLTIMAS FILAS (ORDEN INVERSO DE PRIORIDAD PARA EL FINAL)
-        if (c < 0) return 4; // Negativos al final de todo
-        if (d.includes('DEVOLUCION')) return 3; // Devolución arriba de negativos
-        if (d.includes('ENTREGA') || d.includes('TRANSFERENCIA')) return 2; // Entrega arriba de devolución
-        // CUERPO CENTRAL: CATEGORÍAS
-        return 1;
+      const getBlockAndRank = (desc: string, cant: number) => {
+        // 1. PRIORIDAD MÁXIMA: SALDO / ANTERIOR (Bloque 0)
+        if (desc.includes('SALDO') || desc.includes('ANTERIOR')) return { block: 0, rank: 0 };
+        
+        // 2. PRIORIDADES FINALES (Bloques 2, 3, 4)
+        if (cant < 0) return { block: 4, rank: 0 }; // Negativos al final
+        if (desc.includes('DEVOLUCION')) return { block: 3, rank: 0 };
+        if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return { block: 2, rank: 0 };
+
+        // 3. CUERPO CENTRAL (Bloque 1: Categorías)
+        // Buscamos la categoría más específica primero (ej: "CAMISETA CIUDAD" antes que "CAMISETA")
+        for (let i = 0; i < CATEGORY_HIERARCHY.length; i++) {
+          const category = CATEGORY_HIERARCHY[i];
+          if (category.keywords.some(k => desc.startsWith(k))) {
+            return { block: 1, rank: i };
+          }
+        }
+
+        return { block: 1, rank: 999 }; // Sin categoría reconocida
       };
 
-      const blockA = getBlock(descA, cantA);
-      const blockB = getBlock(descB, cantB);
+      const posA = getBlockAndRank(descA, cantA);
+      const posB = getBlockAndRank(descB, cantB);
 
-      if (blockA !== blockB) return blockA - blockB;
+      // Comparar por bloque (0 a 4)
+      if (posA.block !== posB.block) return posA.block - posB.block;
 
-      // 2. ORDENAMIENTO DENTRO DEL CUERPO CENTRAL (BLOQUE 1)
-      if (blockA === 1) {
-        const getRank = (d: string) => {
-          // Buscamos coincidencia con la lista estricta. 
-          // Importante: chequeamos "CAMISETAS CIUDAD" antes que "CAMISETAS" para evitar falsos positivos
-          const sortedKeywords = [...CATEGORY_ORDER].sort((x, y) => y.length - x.length);
-          
-          for (let keyword of sortedKeywords) {
-            if (d.includes(keyword)) {
-              return CATEGORY_ORDER.indexOf(keyword);
-            }
-          }
-          return 999; // Artículos sin categoría reconocida van al final del bloque 1
-        };
+      // Dentro del bloque central (Categorías), comparar por el rank de la jerarquía
+      if (posA.block === 1 && posA.rank !== posB.rank) return posA.rank - posB.rank;
 
-        const rankA = getRank(descA);
-        const rankB = getRank(descB);
-
-        if (rankA !== rankB) return rankA - rankB;
-      }
-
-      // 3. ESTABILIDAD: Si son del mismo bloque y mismo rank, se mantiene el orden original (0)
-      return 0;
+      // Si están en la misma categoría o bloque, conservar el orden original de carga
+      return a.originalIdx - b.originalIdx;
     });
   }, []);
 
