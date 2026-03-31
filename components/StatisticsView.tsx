@@ -31,6 +31,14 @@ const getArgentinaDateStr = () => {
   }).format(new Date());
 };
 
+// FUNCIÓN AUXILIAR PARA VALIDAR SI UN ÍTEM ES REALMENTE DE INVENTARIO
+const isRealInventoryItem = (it: any) => {
+  const id = it.articleId || it.id;
+  if (!id || id === 'null' || id === '') return false;
+  // Si es un ID numérico válido, es de inventario. Datos adicionales suelen ser manuales (null)
+  return !isNaN(Number(id)) && Number(id) > 0;
+};
+
 const StatWidget = memo(({ title, value, subValue, icon: Icon, gradient, borderShadow }: any) => (
   <div className={`p-6 rounded-[2.5rem] flex flex-col justify-between min-h-[160px] relative overflow-hidden transition-all hover:scale-[1.02] border-b-4 ${gradient} ${borderShadow} shadow-xl group`}>
     <div className="absolute inset-0 bg-gradient-to-tr from-white/10 to-transparent pointer-events-none" />
@@ -94,7 +102,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     const activeDaysSet = new Set<number>();
     let vAcc = 0, cAcc = 0;
 
-    // 1. PROCESAR VENTAS (INVENTARIO: Cualquier ítem vinculado a un producto del catálogo)
+    // 1. PROCESAR VENTAS (Solo artículos con ID de inventario)
     budgets.forEach(b => {
       if (b.estado === 'Anulado' || !b.fecha) return;
       const parts = b.fecha.split('-');
@@ -103,10 +111,9 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
         const factor = 1 - (Number(b.descuento_global || 0) / 100);
         
+        // Solo sumamos ítems de inventario real (descartamos saldos, manuales, etc.)
         const invVentaNeta = items.reduce((acc: number, it: any) => {
-          // Un ítem es de inventario si tiene articleId, independientemente de si es manual o no
-          const isInventory = it.articleId && it.articleId !== 'null';
-          return isInventory ? acc + (Number(it.totalLinea) || 0) : acc;
+          return isRealInventoryItem(it) ? acc + (Number(it.totalLinea) || 0) : acc;
         }, 0) * factor;
 
         months[mIdx][`d${dNum}`] += invVentaNeta;
@@ -115,7 +122,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       }
     });
 
-    // 2. PROCESAR COMPRAS (INVENTARIO: Cualquier ítem vinculado a un producto del catálogo)
+    // 2. PROCESAR COMPRAS (Solo artículos con ID de inventario)
     orders.forEach(o => {
       if (o.estado === 'Anulado' || !o.fecha) return;
       const parts = o.fecha.split('-');
@@ -124,9 +131,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
         
         const invCompraNeta = items.reduce((acc: number, it: any) => {
-          // Importante: No filtrar por isManual, ya que las órdenes protegen los ítems así
-          const isInventory = it.articleId && it.articleId !== 'null';
-          return isInventory ? acc + (Number(it.total_costo) || Number(it.totalLinea) || 0) : acc;
+          return isRealInventoryItem(it) ? acc + (Number(it.total_costo) || Number(it.totalLinea) || 0) : acc;
         }, 0);
 
         months[mIdx][`d${dNum}`] -= invCompraNeta;
@@ -150,8 +155,8 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
       const factor = 1 - (Number(b.descuento_global || 0) / 100);
       items.forEach((it: any) => {
-        const isInventory = it.articleId && it.articleId !== 'null';
-        if (!isInventory) return;
+        if (!isRealInventoryItem(it)) return;
+        
         const art = articles.find((a: any) => String(a.id) === String(it.articleId));
         const gain = (Number(it.cantidad) * Number(it.precioUnitario) * (1 - (Number(it.descuento)/100)) * factor) - (Number(it.cantidad) * Number(art?.costo || 0));
         pMap.set(it.descripcion, (pMap.get(it.descripcion) || 0) + gain);
@@ -170,8 +175,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       const prov = o.proveedor || 'S/D';
       const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
       const invTotal = items.reduce((acc: number, it: any) => {
-        const isInventory = it.articleId && it.articleId !== 'null';
-        return isInventory ? acc + (Number(it.total_costo) || Number(it.totalLinea) || 0) : acc;
+        return isRealInventoryItem(it) ? acc + (Number(it.total_costo) || Number(it.totalLinea) || 0) : acc;
       }, 0);
       if (invTotal !== 0) map.set(prov, (map.get(prov) || 0) + invTotal);
     });
@@ -181,14 +185,14 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
   return (
     <div className="space-y-8 animate-m3-sheet max-w-7xl mx-auto px-1 sm:px-4 pb-32">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-        <StatWidget title="Ventas Mes" value={`$${fN(totalVentasMes)}`} subValue="Neto de descuentos" icon={TrendingUp} gradient="bg-gradient-to-br from-emerald-500 to-teal-700" borderShadow="border-teal-900 shadow-emerald-500/20" />
-        <StatWidget title="Compras Mes" value={`$${fN(totalComprasMes)}`} subValue="Solo inventario" icon={ShoppingBag} gradient="bg-gradient-to-br from-blue-500 to-indigo-700" borderShadow="border-indigo-950 shadow-blue-500/20" />
+        <StatWidget title="Ventas Mes" value={`$${fN(totalVentasMes)}`} subValue="Solo Inventario" icon={TrendingUp} gradient="bg-gradient-to-br from-emerald-500 to-teal-700" borderShadow="border-teal-900 shadow-emerald-500/20" />
+        <StatWidget title="Compras Mes" value={`$${fN(totalComprasMes)}`} subValue="Solo Inventario" icon={ShoppingBag} gradient="bg-gradient-to-br from-blue-500 to-indigo-700" borderShadow="border-indigo-950 shadow-blue-500/20" />
         <StatWidget title="Clientes" value={clients.length.toLocaleString()} subValue="Cartera total" icon={Users} gradient="bg-gradient-to-br from-purple-500 to-indigo-800" borderShadow="border-indigo-950 shadow-purple-500/20" />
-        <StatWidget title="Rentabilidad Mes" value={`$${fN(totalProfitMes)}`} subValue="Balance (Ventas - Compras)" icon={DollarSign} gradient="bg-gradient-to-br from-amber-500 to-orange-700" borderShadow="border-orange-900 shadow-amber-500/20" />
+        <StatWidget title="Rentabilidad Mes" value={`$${fN(totalProfitMes)}`} subValue="Balance Neto Inventario" icon={DollarSign} gradient="bg-gradient-to-br from-amber-500 to-orange-700" borderShadow="border-orange-900 shadow-amber-500/20" />
       </div>
 
       <div className="premium-card p-6 lg:p-10 bg-white shadow-2xl border border-black/5">
-        <div className="flex items-center gap-4 mb-8"><div className="p-3 bg-emerald-50 rounded-2xl text-emerald-600 shadow-sm"><Calendar size={24} /></div><div><h3 className="font-black text-slate-800 uppercase tracking-[0.2em]">Balance de Rentabilidad Diaria</h3><p className="text-[8px] font-black text-emerald-600 uppercase tracking-widest">Cálculo: (Ventas - Descuento) - Compras (Solo Inventario)</p></div></div>
+        <div className="flex items-center gap-4 mb-8"><div className="p-3 bg-emerald-50 rounded-2xl text-emerald-600 shadow-sm"><Calendar size={24} /></div><div><h3 className="font-black text-slate-800 uppercase tracking-[0.2em]">Balance de Rentabilidad Diaria</h3><p className="text-[8px] font-black text-emerald-600 uppercase tracking-widest">Cálculo Estricto: (Ventas Inv. - Descuento) - Compras Inv.</p></div></div>
         <div className="h-[450px] lg:h-[600px] w-full overflow-x-auto scrollbar-hide">
           <div style={{ minWidth: '900px', height: '100%' }}>
             <ResponsiveContainer width="100%" height="100%">
