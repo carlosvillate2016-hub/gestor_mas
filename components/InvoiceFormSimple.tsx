@@ -184,15 +184,16 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     const newPrice = Number(selection.price) || 0;
     const newDisc = Number(selection.disc) || 0;
 
-    // LÓGICA DE CONTROL POR DETALLE: Buscamos duplicados por descripción o ID
     const selectedArt = articles.find(a => String(a.id) === selection.id);
     const targetDesc = isManual ? 'CARGA MANUAL...' : (selectedArt?.descripcion || '').trim().toUpperCase();
 
-    const existingIdx = items.findIndex(it => {
+    // LÓGICA DE DUPLICADOS: Solo agrupamos si la cantidad es positiva (> 0)
+    // Si es negativa o cero, permitimos duplicar para registrar devoluciones o ajustes por separado
+    const existingIdx = (newQty > 0) ? items.findIndex(it => {
       if (!isManual && it.articleId && String(it.articleId) === String(selection.id)) return true;
       if (String(it.descripcion).trim().toUpperCase() === targetDesc) return true;
       return false;
-    });
+    }) : -1;
 
     if (existingIdx > -1) {
       const newItems = [...items];
@@ -200,7 +201,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       it.cantidad = Number(it.cantidad) + newQty;
       const prevBultos = it.bultos === '' ? 0 : Number(it.bultos);
       it.bultos = (prevBultos + newBultos) || '';
-      it.precioUnitario = newPrice; // Actualizamos al precio más reciente seleccionado
+      it.precioUnitario = newPrice; 
       const baseTotal = Number(it.cantidad) * Number(it.precioUnitario);
       it.totalLinea = baseTotal * (1 - (Number(it.descuento) || 0) / 100);
       newItems[existingIdx] = it;
@@ -401,7 +402,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
 
       {showCobradoModal && (
         <div className="fixed inset-0 z-[10000] bg-black/60 backdrop-blur-md flex items-center justify-center p-4 animate-m3-sheet">
-          <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-sm overflow-hidden border-4 border-emerald-600">
+          <div className="bg-white rounded-[2rem] shadow-2xl w-full max-sm overflow-hidden border-4 border-emerald-600">
             <div className="p-8 flex flex-col items-center text-center">
               <div className="w-16 h-16 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center mb-6 shadow-lg border border-emerald-100">
                 <DollarSign size={40} className="text-emerald-600" />
