@@ -161,41 +161,64 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const handleAddItem = () => {
     if (!selectedArtId || isLocked) return;
     
+    let existingIdx = -1;
+    let newItem: any = null;
+
     if (selectedArtId === 'manual_blank') {
-      const newItem = { articleId: null, descripcion: 'NUEVO ÍTEM MANUAL...', cantidad: 1, bultos: 1, costo_unitario: 0, total_costo: 0, categoria: 'MANUAL', isManual: true };
-      setItems(prev => sortItems([...prev, newItem]));
+      const defaultDesc = 'NUEVO ÍTEM MANUAL...';
+      // Buscar si ya hay un ítem manual con la descripción por defecto
+      existingIdx = items.findIndex(it => it.articleId === null && it.descripcion === defaultDesc);
+      
+      if (existingIdx === -1) {
+        newItem = { articleId: null, descripcion: defaultDesc, cantidad: 1, bultos: 1, costo_unitario: 0, total_costo: 0, categoria: 'MANUAL', isManual: true };
+      }
     } else {
       const art = artMap.get(selectedArtId);
       if (!art) return;
       
-      const newPrice = Number(art.costo || 0);
-      const ub = Number(art.unidad_bulto || 1);
-      
-      const existingIdx = items.findIndex(it => String(it.articleId) === String(selectedArtId));
+      // Buscar si ya existe este artículo por ID
+      existingIdx = items.findIndex(it => String(it.articleId) === String(selectedArtId));
 
-      if (existingIdx > -1) {
-        const newItems = [...items];
-        const it = { ...newItems[existingIdx] };
-        it.cantidad = Number(it.cantidad) + ub;
-        const currentBultos = (it.bultos === '' || it.bultos === '0') ? 0 : Number(it.bultos);
-        it.bultos = currentBultos + 1;
-        it.total_costo = Math.round(it.cantidad * Number(it.costo_unitario) * 100) / 100;
-        newItems[existingIdx] = it;
-        setItems(sortItems(newItems));
-        addToast("Cantidad actualizada en artículo existente");
-      } else {
-        const newItem = { 
+      if (existingIdx === -1) {
+        const ub = Number(art.unidad_bulto || 1);
+        const cost = Number(art.costo || 0);
+        newItem = { 
           articleId: art.id, 
           descripcion: art.descripcion, 
           cantidad: ub, 
           bultos: 1, 
-          costo_unitario: newPrice, 
-          total_costo: Math.round(ub * newPrice * 100) / 100, 
+          costo_unitario: cost, 
+          total_costo: Math.round(ub * cost * 100) / 100, 
           categoria: (art.categoria || 'S/C').toUpperCase(), 
           isManual: true 
         };
-        setItems(prev => sortItems([...prev, newItem]));
       }
+    }
+
+    if (existingIdx > -1) {
+      // Sumar al existente
+      const newItems = [...items];
+      const it = { ...newItems[existingIdx] };
+      
+      if (selectedArtId === 'manual_blank') {
+          it.cantidad = Number(it.cantidad) + 1;
+          const curB = (it.bultos === '' || it.bultos === '0') ? 0 : Number(it.bultos);
+          it.bultos = curB + 1;
+      } else {
+          const art = artMap.get(selectedArtId);
+          const ub = Number(art?.unidad_bulto || 1);
+          it.cantidad = Number(it.cantidad) + ub;
+          const curB = (it.bultos === '' || it.bultos === '0') ? 0 : Number(it.bultos);
+          it.bultos = curB + 1;
+      }
+      
+      it.total_costo = Math.round(it.cantidad * Number(it.costo_unitario) * 100) / 100;
+      newItems[existingIdx] = it;
+      setItems(sortItems(newItems));
+      addToast("Cantidad actualizada en ítem existente");
+    } else if (newItem) {
+      // Agregar nuevo
+      setItems(prev => sortItems([...prev, newItem]));
     }
     
     setSelectedArtId('');
