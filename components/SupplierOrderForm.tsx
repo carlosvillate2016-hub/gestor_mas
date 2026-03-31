@@ -39,8 +39,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const [isSaving, setIsSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
-  const [showSaldoModal, setShowSaldoModal] = useState(false);
-  const [showPagadoModal, setShowPagadoModal] = useState(false);
   
   const [providerSearch, setProviderSearch] = useState('');
   const [showProviderResults, setShowProviderResults] = useState(false);
@@ -73,34 +71,47 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const cantA = Number(a.cantidad || 0);
       const cantB = Number(b.cantidad || 0);
 
-      const getGroup = (desc: string, cat: string, cant: number) => {
+      const getGroup = (desc: string, cant: number) => {
+        // PRIORIDAD 0: SALDO / ANTERIOR (Arriba de todo)
         if (desc.includes('SALDO') || desc.includes('ANTERIOR')) return 0;
+        
+        // PRIORIDAD 2: ENTREGA / TRANSFERENCIA (Abajo del cuerpo)
         if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 2;
+        
+        // PRIORIDAD 3: DEVOLUCION
         if (desc.includes('DEVOLUCION')) return 3;
+        
+        // PRIORIDAD 4: NEGATIVOS (Al final)
         if (cant < 0) return 4;
+        
+        // PRIORIDAD 1: CUERPO (Categorías)
         return 1;
       };
 
-      const groupA = getGroup(descA, catA, cantA);
-      const groupB = getGroup(descB, catB, cantB);
+      const groupA = getGroup(descA, cantA);
+      const groupB = getGroup(descB, cantB);
 
       if (groupA !== groupB) return groupA - groupB;
 
+      // Si están en el cuerpo (Categorías)
       if (groupA === 1) {
         const idxA = CATEGORY_ORDER.indexOf(catA);
         const idxB = CATEGORY_ORDER.indexOf(catB);
         const sortValA = idxA === -1 ? 999 : idxA;
         const sortValB = idxB === -1 ? 999 : idxB;
+        
         if (sortValA !== sortValB) return sortValA - sortValB;
-        return descA.localeCompare(descB);
+        return descA.localeCompare(descB); // Orden alfabetico dentro de la misma categoría
       }
+
+      // Orden alfabetico para los grupos especiales
       return descA.localeCompare(descB);
     });
   }, []);
 
   const handleManualSort = () => {
     setItems(prev => sortItems(prev));
-    addToast("Lista organizada");
+    addToast("Lista organizada por categorías y prioridades");
     setIsDirty(true);
   };
 
@@ -136,10 +147,10 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
           categoria: it.categoria || art?.categoria || 'S/C'
         };
       });
-      setItems(sortItems(mapped));
+      setItems(mapped);
       setIsDirty(false);
     }
-  }, [initialData, articles, sortItems]);
+  }, [initialData, articles]);
 
   useEffect(() => {
     const newTotal = items.reduce((acc, it) => acc + (Number(it.total_costo) || 0), 0);
@@ -192,7 +203,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const art = artMap.get(selectedArtId);
       if (!art) return;
       
-      // VALIDACIÓN CRÍTICA: Buscar si ya existe por ID o por Descripción exacta
       existingIdx = items.findIndex(it => 
         (it.articleId && String(it.articleId) === String(selectedArtId)) ||
         (!it.articleId && String(it.descripcion).trim().toUpperCase() === String(art.descripcion).trim().toUpperCase())
@@ -225,7 +235,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       it.total_costo = Math.round(it.cantidad * Number(it.costo_unitario) * 100) / 100;
       
       newItems[existingIdx] = it;
-      setItems(newItems); // Mantener el orden actual para no confundir al usuario, o usar sortItems si se prefiere
+      setItems(newItems);
       addToast("Artículo duplicado: se sumaron cantidades");
     } else if (newItem) {
       setItems(prev => [...prev, newItem]);
@@ -255,12 +265,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     newItems[index] = it;
     setItems(newItems);
     setIsDirty(true);
-  };
-
-  const handleStatusChange = (val: string) => {
-    if (val === 'Saldo Acumulado') setShowSaldoModal(true);
-    else if (val === 'Pagado') setShowPagadoModal(true);
-    else { setFormData({...formData, estado: val}); setIsDirty(true); }
   };
 
   const handleLocalSave = async () => {
@@ -302,11 +306,11 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
             </div>
             <div className="space-y-1">
               <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Estado del Pago</label>
-              <select value={formData.estado === 'Saldo Pasado' ? 'Saldo Acumulado' : formData.estado} onChange={e => handleStatusChange(e.target.value)} disabled={isLocked} className="w-full px-4 py-3 bg-white border-2 border-emerald-100 rounded-xl font-black text-xs outline-none">
+              <select value={formData.estado} onChange={e => { setFormData({...formData, estado: e.target.value}); setIsDirty(true); }} disabled={isLocked} className="w-full px-4 py-3 bg-white border-2 border-emerald-100 rounded-xl font-black text-xs outline-none">
                 <option value="A Pagar">A Pagar</option>
                 <option value="Parcial">Parcial</option>
                 <option value="Pagado">Pagado</option>
-                <option value="Saldo Acumulado">Saldo Acumulado</option>
+                <option value="Saldo Pasado">Saldo Pasado</option>
               </select>
             </div>
           </div>
@@ -322,7 +326,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
               </div>
               <div className="md:col-span-6 flex gap-2">
                 <button onClick={handleAddItem} disabled={!selectedArtId || isLocked} className="flex-1 py-4 bg-slate-900 text-emerald-400 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-xl active:scale-95 transition-all">Añadir a lista</button>
-                <button onClick={handleManualSort} className="px-6 py-4 bg-white text-slate-800 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center gap-2 border-2 border-slate-200"><ListFilter size={16} />Ordenar</button>
+                <button onClick={handleManualSort} className="px-6 py-4 bg-white text-slate-800 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center gap-2 border-2 border-slate-200"><ListFilter size={16} />Ordenar Categorías</button>
               </div>
             </div>
           </div>
