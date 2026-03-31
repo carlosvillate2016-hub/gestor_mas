@@ -188,13 +188,13 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     const targetDesc = isManual ? 'CARGA MANUAL...' : (selectedArt?.descripcion || '').trim().toUpperCase();
 
     // LÓGICA DE DUPLICADOS CORREGIDA: 
-    // Solo agrupamos si la cantidad que estamos agregando es POSITIVA (> 0)
-    // Y si ya existe una línea con ese artículo que TAMBIÉN sea POSITIVA.
-    // Si agregamos 0 o negativo, siempre va como línea nueva.
-    const existingIdx = (newQty > 0) ? items.findIndex(it => {
+    // Solo agrupamos si la cantidad Y el precio son POSITIVOS (> 0).
+    // Si el precio es 0, siempre se agrega como una línea nueva (bonificaciones).
+    const existingIdx = (newQty > 0 && newPrice > 0) ? items.findIndex(it => {
       const isSame = (!isManual && it.articleId && String(it.articleId) === String(selection.id)) ||
                      (String(it.descripcion).trim().toUpperCase() === targetDesc);
-      return isSame && Number(it.cantidad) > 0;
+      // Solo agrupamos si el ítem existente también tiene precio > 0
+      return isSame && Number(it.cantidad) > 0 && Number(it.precioUnitario) > 0;
     }) : -1;
 
     if (existingIdx > -1) {
