@@ -11,31 +11,31 @@ const getLocalDate = () => {
 
 const fN = (val: number) => val.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-// JERARQUÍA ESTRICTA DE CATEGORÍAS (Palabras clave iniciales)
+// JERARQUÍA ESTRICTA SOLICITADA (Orden de aparición en el cuerpo central)
 const CATEGORY_ORDER = [
-  'CAMISETA', 
-  'CAMISETA CIUDAD', 
+  'CAMISETAS', 
+  'CAMISETAS CIUDAD', 
   'BOLSA TELA', 
-  'BANDA ELASTICA', 
-  'ARRANQUE CHICO', 
-  'ARRANQUE GRUESO', 
-  'ARRANQUE FINO', 
-  'PAPEL', 
-  'LAMINA', 
+  'BANDAS ELASTICAS', 
+  'ARRANQUES CHICOS', 
+  'ARRANQUES GRUESOS', 
+  'ARRANQUES FINOS', 
+  'PAPELES', 
+  'LAMINAS', 
   'FILM PVC', 
   'ETIQUETA BALANZA', 
   'TICKET', 
-  'RESIDUO', 
+  'RESIDUOS', 
   'CONSORCIO', 
-  'FREEZER', 
-  'ROLLO OGAREÑO', 
+  'FREEZER Y HORNO', 
+  'ROLLOS OGAREÑOS', 
   'EXPANDIDO', 
   'ETIQUETA DE MOTEX', 
-  'CINTA', 
+  'CINTAS', 
   'DESCARTABLE', 
-  'GUANTE', 
+  'GUANTES', 
   'POLIPROPILENO', 
-  'RESMA'
+  'RESMAS'
 ];
 
 const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], providers = [], addToast }: any) => {
@@ -80,7 +80,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     return filtered.sort((a, b) => (a.descripcion || "").localeCompare(b.descripcion || ""));
   }, [articles, formData.proveedor]);
 
-  // NUEVA FUNCIÓN DE ORDENAMIENTO POR PALABRAS CLAVE (No alfabético)
+  // MOTOR DE ORDENAMIENTO ESTRICTO SEGÚN PROTOCOLO
   const sortItems = useCallback((list: any[]) => {
     return [...list].sort((a, b) => {
       const descA = String(a.descripcion || '').toUpperCase().trim();
@@ -88,26 +88,36 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const cantA = Number(a.cantidad || 0);
       const cantB = Number(b.cantidad || 0);
 
-      const getBlockPriority = (desc: string, cant: number) => {
-        if (desc.includes('SALDO') || desc.includes('ANTERIOR')) return 0; // Prioridad Máxima
-        if (cant < 0) return 4; // Prioridad Mínima (Negativos al final)
-        if (desc.includes('DEVOLUCION')) return 3; // Penúltimo bloque
-        if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 2; // Antepenúltimo
-        return 1; // Cuerpo principal (Categorías)
+      // 1. DETERMINAR BLOQUE DE PRIORIDAD
+      const getBlock = (d: string, c: number) => {
+        // PRIMERAS FILAS: SALDO o ANTERIOR
+        if (d.includes('SALDO') || d.includes('ANTERIOR')) return 0;
+        // ÚLTIMAS FILAS (ORDEN INVERSO DE PRIORIDAD PARA EL FINAL)
+        if (c < 0) return 4; // Negativos al final de todo
+        if (d.includes('DEVOLUCION')) return 3; // Devolución arriba de negativos
+        if (d.includes('ENTREGA') || d.includes('TRANSFERENCIA')) return 2; // Entrega arriba de devolución
+        // CUERPO CENTRAL: CATEGORÍAS
+        return 1;
       };
 
-      const priorityA = getBlockPriority(descA, cantA);
-      const priorityB = getBlockPriority(descB, cantB);
+      const blockA = getBlock(descA, cantA);
+      const blockB = getBlock(descB, cantB);
 
-      if (priorityA !== priorityB) return priorityA - priorityB;
+      if (blockA !== blockB) return blockA - blockB;
 
-      // Si ambos están en el bloque 1, buscar su posición en la lista de categorías
-      if (priorityA === 1) {
-        const getRank = (desc: string) => {
-          for (let i = 0; i < CATEGORY_ORDER.length; i++) {
-             if (desc.startsWith(CATEGORY_ORDER[i])) return i;
+      // 2. ORDENAMIENTO DENTRO DEL CUERPO CENTRAL (BLOQUE 1)
+      if (blockA === 1) {
+        const getRank = (d: string) => {
+          // Buscamos coincidencia con la lista estricta. 
+          // Importante: chequeamos "CAMISETAS CIUDAD" antes que "CAMISETAS" para evitar falsos positivos
+          const sortedKeywords = [...CATEGORY_ORDER].sort((x, y) => y.length - x.length);
+          
+          for (let keyword of sortedKeywords) {
+            if (d.includes(keyword)) {
+              return CATEGORY_ORDER.indexOf(keyword);
+            }
           }
-          return 999;
+          return 999; // Artículos sin categoría reconocida van al final del bloque 1
         };
 
         const rankA = getRank(descA);
@@ -116,14 +126,14 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         if (rankA !== rankB) return rankA - rankB;
       }
 
-      // Dentro de un mismo bloque/rango, mantener el orden de inserción original
+      // 3. ESTABILIDAD: Si son del mismo bloque y mismo rank, se mantiene el orden original (0)
       return 0;
     });
   }, []);
 
   const handleManualSort = () => {
     setItems(prev => sortItems(prev));
-    addToast("Lista organizada por jerarquía de categorías");
+    addToast("Lista ordenada por protocolo estricto");
     setIsDirty(true);
   };
 
