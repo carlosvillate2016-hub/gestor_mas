@@ -11,13 +11,31 @@ const getLocalDate = () => {
 
 const fN = (val: number) => val.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+// ORDEN ESTRICTO DE CATEGORÍAS SOLICITADO
 const CATEGORY_ORDER = [
-  'CAMISETAS', 'CAMISETAS CIUDAD', 'BOLSA TELA', 'BANDAS ELASTICAS', 
-  'ARRANQUES CHICOS', 'ARRANQUES GRUESOS', 'ARRANQUES FINOS', 'PAPELES', 
-  'LAMINAS', 'FILM PVC', 'ETIQUETA BALANZA', 'TICKET', 'RESIDUOS', 
-  'CONSORCIO', 'FREEZER Y HORNO', 'ROLLOS OGAREÑOS', 'EXPANDIDO', 
-  'ETIQUETA DE MOTEX', 'CINTAS', 'DESCARTABLE', 'GUANTES', 
-  'POLIPROPILENO', 'RESMAS'
+  'CAMISETAS', 
+  'CAMISETAS CIUDAD', 
+  'BOLSA TELA', 
+  'BANDAS ELASTICAS', 
+  'ARRANQUES CHICOS', 
+  'ARRANQUES GRUESOS', 
+  'ARRANQUES FINOS', 
+  'PAPELES', 
+  'LAMINAS', 
+  'FILM PVC', 
+  'ETIQUETA BALANZA', 
+  'TICKET', 
+  'RESIDUOS', 
+  'CONSORCIO', 
+  'FREEZER Y HORNO', 
+  'ROLLOS OGAREÑOS', 
+  'EXPANDIDO', 
+  'ETIQUETA DE MOTEX', 
+  'CINTAS', 
+  'DESCARTABLE', 
+  'GUANTES', 
+  'POLIPROPILENO', 
+  'RESMAS'
 ];
 
 const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], providers = [], addToast }: any) => {
@@ -39,8 +57,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const [isSaving, setIsSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
-  const [showSaldoModal, setShowSaldoModal] = useState(false);
-  const [showPagadoModal, setShowPagadoModal] = useState(false);
   
   const [providerSearch, setProviderSearch] = useState('');
   const [showProviderResults, setShowProviderResults] = useState(false);
@@ -64,6 +80,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     return filtered.sort((a, b) => (a.descripcion || "").localeCompare(b.descripcion || ""));
   }, [articles, formData.proveedor]);
 
+  // FUNCIÓN DE ORDENAMIENTO ESTRICTO
   const sortItems = useCallback((list: any[]) => {
     return [...list].sort((a, b) => {
       const descA = String(a.descripcion || '').toUpperCase();
@@ -73,34 +90,45 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const cantA = Number(a.cantidad || 0);
       const cantB = Number(b.cantidad || 0);
 
-      const getGroup = (desc: string, cat: string, cant: number) => {
+      const getGroup = (desc: string, cant: number) => {
+        // PRIORIDAD 0: SALDO / ANTERIOR (Arriba de todo)
         if (desc.includes('SALDO') || desc.includes('ANTERIOR')) return 0;
+        // PRIORIDAD 2: ENTREGA / TRANSFERENCIA (Hacia el final)
         if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 2;
+        // PRIORIDAD 3: DEVOLUCION (Debajo de entrega)
         if (desc.includes('DEVOLUCION')) return 3;
+        // PRIORIDAD 4: UNIDADES NEGATIVAS (Al final de todo)
         if (cant < 0) return 4;
+        // PRIORIDAD 1: CUERPO PRINCIPAL (Categorías)
         return 1;
       };
 
-      const groupA = getGroup(descA, catA, cantA);
-      const groupB = getGroup(descB, catB, cantB);
+      const groupA = getGroup(descA, cantA);
+      const groupB = getGroup(descB, cantB);
 
       if (groupA !== groupB) return groupA - groupB;
 
+      // Si ambos están en el grupo de categorías (1), aplicar el orden estricto de CATEGORY_ORDER
       if (groupA === 1) {
         const idxA = CATEGORY_ORDER.indexOf(catA);
         const idxB = CATEGORY_ORDER.indexOf(catB);
+        
+        // Si la categoría no está en la lista, se manda al final del grupo 1
         const sortValA = idxA === -1 ? 999 : idxA;
         const sortValB = idxB === -1 ? 999 : idxB;
+        
         if (sortValA !== sortValB) return sortValA - sortValB;
         return descA.localeCompare(descB);
       }
+
+      // Para los demás grupos (0, 2, 3, 4) ordenar alfabéticamente dentro del grupo
       return descA.localeCompare(descB);
     });
   }, []);
 
   const handleManualSort = () => {
     setItems(prev => sortItems(prev));
-    addToast("Lista organizada");
+    addToast("Lista organizada según protocolo");
     setIsDirty(true);
   };
 
@@ -136,10 +164,10 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
           categoria: it.categoria || art?.categoria || 'S/C'
         };
       });
-      setItems(sortItems(mapped));
+      setItems(mapped);
       setIsDirty(false);
     }
-  }, [initialData, articles, sortItems]);
+  }, [initialData, articles]);
 
   useEffect(() => {
     const newTotal = items.reduce((acc, it) => acc + (Number(it.total_costo) || 0), 0);
@@ -183,16 +211,11 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     let newItem: any = null;
 
     if (selectedArtId === 'manual_blank') {
-      const defaultDesc = 'NUEVO ÍTEM MANUAL...';
-      existingIdx = items.findIndex(it => it.articleId === null && it.descripcion === defaultDesc);
-      if (existingIdx === -1) {
-        newItem = { articleId: null, descripcion: defaultDesc, cantidad: 1, bultos: 1, costo_unitario: 0, total_costo: 0, categoria: 'MANUAL', isManual: true };
-      }
+      newItem = { articleId: null, descripcion: 'NUEVO ÍTEM MANUAL...', cantidad: 1, bultos: 1, costo_unitario: 0, total_costo: 0, categoria: 'MANUAL', isManual: true };
     } else {
       const art = artMap.get(selectedArtId);
       if (!art) return;
       
-      // VALIDACIÓN CRÍTICA: Buscar si ya existe por ID o por Descripción exacta
       existingIdx = items.findIndex(it => 
         (it.articleId && String(it.articleId) === String(selectedArtId)) ||
         (!it.articleId && String(it.descripcion).trim().toUpperCase() === String(art.descripcion).trim().toUpperCase())
@@ -218,14 +241,12 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const newItems = [...items];
       const it = { ...newItems[existingIdx] };
       const ub = (selectedArtId === 'manual_blank') ? 1 : (Number(artMap.get(selectedArtId)?.unidad_bulto) || 1);
-      
       it.cantidad = Number(it.cantidad) + ub;
       const curB = (it.bultos === '' || it.bultos === '0') ? 0 : Number(it.bultos);
       it.bultos = curB + 1;
       it.total_costo = Math.round(it.cantidad * Number(it.costo_unitario) * 100) / 100;
-      
       newItems[existingIdx] = it;
-      setItems(newItems); // Mantener el orden actual para no confundir al usuario, o usar sortItems si se prefiere
+      setItems(newItems);
       addToast("Artículo duplicado: se sumaron cantidades");
     } else if (newItem) {
       setItems(prev => [...prev, newItem]);
@@ -255,12 +276,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     newItems[index] = it;
     setItems(newItems);
     setIsDirty(true);
-  };
-
-  const handleStatusChange = (val: string) => {
-    if (val === 'Saldo Acumulado') setShowSaldoModal(true);
-    else if (val === 'Pagado') setShowPagadoModal(true);
-    else { setFormData({...formData, estado: val}); setIsDirty(true); }
   };
 
   const handleLocalSave = async () => {
@@ -302,11 +317,11 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
             </div>
             <div className="space-y-1">
               <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Estado del Pago</label>
-              <select value={formData.estado === 'Saldo Pasado' ? 'Saldo Acumulado' : formData.estado} onChange={e => handleStatusChange(e.target.value)} disabled={isLocked} className="w-full px-4 py-3 bg-white border-2 border-emerald-100 rounded-xl font-black text-xs outline-none">
+              <select value={formData.estado} onChange={e => { setFormData({...formData, estado: e.target.value}); setIsDirty(true); }} disabled={isLocked} className="w-full px-4 py-3 bg-white border-2 border-emerald-100 rounded-xl font-black text-xs outline-none">
                 <option value="A Pagar">A Pagar</option>
                 <option value="Parcial">Parcial</option>
                 <option value="Pagado">Pagado</option>
-                <option value="Saldo Acumulado">Saldo Acumulado</option>
+                <option value="Saldo Pasado">Saldo Pasado</option>
               </select>
             </div>
           </div>
