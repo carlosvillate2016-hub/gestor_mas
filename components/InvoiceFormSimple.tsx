@@ -179,7 +179,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   const handleInsertItem = () => {
     if (!selection.id || isLocked) return;
     const isManual = selection.id === 'manual_blank';
-    const newQty = Number(selection.qty) || 0;
+    const newQty = Number(selection.qty);
     const newBultos = Number(selection.bultos) || 0;
     const newPrice = Number(selection.price) || 0;
     const newDisc = Number(selection.disc) || 0;
@@ -188,7 +188,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     const targetDesc = isManual ? 'CARGA MANUAL...' : (selectedArt?.descripcion || '').trim().toUpperCase();
 
     // LÓGICA DE DUPLICADOS CORREGIDA: 
-    // Solo agrupamos si la cantidad que estamos agregando es POSITIVA (> 0)
+    // Solo agrupamos si la cantidad que estamos agregando es ESTRICTAMENTE POSITIVA (> 0)
     // Y si ya existe una línea con ese artículo que TAMBIÉN sea POSITIVA.
     // Si agregamos 0 o negativo, siempre va como línea nueva.
     const existingIdx = (newQty > 0) ? items.findIndex(it => {

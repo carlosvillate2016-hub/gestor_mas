@@ -143,7 +143,7 @@ const App: React.FC = () => {
     const ordersToProcess = currentOrders.filter((o: any) => {
       let items = [];
       try { items = typeof o.items === 'string' ? JSON.parse(o.items) : (Array.isArray(o.items) ? o.items : []); } catch(e) {}
-      return items.some((it: any) => Number(it.origin_presupuesto_id) === Number(budgetId));
+      return items.some((it: any) => String(it.origin_presupuesto_id) === String(budgetId));
     });
 
     for (const order of ordersToProcess) {
@@ -151,7 +151,7 @@ const App: React.FC = () => {
       try { items = typeof order.items === 'string' ? JSON.parse(order.items) : (Array.isArray(order.items) ? order.items : []); } catch(e) {}
       
       // Filtramos para QUITAR los ítems que pertenecen a este presupuesto
-      const remainingItems = items.filter((it: any) => Number(it.origin_presupuesto_id) !== Number(budgetId));
+      const remainingItems = items.filter((it: any) => String(it.origin_presupuesto_id) !== String(budgetId));
       
       if (remainingItems.length === 0) {
         // Si no quedan ítems, borramos el pedido
@@ -204,7 +204,7 @@ const App: React.FC = () => {
           if (!acc[nombreProv]) acc[nombreProv] = [];
           const art = data.articles.find((a: any) => String(a.id) === String(item.articleId));
           const costoReal = Number(art?.costo || 0);
-          acc[nombreProv].push({ ...item, origin_presupuesto_id: pId, costo_unitario: costoReal, total_costo: Math.round(Number(item.cantidad) * costoReal * 100) / 100 });
+          acc[nombreProv].push({ ...item, origin_presupuesto_id: String(pId), costo_unitario: costoReal, total_costo: Math.round(Number(item.cantidad) * costoReal * 100) / 100 });
           return acc;
         }, {});
 
@@ -222,7 +222,7 @@ const App: React.FC = () => {
             try { currentOrderItems = typeof existingOrder.items === 'string' ? JSON.parse(existingOrder.items) : (Array.isArray(existingOrder.items) ? existingOrder.items : []); } catch(e) { currentOrderItems = []; }
             
             // Filtramos cualquier ítem que ya pertenezca a este presupuesto (doble seguridad)
-            const itemsFromOtherSources = currentOrderItems.filter((it: any) => Number(it.origin_presupuesto_id) !== Number(pId));
+            const itemsFromOtherSources = currentOrderItems.filter((it: any) => String(it.origin_presupuesto_id) !== String(pId));
             finalItems = [...itemsFromOtherSources, ...newItemsFromThisBudget];
           } else {
             finalItems = newItemsFromThisBudget;
