@@ -11,31 +11,31 @@ const getLocalDate = () => {
 
 const fN = (val: number) => val.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-// ORDEN ESTRICTO DE CATEGORÍAS SOLICITADO
+// JERARQUÍA ESTRICTA DE CATEGORÍAS (Palabras clave iniciales)
 const CATEGORY_ORDER = [
-  'CAMISETAS', 
-  'CAMISETAS CIUDAD', 
+  'CAMISETA', 
+  'CAMISETA CIUDAD', 
   'BOLSA TELA', 
-  'BANDAS ELASTICAS', 
-  'ARRANQUES CHICOS', 
-  'ARRANQUES GRUESOS', 
-  'ARRANQUES FINOS', 
-  'PAPELES', 
-  'LAMINAS', 
+  'BANDA ELASTICA', 
+  'ARRANQUE CHICO', 
+  'ARRANQUE GRUESO', 
+  'ARRANQUE FINO', 
+  'PAPEL', 
+  'LAMINA', 
   'FILM PVC', 
   'ETIQUETA BALANZA', 
   'TICKET', 
-  'RESIDUOS', 
+  'RESIDUO', 
   'CONSORCIO', 
-  'FREEZER Y HORNO', 
-  'ROLLOS OGAREÑOS', 
+  'FREEZER', 
+  'ROLLO OGAREÑO', 
   'EXPANDIDO', 
   'ETIQUETA DE MOTEX', 
-  'CINTAS', 
+  'CINTA', 
   'DESCARTABLE', 
-  'GUANTES', 
+  'GUANTE', 
   'POLIPROPILENO', 
-  'RESMAS'
+  'RESMA'
 ];
 
 const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], providers = [], addToast }: any) => {
@@ -80,55 +80,50 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     return filtered.sort((a, b) => (a.descripcion || "").localeCompare(b.descripcion || ""));
   }, [articles, formData.proveedor]);
 
-  // FUNCIÓN DE ORDENAMIENTO ESTRICTO
+  // NUEVA FUNCIÓN DE ORDENAMIENTO POR PALABRAS CLAVE (No alfabético)
   const sortItems = useCallback((list: any[]) => {
     return [...list].sort((a, b) => {
-      const descA = String(a.descripcion || '').toUpperCase();
-      const descB = String(b.descripcion || '').toUpperCase();
-      const catA = String(a.categoria || 'S/C').toUpperCase();
-      const catB = String(b.categoria || 'S/C').toUpperCase();
+      const descA = String(a.descripcion || '').toUpperCase().trim();
+      const descB = String(b.descripcion || '').toUpperCase().trim();
       const cantA = Number(a.cantidad || 0);
       const cantB = Number(b.cantidad || 0);
 
-      const getGroup = (desc: string, cant: number) => {
-        // PRIORIDAD 0: SALDO / ANTERIOR (Arriba de todo)
-        if (desc.includes('SALDO') || desc.includes('ANTERIOR')) return 0;
-        // PRIORIDAD 2: ENTREGA / TRANSFERENCIA (Hacia el final)
-        if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 2;
-        // PRIORIDAD 3: DEVOLUCION (Debajo de entrega)
-        if (desc.includes('DEVOLUCION')) return 3;
-        // PRIORIDAD 4: UNIDADES NEGATIVAS (Al final de todo)
-        if (cant < 0) return 4;
-        // PRIORIDAD 1: CUERPO PRINCIPAL (Categorías)
-        return 1;
+      const getBlockPriority = (desc: string, cant: number) => {
+        if (desc.includes('SALDO') || desc.includes('ANTERIOR')) return 0; // Prioridad Máxima
+        if (cant < 0) return 4; // Prioridad Mínima (Negativos al final)
+        if (desc.includes('DEVOLUCION')) return 3; // Penúltimo bloque
+        if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return 2; // Antepenúltimo
+        return 1; // Cuerpo principal (Categorías)
       };
 
-      const groupA = getGroup(descA, cantA);
-      const groupB = getGroup(descB, cantB);
+      const priorityA = getBlockPriority(descA, cantA);
+      const priorityB = getBlockPriority(descB, cantB);
 
-      if (groupA !== groupB) return groupA - groupB;
+      if (priorityA !== priorityB) return priorityA - priorityB;
 
-      // Si ambos están en el grupo de categorías (1), aplicar el orden estricto de CATEGORY_ORDER
-      if (groupA === 1) {
-        const idxA = CATEGORY_ORDER.indexOf(catA);
-        const idxB = CATEGORY_ORDER.indexOf(catB);
-        
-        // Si la categoría no está en la lista, se manda al final del grupo 1
-        const sortValA = idxA === -1 ? 999 : idxA;
-        const sortValB = idxB === -1 ? 999 : idxB;
-        
-        if (sortValA !== sortValB) return sortValA - sortValB;
-        return descA.localeCompare(descB);
+      // Si ambos están en el bloque 1, buscar su posición en la lista de categorías
+      if (priorityA === 1) {
+        const getRank = (desc: string) => {
+          for (let i = 0; i < CATEGORY_ORDER.length; i++) {
+             if (desc.startsWith(CATEGORY_ORDER[i])) return i;
+          }
+          return 999;
+        };
+
+        const rankA = getRank(descA);
+        const rankB = getRank(descB);
+
+        if (rankA !== rankB) return rankA - rankB;
       }
 
-      // Para los demás grupos (0, 2, 3, 4) ordenar alfabéticamente dentro del grupo
-      return descA.localeCompare(descB);
+      // Dentro de un mismo bloque/rango, mantener el orden de inserción original
+      return 0;
     });
   }, []);
 
   const handleManualSort = () => {
     setItems(prev => sortItems(prev));
-    addToast("Lista organizada según protocolo");
+    addToast("Lista organizada por jerarquía de categorías");
     setIsDirty(true);
   };
 
