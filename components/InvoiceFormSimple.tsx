@@ -152,7 +152,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
         const numVal = value === '' ? '' : Number(value);
         it[field] = numVal;
         const art = articles.find((a: any) => String(a.id) === String(it.articleId));
-        const ub = Number(art?.unidades_por_bulto || art?.unidad_bulto) || 0;
+        const ub = Number(art?.unidad_bulto) || 0;
         if (field === 'cantidad') it.bultos = (ub > 0 && Number(numVal) % ub === 0) ? Number(numVal) / ub : '';
         else if (field === 'bultos') if (ub > 0) it.cantidad = Number(numVal) * ub;
         const baseTotal = (Number(it.cantidad) || 0) * (Number(it.precioUnitario) || 0);
@@ -187,7 +187,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       const it = { ...newItems[existingIdx] };
       it.cantidad = Number(it.cantidad) + newQty;
       const art = articles.find(a => String(a.id) === String(it.articleId));
-      const ub = Number(art?.unidades_por_bulto || art?.unidad_bulto) || 0;
+      const ub = Number(art?.unidad_bulto) || 0;
       if (ub > 0) it.bultos = it.cantidad / ub;
       const baseTotal = Number(it.cantidad) * Number(it.precioUnitario);
       it.totalLinea = baseTotal * (1 - (Number(it.descuento) || 0) / 100);
@@ -294,7 +294,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                 <div className="absolute left-0 right-0 top-full mt-2 z-[99999] bg-white rounded-xl shadow-2xl border max-h-[300px] overflow-y-auto">
                   <button onClick={() => { setProductSearch('CARGA MANUAL...'); setSelection({ id: 'manual_blank', price: 0, qty: 1, bultos: '', disc: 0 }); setShowProductResults(false); }} className="w-full text-left p-4 bg-blue-50 font-black text-[11px] text-blue-700">+ AGREGAR ITEM MANUAL</button>
                   {articles.filter((a:any) => a.descripcion.toLowerCase().includes(productSearch.toLowerCase())).slice(0,30).map((a: any) => (
-                    <button key={a.id} onClick={() => { setProductSearch(a.descripcion); const ub = Number(a.unidades_por_bulto || a.unidad_bulto) || 0; setSelection({ id: String(a.id), price: Number(a.precio_venta) || 0, qty: ub > 0 ? ub : 1, bultos: ub > 0 ? 1 : '', disc: 0 }); setShowProductResults(false); }} className="w-full text-left p-4 hover:bg-emerald-50 border-b flex justify-between items-center">
+                    <button key={a.id} onClick={() => { setProductSearch(a.descripcion); const ub = Number(a.unidad_bulto) || 0; setSelection({ id: String(a.id), price: Number(a.precio_venta) || 0, qty: ub > 0 ? ub : 1, bultos: ub > 0 ? 1 : '', disc: 0 }); setShowProductResults(false); }} className="w-full text-left p-4 hover:bg-emerald-50 border-b flex justify-between items-center">
                       <span className="text-[11px] font-black uppercase">{a.descripcion}</span>
                       <span className="text-[10px] font-black text-emerald-600">$ {formatCurrency(Number(a.precio_venta))}</span>
                     </button>
@@ -311,7 +311,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                       const val = rawVal === '' ? '' : Number(rawVal); 
                       if (selection.id && selection.id !== 'manual_blank') { 
                         const art = articles.find((a:any) => String(a.id) === selection.id); 
-                        const ub = Number(art?.unidades_por_bulto || art?.unidad_bulto) || 0; 
+                        const ub = Number(art?.unidad_bulto) || 0; 
                         if (inp.field === 'bultos') {
                           if (ub > 0) setSelection({...selection, bultos: val, qty: Number(val) * ub});
                           else setSelection({...selection, bultos: '', qty: selection.qty});
@@ -347,14 +347,32 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
           </div>
         </div>
 
-        <footer className="shrink-0 bg-white border-t p-4 lg:px-10 lg:py-6 shadow-2xl flex flex-col md:flex-row items-center justify-between gap-4">
-            <div className="flex items-center gap-6">
-                <div className="flex flex-col"><span className="text-[8px] font-black text-slate-400 uppercase tracking-widest">Subtotal</span><span className="text-sm font-black text-slate-600">$ {formatCurrency(subtotal)}</span></div>
-                <div className="flex flex-col items-center"><span className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Desc %</span><input type="number" value={formData.descuento_global} disabled={isLocked} onChange={e => { setFormData({...formData, descuento_global: Number(e.target.value)}); setIsDirty(true); }} className="w-16 py-1 bg-slate-50 border border-slate-200 rounded-lg text-center font-black text-xs outline-none focus:border-emerald-500" /></div>
+        <footer className="shrink-0 bg-white border-t p-6 lg:px-12 lg:py-8 shadow-2xl flex flex-col md:flex-row items-center justify-between gap-8">
+            <div className="flex flex-wrap items-center justify-around flex-1 gap-4 lg:gap-12 w-full">
+                <div className="flex items-center gap-4">
+                    <span className="text-base font-black text-slate-400 uppercase tracking-widest">Subtotal</span>
+                    <span className="text-base font-black text-slate-800 tracking-tighter">$ {formatCurrency(subtotal)}</span>
+                </div>
+                
+                <div className="flex items-center gap-4">
+                    <span className="text-base font-black text-slate-400 uppercase tracking-widest">Desc %</span>
+                    <input 
+                      type="number" 
+                      value={formData.descuento_global} 
+                      disabled={isLocked} 
+                      onChange={e => { setFormData({...formData, descuento_global: Number(e.target.value)}); setIsDirty(true); }} 
+                      className="w-20 py-2 bg-slate-50 border border-slate-200 rounded-xl text-center font-black text-base outline-none focus:border-emerald-500" 
+                    />
+                </div>
+
+                <div className="flex items-center gap-4 bg-emerald-50 px-8 py-3 rounded-2xl border border-emerald-100">
+                    <span className="text-base font-black text-emerald-600 uppercase tracking-widest">Total Final</span>
+                    <span className="text-base font-black text-emerald-700 tracking-tighter">$ {formatCurrency(totalFinal)}</span>
+                </div>
             </div>
-            <div className="bg-emerald-50 px-8 py-3 rounded-2xl border border-emerald-100 flex flex-col items-center"><span className="text-[8px] font-black text-emerald-600 uppercase tracking-widest mb-0.5">Total Final</span><span className="text-xl lg:text-2xl font-black text-emerald-700 tracking-tighter">$ {formatCurrency(totalFinal)}</span></div>
-            <button onClick={() => handleSimpleSave()} disabled={items.length === 0 || isSaving || (!isDirty && !isLocked)} className="w-full md:w-auto md:px-12 py-4 bg-slate-900 text-emerald-400 rounded-2xl font-black text-[10px] uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center justify-center gap-2">
-              {isSaving ? <Loader2 className="animate-spin" size={16} /> : <CheckCircle2 size={16} />}
+
+            <button onClick={() => handleSimpleSave()} disabled={items.length === 0 || isSaving || (!isDirty && !isLocked)} className="w-full md:w-auto md:px-14 py-5 bg-slate-900 text-emerald-400 rounded-2xl font-black text-xs uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center justify-center gap-2 shrink-0">
+              {isSaving ? <Loader2 className="animate-spin" size={18} /> : <CheckCircle2 size={18} />}
               {isLocked ? 'Cerrar Formulario' : 'Confirmar Venta'}
             </button>
         </footer>
