@@ -5,6 +5,7 @@ import {
   X, Trash2, Package, Search, MapPin, 
   Loader2, DollarSign, GripVertical, CheckCircle2, Save, AlertTriangle, Printer
 } from 'lucide-react';
+import ConfirmDialog from './ConfirmDialog';
 
 const getLocalDateISO = () => {
   return new Intl.DateTimeFormat('sv-SE', { 
@@ -19,7 +20,7 @@ const formatCurrency = (val: number) => {
   });
 };
 
-const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = [], articles = [], agents = [] }: any) => {
+const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = [], articles = [], agents = [], addToast }: any) => {
   const today = getLocalDateISO();
   const [clientSearch, setClientSearch] = useState('');
   const [showClientResults, setShowClientResults] = useState(false);
@@ -28,6 +29,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   const [isSaving, setIsSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
+  const [showCobradoModal, setShowCobradoModal] = useState(false);
   
   const clientSearchRef = useRef<HTMLDivElement>(null);
   const productSearchRef = useRef<HTMLDivElement>(null);
@@ -56,7 +58,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   const [items, setItems] = useState<any[]>([]);
   const [selection, setSelection] = useState<any>({ id: '', bultos: '', qty: 1, price: 0, disc: 0 });
 
-  const isLocked = useMemo(() => formData.estado === 'Cobrado' || formData.estado === 'Pagado', [formData.estado]);
+  const isLocked = useMemo(() => initialData?.estado === 'Cobrado' || initialData?.estado === 'Pagado', [initialData]);
 
   // Manejar clics fuera de los buscadores
   useEffect(() => {
@@ -127,6 +129,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   }, [clients, clientSearch]);
 
   const selectClient = (c: any) => {
+    if (isLocked) return;
     const agentObj = agents.find((a: any) => a.nombre === c.agente);
     setFormData(prev => ({
       ...prev,
@@ -176,10 +179,10 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     setIsDirty(true);
   };
 
-  const handleDragStart = (idx: number) => setDraggedIndex(idx);
+  const handleDragStart = (idx: number) => !isLocked && setDraggedIndex(idx);
   const handleDragOver = (e: React.DragEvent, idx: number) => {
     e.preventDefault();
-    if (draggedIndex === null || draggedIndex === idx) return;
+    if (isLocked || draggedIndex === null || draggedIndex === idx) return;
     const newItems = [...items];
     const item = newItems.splice(draggedIndex, 1)[0];
     newItems.splice(idx, 0, item);
@@ -233,17 +236,21 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       setItems([...items, newItem]);
     }
 
-    setSelection({ id: '', bultos: '', qty: 1, price: 0, disc: 0 });
     setProductSearch('');
+    setSelection({ id: '', bultos: '', qty: 1, price: 0, disc: 0 });
     setIsDirty(true);
   };
 
-  const handleSimpleSave = async () => {
+  const handleSimpleSave = async (finalStatus?: string) => {
     if (isSaving || items.length === 0) return;
+    
+    const statusToSave = finalStatus || formData.estado;
+    
     setIsSaving(true);
     try {
       const payload = { 
         ...formData, 
+        estado: statusToSave,
         items, 
         total: Number(totalFinal.toFixed(2)),
         cliente: (formData.cliente || clientSearch).trim()
@@ -253,6 +260,21 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       console.error(e);
       setIsSaving(false);
     }
+  };
+
+  const handleStatusChange = (val: string) => {
+    if (isLocked) return;
+    if (val === 'Cobrado') {
+      setShowCobradoModal(true);
+    } else {
+      setFormData({...formData, estado: val});
+      setIsDirty(true);
+    }
+  };
+
+  const confirmCobrado = () => {
+    setShowCobradoModal(false);
+    handleSimpleSave('Cobrado');
   };
 
   return (
@@ -270,7 +292,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
           <div className="bg-white p-4 rounded-xl shadow-sm grid grid-cols-2 lg:grid-cols-5 gap-4">
              <div className="space-y-1">
                 <label className="text-[10px] font-black text-slate-400 uppercase">Tipo</label>
-                <select value={formData.tipo} onChange={e => { setFormData({...formData, tipo: e.target.value}); setIsDirty(true); }} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-black text-[10px] outline-none">
+                <select value={formData.tipo} onChange={e => { setFormData({...formData, tipo: e.target.value}); setIsDirty(true); }} disabled={isLocked} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-black text-[10px] outline-none">
                   <option value="Presupuesto">Presupuesto</option>
                   <option value="Venta">Venta</option>
                 </select>
@@ -281,11 +303,11 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
              </div>
              <div className="space-y-1">
                 <label className="text-[10px] font-black text-slate-400 uppercase">Fecha</label>
-                <input type="date" value={formData.fecha} onChange={e => { setFormData({...formData, fecha: e.target.value}); setIsDirty(true); }} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-black text-[10px]" />
+                <input type="date" value={formData.fecha} onChange={e => { setFormData({...formData, fecha: e.target.value}); setIsDirty(true); }} disabled={isLocked} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-black text-[10px]" />
              </div>
              <div className="space-y-1">
                 <label className="text-[10px] font-black text-slate-400 uppercase">Pago</label>
-                <select value={formData.condicion} onChange={e => { setFormData({...formData, condicion: e.target.value}); setIsDirty(true); }} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-black text-[10px]">
+                <select value={formData.condicion} onChange={e => { setFormData({...formData, condicion: e.target.value}); setIsDirty(true); }} disabled={isLocked} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-black text-[10px]">
                   <option value="Contado">Contado</option>
                   <option value="Transferencia">Transferencia</option>
                   <option value="Cta. Cte.">Cta. Cte.</option>
@@ -293,7 +315,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
              </div>
              <div className="space-y-1">
                 <label className="text-[10px] font-black text-slate-400 uppercase">Estado</label>
-                <select value={formData.estado} onChange={e => { setFormData({...formData, estado: e.target.value}); setIsDirty(true); }} disabled={isLocked} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-black text-[10px] outline-none">
+                <select value={formData.estado} onChange={e => handleStatusChange(e.target.value)} disabled={isLocked} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-black text-[10px] outline-none">
                   <option value="Pendiente">Pendiente</option>
                   <option value="Firmado">Firmado</option>
                   <option value="Cobrado">Cobrado</option>
@@ -309,7 +331,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                 type="text" 
                 value={clientSearch} 
                 disabled={isLocked}
-                onFocus={() => setShowClientResults(true)}
+                onFocus={() => !isLocked && setShowClientResults(true)}
                 onChange={(e) => { 
                   setClientSearch(e.target.value); 
                   setFormData(prev => ({...prev, cliente: e.target.value})); 
@@ -319,7 +341,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                 placeholder="Buscar cliente o escribir dirección..." 
                 className="w-full px-4 py-3 border border-slate-200 rounded-xl font-black text-[10px]" 
               />
-              {showClientResults && filteredClients.length > 0 && (
+              {showClientResults && filteredClients.length > 0 && !isLocked && (
                 <div className="absolute left-0 right-0 top-full mt-1 z-[150] bg-white rounded-xl shadow-2xl border max-h-[250px] overflow-y-auto">
                   {filteredClients.map((c: any) => (
                     <button key={c.id} onClick={() => selectClient(c)} className="w-full text-left p-3 hover:bg-emerald-50 border-b text-[10px] font-black uppercase">
@@ -333,8 +355,8 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
 
           <div className="bg-[#417646] p-6 rounded-xl shadow-xl space-y-4">
              <div className="relative" ref={productSearchRef}>
-              <input type="text" value={productSearch} onChange={(e) => { setProductSearch(e.target.value); setShowProductResults(true); }} onFocus={() => setShowProductResults(true)} placeholder="BUSCAR PRODUCTOS (A-Z)..." className="w-full px-4 py-4 bg-white rounded-xl font-black text-[11px]" />
-              {showProductResults && (
+              <input type="text" value={productSearch} disabled={isLocked} onChange={(e) => { setProductSearch(e.target.value); setShowProductResults(true); }} onFocus={() => !isLocked && setShowProductResults(true)} placeholder="BUSCAR PRODUCTOS (A-Z)..." className="w-full px-4 py-4 bg-white rounded-xl font-black text-[11px]" />
+              {showProductResults && !isLocked && (
                 <div className="absolute left-0 right-0 top-full mt-2 z-[99999] bg-white rounded-xl shadow-2xl border max-h-[300px] overflow-y-auto">
                   <button onClick={() => { setProductSearch('CARGA MANUAL...'); setSelection({ id: 'manual_blank', price: 0, qty: 1, bultos: '', disc: 0 }); setShowProductResults(false); }} className="w-full text-left p-4 bg-blue-50 font-black text-[11px] text-blue-700">+ AGREGAR ITEM MANUAL</button>
                   {articles.filter((a:any) => a.descripcion.toLowerCase().includes(productSearch.toLowerCase())).slice(0,30).map((a: any) => (
@@ -355,7 +377,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
               {[{ label: 'BULTOS', field: 'bultos', val: selection.bultos },{ label: 'UNIDADES', field: 'qty', val: selection.qty },{ label: 'P. UNIT.', field: 'price', val: selection.price },{ label: 'DESC. %', field: 'disc', val: selection.disc }].map(inp => ( 
                 <div key={inp.field} className="text-center space-y-2">
                   <label className="text-[10px] font-black text-white/70 uppercase block">{inp.label}</label>
-                  <input type="text" value={inp.val} onChange={e => {
+                  <input type="text" value={inp.val} disabled={isLocked} onChange={e => {
                       const rawVal = e.target.value;
                       const val = rawVal === '' ? '' : Number(rawVal); 
                       if (selection.id && selection.id !== 'manual_blank') { 
@@ -434,6 +456,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                     <input 
                       type="number" 
                       value={formData.descuento_global} 
+                      disabled={isLocked}
                       onChange={e => {
                         const val = Number(e.target.value);
                         setFormData({...formData, descuento_global: val});
@@ -450,15 +473,23 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
             </div>
 
             <button 
-              onClick={handleSimpleSave} 
-              disabled={items.length === 0 || isSaving || !isDirty} 
+              onClick={() => handleSimpleSave()} 
+              disabled={items.length === 0 || isSaving || (!isDirty && !isLocked)} 
               className="w-full md:w-auto md:px-12 py-4 bg-slate-900 text-emerald-400 rounded-2xl font-black text-[10px] uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center justify-center gap-2"
             >
               {isSaving ? <Loader2 className="animate-spin" size={16} /> : <CheckCircle2 size={16} />}
-              Confirmar Venta
+              {isLocked ? 'Cerrar Formulario' : 'Confirmar Venta'}
             </button>
         </footer>
       </div>
+
+      <ConfirmDialog 
+        isOpen={showCobradoModal}
+        title="Finalizar Venta"
+        message="¿Desea marcar esta venta como COBRADA? Una vez finalizada, no podrá editar los productos ni el cliente."
+        onConfirm={confirmCobrado}
+        onCancel={() => setShowCobradoModal(false)}
+      />
     </div>
   );
 };
