@@ -31,11 +31,17 @@ const getArgentinaDateStr = () => {
   }).format(new Date());
 };
 
-// FILTRO ESTRICTO: Solo artículos que tienen un ID de catálogo (ignora saldos, manuales, fletes, etc.)
-const isInventoryItem = (it: any) => {
+/**
+ * FILTRO DE INVENTARIO ESTRICTO
+ * 1. Debe tener un ID numérico de catálogo (> 0)
+ * 2. NO debe ser manual (ID null o string vacío)
+ * 3. NO debe ser un ítem en negativo (devoluciones/créditos)
+ */
+const isRealInventoryItem = (it: any) => {
   const id = it.articleId || it.id;
-  if (!id || id === 'null' || id === '') return false;
-  return !isNaN(Number(id)) && Number(id) > 0;
+  const hasValidId = id && id !== 'null' && id !== '' && !isNaN(Number(id)) && Number(id) > 0;
+  const isPositive = Number(it.cantidad || 0) > 0;
+  return hasValidId && isPositive;
 };
 
 const StatWidget = memo(({ title, value, subValue, icon: Icon, gradient, borderShadow }: any) => (
@@ -64,7 +70,7 @@ const CustomDailyTooltip = ({ active, payload, label }: any) => {
         <div className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-black text-sm shadow-lg" style={{ backgroundColor: item.color || item.fill }}>{dayNum}</div>
         <div className="text-center">
             <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">{label}</p>
-            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Rentabilidad Real</p>
+            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Rentabilidad Neta (Inv)</p>
             <p className="text-sm font-black text-slate-800">$ {fN(Number(item.value))}</p>
         </div>
       </div>
@@ -86,10 +92,10 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     }));
     
     const activeDaysSet = new Set<number>();
-    let vAcc = 0; // Acumulador de Ventas Mes
-    let cAcc = 0; // Acumulador de Compras Mes
+    let vAcc = 0; // Ventas Mes (Neto Inv Positivo)
+    let cAcc = 0; // Compras Mes (Costo Inv Positivo)
 
-    // 1. PROCESAR VENTAS (INGRESOS)
+    // 1. CÁLCULO DE VENTAS (INGRESOS DE INVENTARIO POSITIVOS)
     budgets.forEach(b => {
       if (b.estado === 'Anulado' || !b.fecha) return;
       const parts = b.fecha.split('-');
@@ -100,19 +106,19 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
         const discountFactor = 1 - (Number(b.descuento_global || 0) / 100);
         
-        // Sumamos solo artículos de inventario aplicando el descuento global del ticket
-        const ventaNetaTicket = items.reduce((acc: number, it: any) => {
-          if (!isInventoryItem(it)) return acc;
+        // Solo sumamos artículos de inventario REALES con cantidad > 0
+        const ventaNetaInv = items.reduce((acc: number, it: any) => {
+          if (!isRealInventoryItem(it)) return acc;
           return acc + (Number(it.totalLinea) || 0);
         }, 0) * discountFactor;
 
-        months[mIdx][`d${dNum}`] += ventaNetaTicket;
-        if (ventaNetaTicket > 0) activeDaysSet.add(dNum);
-        if (b.fecha.startsWith(currentMonthStr)) vAcc += ventaNetaTicket;
+        months[mIdx][`d${dNum}`] += ventaNetaInv;
+        if (ventaNetaInv > 0) activeDaysSet.add(dNum);
+        if (b.fecha.startsWith(currentMonthStr)) vAcc += ventaNetaInv;
       }
     });
 
-    // 2. PROCESAR COMPRAS (EGRESOS)
+    // 2. CÁLCULO DE COMPRAS (EGRESOS DE INVENTARIO POSITIVOS)
     orders.forEach(o => {
       if (o.estado === 'Anulado' || !o.fecha) return;
       const parts = o.fecha.split('-');
@@ -122,16 +128,16 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       if (mIdx >= 0 && mIdx < 12) {
         const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
         
-        // Sumamos solo artículos de inventario al costo real de compra
-        const compraNetaTicket = items.reduce((acc: number, it: any) => {
-          if (!isInventoryItem(it)) return acc;
+        // Solo sumamos costos de artículos de inventario REALES con cantidad > 0
+        const compraNetaInv = items.reduce((acc: number, it: any) => {
+          if (!isRealInventoryItem(it)) return acc;
           return acc + (Number(it.total_costo) || Number(it.totalLinea) || 0);
         }, 0);
 
-        // RESTAMOS la compra del total acumulado del día
-        months[mIdx][`d${dNum}`] -= compraNetaTicket;
-        if (compraNetaTicket > 0) activeDaysSet.add(dNum);
-        if (o.fecha.startsWith(currentMonthStr)) cAcc += compraNetaTicket;
+        // Restamos el costo de compra del balance del día
+        months[mIdx][`d${dNum}`] -= compraNetaInv;
+        if (compraNetaInv > 0) activeDaysSet.add(dNum);
+        if (o.fecha.startsWith(currentMonthStr)) cAcc += compraNetaInv;
       }
     });
 
@@ -140,20 +146,23 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       registeredDays: Array.from(activeDaysSet).sort((a,b) => a-b), 
       totalVentasMes: vAcc, 
       totalComprasMes: cAcc,
-      totalProfitMes: vAcc - cAcc // FÓRMULA FINAL: (Ventas-Desc) - Compras
+      totalProfitMes: vAcc - cAcc // BALANCE FINAL ESTRICTO
     };
   }, [budgets, orders, currentMonthStr]);
 
-  // Resto de los cálculos (Profit por artículo, volumen, etc.) se mantienen iguales pero con isInventoryItem
+  // Cálculos de Profit por producto individuales (también con filtro estricto)
   const articleStats = useMemo(() => {
     const pMap = new Map(), vMap = new Map();
     budgets.filter(b => b.estado !== 'Anulado').forEach(b => {
       const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
       const discountFactor = 1 - (Number(b.descuento_global || 0) / 100);
       items.forEach((it: any) => {
-        if (!isInventoryItem(it)) return;
+        if (!isRealInventoryItem(it)) return;
         const art = articles.find((a: any) => String(a.id) === String(it.articleId));
-        const gain = (Number(it.totalLinea) * discountFactor) - (Number(it.cantidad) * Number(art?.costo || 0));
+        // Rentabilidad por producto = (Venta unitaria con descuento ticket) - (Costo catálogo)
+        const unitSalePrice = Number(it.precioUnitario) * (1 - (Number(it.descuento || 0) / 100)) * discountFactor;
+        const gain = (unitSalePrice - Number(art?.costo || 0)) * Number(it.cantidad);
+        
         pMap.set(it.descripcion, (pMap.get(it.descripcion) || 0) + gain);
         vMap.set(it.descripcion, (vMap.get(it.descripcion) || 0) + Number(it.cantidad));
       });
@@ -164,24 +173,13 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     };
   }, [budgets, articles]);
 
-  const providerStats = useMemo(() => {
-    const map = new Map();
-    orders.filter(o => o.estado !== 'Anulado' && o.fecha && o.fecha.startsWith(currentMonthStr)).forEach(o => {
-      const prov = o.proveedor || 'S/D';
-      const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
-      const invTotal = items.reduce((acc: number, it: any) => isInventoryItem(it) ? acc + (Number(it.total_costo) || 0) : acc, 0);
-      if (invTotal > 0) map.set(prov, (map.get(prov) || 0) + invTotal);
-    });
-    return Array.from(map.entries()).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value).slice(0, 8);
-  }, [orders, currentMonthStr]);
-
   return (
     <div className="space-y-8 animate-m3-sheet max-w-7xl mx-auto px-1 sm:px-4 pb-32">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-        <StatWidget title="Ventas Mes" value={`$${fN(totalVentasMes)}`} subValue="Neto Inventario" icon={TrendingUp} gradient="bg-gradient-to-br from-emerald-500 to-teal-700" borderShadow="border-teal-900 shadow-emerald-500/20" />
-        <StatWidget title="Compras Mes" value={`$${fN(totalComprasMes)}`} subValue="Costo Inventario" icon={ShoppingBag} gradient="bg-gradient-to-br from-blue-500 to-indigo-700" borderShadow="border-indigo-950 shadow-blue-500/20" />
+        <StatWidget title="Ventas Mes" value={`$${fN(totalVentasMes)}`} subValue="Solo Inv. Positivo" icon={TrendingUp} gradient="bg-gradient-to-br from-emerald-500 to-teal-700" borderShadow="border-teal-900 shadow-emerald-500/20" />
+        <StatWidget title="Compras Mes" value={`$${fN(totalComprasMes)}`} subValue="Solo Inv. Positivo" icon={ShoppingBag} gradient="bg-gradient-to-br from-blue-500 to-indigo-700" borderShadow="border-indigo-950 shadow-blue-500/20" />
         <StatWidget title="Clientes" value={clients.length.toLocaleString()} subValue="Cartera total" icon={Users} gradient="bg-gradient-to-br from-purple-500 to-indigo-800" borderShadow="border-indigo-950 shadow-purple-500/20" />
-        <StatWidget title="Rentabilidad Real" value={`$${fN(totalProfitMes)}`} subValue="Balance (V-C)" icon={DollarSign} gradient="bg-gradient-to-br from-amber-500 to-orange-700" borderShadow="border-orange-900 shadow-amber-500/20" />
+        <StatWidget title="Rentabilidad Real" value={`$${fN(totalProfitMes)}`} subValue="Balance Neto (V-C)" icon={DollarSign} gradient="bg-gradient-to-br from-amber-500 to-orange-700" borderShadow="border-orange-900 shadow-amber-500/20" />
       </div>
 
       <div className="premium-card p-6 lg:p-10 bg-white shadow-2xl border border-black/5">
@@ -189,7 +187,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
             <div className="p-3 bg-emerald-50 rounded-2xl text-emerald-600 shadow-sm"><Calendar size={24} /></div>
             <div>
                 <h3 className="font-black text-slate-800 uppercase tracking-[0.2em]">Balance de Rentabilidad Diaria</h3>
-                <p className="text-[8px] font-black text-emerald-600 uppercase tracking-widest">Fórmula: (Ventas de Inventario con Desc.) - (Compras de Inventario)</p>
+                <p className="text-[8px] font-black text-emerald-600 uppercase tracking-widest">Fórmula: (Ventas Inv. Positivo - Desc.) - (Compras Inv. Positivo)</p>
             </div>
         </div>
         <div className="h-[450px] lg:h-[600px] w-full overflow-x-auto scrollbar-hide">
@@ -211,7 +209,6 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         </div>
       </div>
 
-      {/* PIE CHARTS */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8">
         <div className="premium-card p-6 lg:p-10 bg-white shadow-xl border border-black/5">
           <div className="flex items-center gap-3 mb-6"><Target className="text-orange-500" size={20} /><h4 className="font-black text-xs uppercase tracking-widest">Rentabilidad / Producto</h4></div>
@@ -244,8 +241,8 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
           <div className="h-[380px]">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
-                <Pie data={providerStats} cx="50%" cy="50%" innerRadius="40%" outerRadius="70%" dataKey="value" stroke="none" label={({name, percent}) => `${name.split(' ')[0]} (${(percent * 100).toFixed(0)}%)`}>
-                  {providerStats.map((_, i) => <Cell key={`p-${i}`} fill={PROVIDER_COLORS[i % PROVIDER_COLORS.length]} />)}
+                <Pie data={articleStats.volumeData} cx="50%" cy="50%" innerRadius="40%" outerRadius="70%" dataKey="value" stroke="none" label={({name, percent}) => `${name.split(' ')[0]} (${(percent * 100).toFixed(0)}%)`}>
+                  {articleStats.volumeData.map((_, i) => <Cell key={`p-${i}`} fill={PROVIDER_COLORS[i % PROVIDER_COLORS.length]} />)}
                 </Pie>
                 <Tooltip formatter={(val: any) => `$ ${fN(val)}`} />
               </PieChart>
