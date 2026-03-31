@@ -152,7 +152,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
         const numVal = value === '' ? '' : Number(value);
         it[field] = numVal;
         const art = articles.find((a: any) => String(a.id) === String(it.articleId));
-        const ub = Number(art?.unidad_bulto) || 0;
+        const ub = Number(art?.unidades_por_bulto || art?.unidad_bulto) || 0;
         if (field === 'cantidad') it.bultos = (ub > 0 && Number(numVal) % ub === 0) ? Number(numVal) / ub : '';
         else if (field === 'bultos') if (ub > 0) it.cantidad = Number(numVal) * ub;
         const baseTotal = (Number(it.cantidad) || 0) * (Number(it.precioUnitario) || 0);
@@ -187,7 +187,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
       const it = { ...newItems[existingIdx] };
       it.cantidad = Number(it.cantidad) + newQty;
       const art = articles.find(a => String(a.id) === String(it.articleId));
-      const ub = Number(art?.unidad_bulto) || 0;
+      const ub = Number(art?.unidades_por_bulto || art?.unidad_bulto) || 0;
       if (ub > 0) it.bultos = it.cantidad / ub;
       const baseTotal = Number(it.cantidad) * Number(it.precioUnitario);
       it.totalLinea = baseTotal * (1 - (Number(it.descuento) || 0) / 100);
@@ -294,7 +294,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                 <div className="absolute left-0 right-0 top-full mt-2 z-[99999] bg-white rounded-xl shadow-2xl border max-h-[300px] overflow-y-auto">
                   <button onClick={() => { setProductSearch('CARGA MANUAL...'); setSelection({ id: 'manual_blank', price: 0, qty: 1, bultos: '', disc: 0 }); setShowProductResults(false); }} className="w-full text-left p-4 bg-blue-50 font-black text-[11px] text-blue-700">+ AGREGAR ITEM MANUAL</button>
                   {articles.filter((a:any) => a.descripcion.toLowerCase().includes(productSearch.toLowerCase())).slice(0,30).map((a: any) => (
-                    <button key={a.id} onClick={() => { setProductSearch(a.descripcion); const ub = Number(a.unidad_bulto) || 0; setSelection({ id: String(a.id), price: Number(a.precio_venta) || 0, qty: ub > 0 ? ub : 1, bultos: ub > 0 ? 1 : '', disc: 0 }); setShowProductResults(false); }} className="w-full text-left p-4 hover:bg-emerald-50 border-b flex justify-between items-center">
+                    <button key={a.id} onClick={() => { setProductSearch(a.descripcion); const ub = Number(a.unidades_por_bulto || a.unidad_bulto) || 0; setSelection({ id: String(a.id), price: Number(a.precio_venta) || 0, qty: ub > 0 ? ub : 1, bultos: ub > 0 ? 1 : '', disc: 0 }); setShowProductResults(false); }} className="w-full text-left p-4 hover:bg-emerald-50 border-b flex justify-between items-center">
                       <span className="text-[11px] font-black uppercase">{a.descripcion}</span>
                       <span className="text-[10px] font-black text-emerald-600">$ {formatCurrency(Number(a.precio_venta))}</span>
                     </button>
@@ -311,7 +311,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                       const val = rawVal === '' ? '' : Number(rawVal); 
                       if (selection.id && selection.id !== 'manual_blank') { 
                         const art = articles.find((a:any) => String(a.id) === selection.id); 
-                        const ub = Number(art?.unidad_bulto) || 0; 
+                        const ub = Number(art?.unidades_por_bulto || art?.unidad_bulto) || 0; 
                         if (inp.field === 'bultos') {
                           if (ub > 0) setSelection({...selection, bultos: val, qty: Number(val) * ub});
                           else setSelection({...selection, bultos: '', qty: selection.qty});
@@ -368,7 +368,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
                 <DollarSign size={40} className="text-emerald-600" />
               </div>
               <h3 className="text-emerald-600 font-black text-xs uppercase leading-relaxed mb-8">
-                DESEA COBRAR ESTE PRESUPUESTO A {(formData.nombre_comercial || formData.cliente || 'CLIENTE').toUpperCase()} EL VALOR DE $ {formatCurrency(totalFinal)}
+                DESEA COBRAR ESTE PRESUPUESTO A NOMBRE DE {(formData.nombre_comercial || formData.cliente || 'CLIENTE').toUpperCase()} EL VALOR DE $ {formatCurrency(totalFinal)} SI PRECIONA EL BOTON COBRAR SE GUARDARA COMO FINALIZADA
               </h3>
               <div className="flex gap-3 w-full">
                 <button onClick={() => { setShowCobradoModal(false); handleSimpleSave('Cobrado'); }} className="flex-1 py-4 bg-emerald-600 text-white font-black rounded-xl hover:bg-emerald-700 transition-all shadow-xl active:scale-95 uppercase text-[10px] tracking-widest">
