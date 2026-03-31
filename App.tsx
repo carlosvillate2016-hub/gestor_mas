@@ -139,6 +139,7 @@ const App: React.FC = () => {
   const cleanupOrdersFromBudget = async (budgetId: any, currentOrders: any[]) => {
     if (!session?.admin_id || !budgetId) return;
     
+    // Buscamos todos los pedidos que tengan al menos un ítem de este presupuesto
     const ordersToProcess = currentOrders.filter((o: any) => {
       let items = [];
       try { items = typeof o.items === 'string' ? JSON.parse(o.items) : (Array.isArray(o.items) ? o.items : []); } catch(e) {}
@@ -148,11 +149,15 @@ const App: React.FC = () => {
     for (const order of ordersToProcess) {
       let items = [];
       try { items = typeof order.items === 'string' ? JSON.parse(order.items) : (Array.isArray(order.items) ? order.items : []); } catch(e) {}
+      
+      // Filtramos para QUITAR los ítems que pertenecen a este presupuesto
       const remainingItems = items.filter((it: any) => Number(it.origin_presupuesto_id) !== Number(budgetId));
       
       if (remainingItems.length === 0) {
+        // Si no quedan ítems, borramos el pedido
         await safeFetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
       } else {
+        // Si quedan ítems de otros presupuestos, actualizamos el pedido
         const newTotal = remainingItems.reduce((sum: number, i: any) => sum + (Number(i.total_costo || i.totalLinea || 0)), 0);
         await safeFetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
           method: 'POST',
@@ -194,7 +199,6 @@ const App: React.FC = () => {
         const freshOrders = freshData?.orders || [];
 
         const itemsByProvider = payload.items.reduce((acc: any, item: any) => {
-          // Permitimos negativos para que se reflejen devoluciones en el pedido
           const nombreProv = (item.proveedor || "").trim();
           if (!nombreProv || nombreProv === "Sin Proveedor" || nombreProv === "MANUAL") return acc;
           if (!acc[nombreProv]) acc[nombreProv] = [];
