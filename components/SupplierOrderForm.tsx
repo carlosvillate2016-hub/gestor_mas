@@ -55,8 +55,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     return filtered.sort((a, b) => (a.descripcion || "").localeCompare(b.descripcion || ""));
   }, [articles, formData.proveedor]);
 
-  // Función de ordenamiento (idéntica a la solicitada anteriormente para coherencia)
-  const sortItems = (list: any[]) => {
+  const sortItems = useCallback((list: any[]) => {
     return [...list].sort((a, b) => {
       const catA = (a.categoria || 'S/C').toUpperCase();
       const catB = (b.categoria || 'S/C').toUpperCase();
@@ -66,6 +65,12 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const descB = (b.descripcion || '').toUpperCase();
       return descA.localeCompare(descB);
     });
+  }, []);
+
+  const handleManualSort = () => {
+    setItems(prev => sortItems(prev));
+    addToast("Lista ordenada por categoría");
+    setIsDirty(true);
   };
 
   useEffect(() => {
@@ -109,7 +114,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       setItems(sortItems(mapped));
       setIsDirty(false);
     }
-  }, [initialData, articles]);
+  }, [initialData, articles, sortItems]);
 
   useEffect(() => {
     const newTotal = items.reduce((acc, it) => acc + (Number(it.total_costo) || 0), 0);
@@ -166,19 +171,15 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const newPrice = Number(art.costo || 0);
       const ub = Number(art.unidad_bulto || 1);
       
-      // Buscar si ya existe el artículo con el mismo ID en la lista
       const existingIdx = items.findIndex(it => String(it.articleId) === String(selectedArtId));
 
       if (existingIdx > -1) {
         const newItems = [...items];
         const it = { ...newItems[existingIdx] };
-        
-        // Sumar unidades (un bulto por cada vez que se agrega)
         it.cantidad = Number(it.cantidad) + ub;
         const currentBultos = (it.bultos === '' || it.bultos === '0') ? 0 : Number(it.bultos);
         it.bultos = currentBultos + 1;
         it.total_costo = Math.round(it.cantidad * Number(it.costo_unitario) * 100) / 100;
-        
         newItems[existingIdx] = it;
         setItems(sortItems(newItems));
         addToast("Cantidad actualizada en artículo existente");
@@ -225,7 +226,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     }
     
     newItems[index] = it;
-    setItems(newItems); // No re-ordenamos mientras escribe para no perder el foco
+    setItems(newItems);
     setIsDirty(true);
   };
 
@@ -257,22 +258,13 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   };
 
   const handleLocalSave = async () => {
-    if (!formData.proveedor) {
-        addToast("Debe seleccionar un proveedor", "error");
-        return;
-    }
-    if (items.length === 0) {
-        addToast("Añada productos a la lista", "error");
-        return;
-    }
+    if (!formData.proveedor) { addToast("Debe seleccionar un proveedor", "error"); return; }
+    if (items.length === 0) { addToast("Añada productos a la lista", "error"); return; }
     setIsSaving(true);
     try {
         await onSave({ ...formData, items, total: formData.total });
         onCancel();
-    } catch (e) {
-        console.error(e);
-        setIsSaving(false);
-    }
+    } catch (e) { console.error(e); setIsSaving(false); }
   };
 
   return (
@@ -330,15 +322,19 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
           <div className="bg-[#417646] p-6 rounded-[2.5rem] shadow-xl space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-              <div className="md:col-span-8">
+              <div className="md:col-span-6">
                 <select value={selectedArtId} onChange={e => setSelectedArtId(e.target.value)} disabled={isLocked} className="w-full px-4 py-4 bg-white rounded-xl font-black text-xs outline-none appearance-none shadow-inner">
                   <option value="">-- SELECCIONAR PRODUCTO --</option>
                   <option value="manual_blank">+ AGREGAR ITEM MANUAL</option>
                   {availableArticles.map((a: any) => <option key={a.id} value={a.id}>{a.descripcion}</option>)}
                 </select>
               </div>
-              <div className="md:col-span-4 flex gap-2">
-                <button onClick={handleAddItem} disabled={!selectedArtId || isLocked} className="flex-1 py-4 bg-slate-900 text-emerald-400 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-xl active:scale-95 transition-all">Añadir</button>
+              <div className="md:col-span-6 flex gap-2">
+                <button onClick={handleAddItem} disabled={!selectedArtId || isLocked} className="flex-1 py-4 bg-slate-900 text-emerald-400 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-xl active:scale-95 transition-all">Añadir a lista</button>
+                <button onClick={handleManualSort} className="px-6 py-4 bg-white text-slate-800 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center gap-2 border-2 border-slate-200">
+                  <ListFilter size={16} />
+                  Ordenar
+                </button>
               </div>
             </div>
           </div>
