@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
 
 interface ConfirmDialogProps {
   isOpen: boolean;
@@ -20,7 +20,7 @@ const ConfirmDialog: React.FC<ConfirmDialogProps> = ({ isOpen, title, message, o
             <AlertTriangle size={40} />
           </div>
           <h3 className="text-xl font-black text-emerald-700 uppercase tracking-tighter mb-4">{title}</h3>
-          <p className="text-rose-600 font-black mb-10 leading-relaxed text-sm uppercase">
+          <p className="text-slate-600 font-bold mb-10 leading-relaxed text-sm uppercase">
             {message}
           </p>
           
@@ -34,8 +34,9 @@ const ConfirmDialog: React.FC<ConfirmDialogProps> = ({ isOpen, title, message, o
             </button>
             <button
               onClick={onCancel}
-              className="flex-1 px-4 py-4 bg-slate-100 text-slate-500 font-black rounded-2xl hover:bg-white transition-all active:scale-95 uppercase text-xs tracking-widest"
+              className="flex-1 px-4 py-4 bg-slate-100 text-slate-500 font-black rounded-2xl hover:bg-slate-200 transition-all active:scale-95 uppercase text-xs tracking-widest flex items-center justify-center gap-2"
             >
+              <XCircle size={16} />
               CANCELAR
             </button>
           </div>

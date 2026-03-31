@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   X, Trash2, Package, Search, MapPin, 
-  Loader2, DollarSign, GripVertical, CheckCircle2, Save, AlertTriangle, Printer
+  Loader2, DollarSign, GripVertical, CheckCircle2, Save, AlertTriangle, Printer, XCircle
 } from 'lucide-react';
 
 const getLocalDateISO = () => {
@@ -187,13 +187,9 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
     const selectedArt = articles.find(a => String(a.id) === selection.id);
     const targetDesc = isManual ? 'CARGA MANUAL...' : (selectedArt?.descripcion || '').trim().toUpperCase();
 
-    // LÓGICA DE DUPLICADOS CORREGIDA: 
-    // Solo agrupamos si la cantidad Y el precio son POSITIVOS (> 0).
-    // Si el precio es 0, siempre se agrega como una línea nueva (bonificaciones).
     const existingIdx = (newQty > 0 && newPrice > 0) ? items.findIndex(it => {
       const isSame = (!isManual && it.articleId && String(it.articleId) === String(selection.id)) ||
                      (String(it.descripcion).trim().toUpperCase() === targetDesc);
-      // Solo agrupamos si el ítem existente también tiene precio > 0
       return isSame && Number(it.cantidad) > 0 && Number(it.precioUnitario) > 0;
     }) : -1;
 
@@ -404,19 +400,28 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
 
       {showCobradoModal && (
         <div className="fixed inset-0 z-[10000] bg-black/60 backdrop-blur-md flex items-center justify-center p-4 animate-m3-sheet">
-          <div className="bg-white rounded-[2rem] shadow-2xl w-full max-sm overflow-hidden border-4 border-emerald-600">
-            <div className="p-8 flex flex-col items-center text-center">
-              <div className="w-16 h-16 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center mb-6 shadow-lg border border-emerald-100">
-                <DollarSign size={40} className="text-emerald-600" />
+          <div className="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-lg overflow-hidden border-4 border-emerald-600">
+            <div className="p-10 flex flex-col items-center text-center">
+              <div className="w-20 h-20 bg-emerald-50 text-emerald-600 rounded-[2rem] flex items-center justify-center mb-6 shadow-xl border-2 border-emerald-100">
+                <DollarSign size={40} />
               </div>
-              <h3 className="text-emerald-600 font-black text-xs uppercase leading-relaxed mb-8">
-                DESEA COBRAR ESTE PRESUPUESTO A NOMBRE DE {(formData.nombre_comercial || formData.cliente || 'CLIENTE').toUpperCase()} EL VALOR DE $ {formatCurrency(totalFinal)} SI PRECIONA EL BOTON COBRAR SE GUARDARA COMO FINALIZADA
-              </h3>
-              <div className="flex gap-3 w-full">
-                <button onClick={() => { setShowCobradoModal(false); handleSimpleSave('Cobrado'); }} className="flex-1 py-4 bg-emerald-600 text-white font-black rounded-xl hover:bg-emerald-700 transition-all shadow-xl active:scale-95 uppercase text-[10px] tracking-widest">
+              <h3 className="text-xl font-black text-emerald-700 uppercase tracking-tighter mb-4">¿Confirmar Cobro?</h3>
+              <p className="text-slate-600 font-bold mb-10 leading-relaxed text-sm uppercase">
+                DESEA COBRAR ESTE PRESUPUESTO A NOMBRE DE {(formData.nombre_comercial || formData.cliente || 'CLIENTE').toUpperCase()} POR UN VALOR DE $ {formatCurrency(totalFinal)}. AL CONFIRMAR, SE GUARDARÁ COMO FINALIZADA.
+              </p>
+              <div className="flex gap-4 w-full">
+                <button 
+                  onClick={() => { setShowCobradoModal(false); handleSimpleSave('Cobrado'); }} 
+                  className="flex-1 py-4 bg-emerald-600 text-white font-black rounded-2xl hover:bg-emerald-700 transition-all shadow-xl active:scale-95 uppercase text-xs tracking-widest flex items-center justify-center gap-2"
+                >
+                  <CheckCircle2 size={16} />
                   COBRAR
                 </button>
-                <button onClick={() => setShowCobradoModal(false)} className="flex-1 py-4 bg-slate-100 text-slate-500 font-black rounded-xl hover:bg-slate-200 transition-all active:scale-95 uppercase text-[10px] tracking-widest">
+                <button 
+                  onClick={() => setShowCobradoModal(false)} 
+                  className="flex-1 py-4 bg-slate-100 text-slate-500 font-black rounded-2xl hover:bg-slate-200 transition-all active:scale-95 uppercase text-xs tracking-widest flex items-center justify-center gap-2"
+                >
+                  <XCircle size={16} />
                   CANCELAR
                 </button>
               </div>

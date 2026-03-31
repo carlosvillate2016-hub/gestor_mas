@@ -139,7 +139,6 @@ const App: React.FC = () => {
   const cleanupOrdersFromBudget = async (budgetId: any, currentOrders: any[]) => {
     if (!session?.admin_id || !budgetId) return;
     
-    // Buscamos todos los pedidos que tengan al menos un ítem de este presupuesto
     const ordersToProcess = currentOrders.filter((o: any) => {
       let items = [];
       try { items = typeof o.items === 'string' ? JSON.parse(o.items) : (Array.isArray(o.items) ? o.items : []); } catch(e) {}
@@ -149,15 +148,11 @@ const App: React.FC = () => {
     for (const order of ordersToProcess) {
       let items = [];
       try { items = typeof order.items === 'string' ? JSON.parse(order.items) : (Array.isArray(order.items) ? order.items : []); } catch(e) {}
-      
-      // Filtramos para QUITAR los ítems que pertenecen a este presupuesto
       const remainingItems = items.filter((it: any) => String(it.origin_presupuesto_id) !== String(budgetId));
       
       if (remainingItems.length === 0) {
-        // Si no quedan ítems, borramos el pedido
         await safeFetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
       } else {
-        // Si quedan ítems de otros presupuestos, actualizamos el pedido
         const newTotal = remainingItems.reduce((sum: number, i: any) => sum + (Number(i.total_costo || i.totalLinea || 0)), 0);
         await safeFetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
           method: 'POST',
@@ -175,12 +170,10 @@ const App: React.FC = () => {
       const isBudget = (table === 'presupuestos' || table === 'presupuesto');
       const budgetId = payload.presupuesto_id || payload.id;
 
-      // 1. LIMPIEZA PREVIA: Si estamos editando, borramos rastros viejos en pedidos
       if (isBudget && budgetId) {
         await cleanupOrdersFromBudget(budgetId, data.orders);
       }
 
-      // 2. GUARDAR PRESUPUESTO
       const result = await safeFetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, { 
         method: 'POST', 
         headers: { 'Content-Type': 'application/json' }, 
@@ -189,18 +182,21 @@ const App: React.FC = () => {
       
       if (result.error) throw new Error(result.error);
 
-      // 3. SINCRONIZACIÓN CON PEDIDOS (Solo si no está anulado)
       if (isBudget && payload.estado !== 'Anulado' && (payload.tipo === 'Venta' || payload.tipo === 'Presupuesto')) {
         const pId = result.last_id || budgetId;
         const targetDate = payload.fecha || getArgentinaDate();
-        
-        // Obtenemos datos frescos para evitar duplicados por concurrencia
         const freshData = await syncData();
         const freshOrders = freshData?.orders || [];
 
         const itemsByProvider = payload.items.reduce((acc: any, item: any) => {
+          // FILTROS ESTRICTOS: No manuales, no negativos, debe tener proveedor válido
           const nombreProv = (item.proveedor || "").trim();
-          if (!nombreProv || nombreProv === "Sin Proveedor" || nombreProv === "MANUAL") return acc;
+          const esManual = nombreProv === "MANUAL" || !item.articleId;
+          const esNegativo = Number(item.cantidad) <= 0;
+          const sinProv = !nombreProv || nombreProv === "Sin Proveedor";
+
+          if (esManual || esNegativo || sinProv) return acc;
+
           if (!acc[nombreProv]) acc[nombreProv] = [];
           const art = data.articles.find((a: any) => String(a.id) === String(item.articleId));
           const costoReal = Number(art?.costo || 0);
@@ -220,21 +216,15 @@ const App: React.FC = () => {
             orderId = existingOrder.id;
             let currentOrderItems = [];
             try { currentOrderItems = typeof existingOrder.items === 'string' ? JSON.parse(existingOrder.items) : (Array.isArray(existingOrder.items) ? existingOrder.items : []); } catch(e) { currentOrderItems = []; }
-            
-            // Filtramos cualquier ítem que ya pertenezca a este presupuesto (doble seguridad)
             const itemsFromOtherSources = currentOrderItems.filter((it: any) => String(it.origin_presupuesto_id) !== String(pId));
             finalItems = [...itemsFromOtherSources, ...newItemsFromThisBudget];
           } else {
             finalItems = newItemsFromThisBudget;
           }
 
-          // Consolidación final por artículo
           const mergedItemsMap = new Map();
           finalItems.forEach(it => {
-            const key = (it.articleId && it.articleId !== 'null') 
-              ? String(it.articleId) 
-              : String(it.descripcion).trim().toUpperCase();
-
+            const key = String(it.articleId);
             if (mergedItemsMap.has(key)) {
               const existing = mergedItemsMap.get(key);
               existing.cantidad = Number(existing.cantidad) + Number(it.cantidad);
