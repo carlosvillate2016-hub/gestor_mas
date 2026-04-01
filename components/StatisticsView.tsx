@@ -142,6 +142,26 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     };
   }, [budgets, orders, currentMonthStr]);
 
+  const articleStats = useMemo(() => {
+    const pMap = new Map(), vMap = new Map();
+    budgets.filter(b => b.estado !== 'Anulado').forEach(b => {
+      const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
+      const discountFactor = 1 - (Number(b.descuento_global || 0) / 100);
+      items.forEach((it: any) => {
+        if (!isRealInventoryItem(it) || Number(it.cantidad) <= 0) return;
+        const art = articles.find((a: any) => String(a.id) === String(it.articleId));
+        const unitSalePrice = Number(it.precioUnitario) * (1 - (Number(it.descuento || 0) / 100)) * discountFactor;
+        const gain = (unitSalePrice - Number(art?.costo || 0)) * Number(it.cantidad);
+        pMap.set(it.descripcion, (pMap.get(it.descripcion) || 0) + gain);
+        vMap.set(it.descripcion, (vMap.get(it.descripcion) || 0) + Number(it.cantidad));
+      });
+    });
+    return { 
+      profitData: Array.from(pMap.entries()).map(([name, value]) => ({ name, value: Math.max(0, value) })).sort((a,b) => b.value - a.value).slice(0, 8),
+      volumeData: Array.from(vMap.entries()).map(([name, value]) => ({ name, value })).sort((a,b) => b.value - a.value).slice(0, 8)
+    };
+  }, [budgets, articles]);
+
   return (
     <div className="space-y-8 animate-m3-sheet max-w-7xl mx-auto px-1 sm:px-4 pb-32">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
@@ -156,7 +176,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
             <div className="p-3 bg-emerald-50 rounded-2xl text-emerald-600 shadow-sm"><Calendar size={24} /></div>
             <div>
                 <h3 className="font-black text-slate-800 uppercase tracking-[0.2em]">Balance de Rentabilidad Diaria</h3>
-                <p className="text-[8px] font-black text-emerald-600 uppercase tracking-widest">Rentabilidad Neta Consolidada</p>
+                <p className="text-[8px] font-black text-emerald-600 uppercase tracking-widest">Rentabilidad Neta Consolidada (Inv. Positivo)</p>
             </div>
         </div>
         <div className="h-[450px] lg:h-[600px] w-full overflow-x-auto scrollbar-hide">
@@ -174,20 +194,10 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
                       content={(props: any) => {
                         const { x, y, width, value, payload } = props;
                         if (!payload || value === 0) return null;
-                        
-                        // Solo mostramos la etiqueta si es el último segmento del mes
                         const isTopSegment = d === payload.lastDayWithData;
                         if (!isTopSegment) return null;
-
                         return (
-                          <text 
-                            x={x + width/2} 
-                            y={y - 12} 
-                            fill="#1e293b" 
-                            textAnchor="middle" 
-                            dominantBaseline="middle" 
-                            style={{fontSize: 11, fontWeight: 900}}
-                          >
+                          <text x={x + width/2} y={y - 12} fill="#1e293b" textAnchor="middle" dominantBaseline="middle" style={{fontSize: 11, fontWeight: 900}}>
                             {fN(payload.monthProfit)}
                           </text>
                         );
@@ -207,7 +217,35 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
           <div className="h-[380px]">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
-                <Pie data={useMemo(() => [], [])} cx="50%" cy="50%" innerRadius="30%" outerRadius="65%" dataKey="value" stroke="none" />
+                <Pie data={articleStats.profitData} cx="50%" cy="50%" innerRadius="30%" outerRadius="65%" dataKey="value" stroke="none" label={({name, percent}) => `${name.split(' ')[0]} (${(percent * 100).toFixed(0)}%)`}>
+                  {articleStats.profitData.map((_, i) => <Cell key={`p-${i}`} fill={DAY_PALETTE[i % DAY_PALETTE.length]} />)}
+                </Pie>
+                <Tooltip formatter={(v:any) => `$ ${fN(v)}`} />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+        <div className="premium-card p-6 lg:p-10 bg-white shadow-xl border border-black/5">
+          <div className="flex items-center gap-3 mb-6"><Package className="text-indigo-500" size={20} /><h4 className="font-black text-xs uppercase tracking-widest">Volumen Vendido</h4></div>
+          <div className="h-[380px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie data={articleStats.volumeData} cx="50%" cy="50%" outerRadius="70%" dataKey="value" stroke="none" label={({name, value}) => `${name.split(' ')[0]}: ${value}`}>
+                  {articleStats.volumeData.map((_, i) => <Cell key={`v-${i}`} fill={PROVIDER_COLORS[i % PROVIDER_COLORS.length]} />)}
+                </Pie>
+                <Tooltip />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+        <div className="premium-card p-6 lg:p-10 bg-white shadow-xl border border-black/5">
+          <div className="flex items-center gap-3 mb-6"><Truck className="text-blue-500" size={20} /><h4 className="font-black text-xs uppercase tracking-widest">Top Compras</h4></div>
+          <div className="h-[380px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie data={articleStats.volumeData} cx="50%" cy="50%" innerRadius="40%" outerRadius="70%" dataKey="value" stroke="none">
+                  {articleStats.volumeData.map((_, i) => <Cell key={`c-${i}`} fill={PROVIDER_COLORS[i % PROVIDER_COLORS.length]} />)}
+                </Pie>
                 <Tooltip />
               </PieChart>
             </ResponsiveContainer>
