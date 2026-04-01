@@ -176,35 +176,34 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         <div className="h-[450px] lg:h-[600px] w-full overflow-x-auto scrollbar-hide">
           <div style={{ minWidth: '900px', height: '100%' }}>
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={profitChartData} margin={{ top: 50, right: 10, left: 0, bottom: 20 }}>
+              <BarChart data={profitChartData} margin={{ top: 40, right: 10, left: 0, bottom: 20 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                 <XAxis dataKey="name" tick={{fontSize: 10, fontWeight: 900, fill: '#94a3b8'}} />
                 <YAxis hide={true} />
                 <Tooltip shared={false} content={<CustomDailyTooltip />} cursor={{ fill: 'rgba(0,0,0,0.02)', radius: 24 }} />
                 {registeredDays.map((d) => (
-                  <Bar key={`d${d}`} dataKey={`d${d}`} stackId="a" fill={DAY_PALETTE[d % DAY_PALETTE.length]} barSize={45} radius={[4, 4, 0, 0]}>
+                  <Bar key={`d${d}`} dataKey={`d${d}`} stackId="a" fill={DAY_PALETTE[d % DAY_PALETTE.length]} barSize={45}>
                     <LabelList 
                       dataKey={`d${d}`} 
                       content={(props: any) => {
-                        const { x, y, width, height, value, payload } = props;
+                        const { x, y, width, value, payload } = props;
                         if (!payload || value === 0) return null;
                         
                         const isTopSegment = d === payload.lastDayWithData;
 
                         return (
                           <g>
-                            {height > 16 && (
-                              <text x={x + width/2} y={y + height/2} fill="#fff" textAnchor="middle" dominantBaseline="middle" style={{fontSize: 8, fontWeight: 900}}>{String(d).padStart(2,'0')}</text>
-                            )}
-                            
                             {isTopSegment && (
-                              <g>
-                                <rect x={x + width/2 - 60} y={y - 35} width={120} height={24} rx={12} fill="#1e293b" />
-                                <text x={x + width/2} y={y - 20} fill="#fbbf24" textAnchor="middle" dominantBaseline="middle" style={{fontSize: 10, fontWeight: 900}}>
-                                  $ {fN(payload.monthProfit)}
-                                </text>
-                                <path d={`M ${x + width/2} ${y - 11} L ${x + width/2 - 4} ${y - 5} L ${x + width/2 + 4} ${y - 5} Z`} fill="#1e293b" />
-                              </g>
+                              <text 
+                                x={x + width/2} 
+                                y={y - 12} 
+                                fill="#1e293b" 
+                                textAnchor="middle" 
+                                dominantBaseline="middle" 
+                                style={{fontSize: 11, fontWeight: 900}}
+                              >
+                                {fN(payload.monthProfit)}
+                              </text>
                             )}
                           </g>
                         );
@@ -219,6 +218,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8">
+        {/* ... (resto de los widgets de PieChart iguales) ... */}
         <div className="premium-card p-6 lg:p-10 bg-white shadow-xl border border-black/5">
           <div className="flex items-center gap-3 mb-6"><Target className="text-orange-500" size={20} /><h4 className="font-black text-xs uppercase tracking-widest">Rentabilidad / Producto</h4></div>
           <div className="h-[380px]">
