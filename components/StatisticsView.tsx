@@ -181,7 +181,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
                       dataKey={`d${d}`} 
                       content={(props: any) => {
                         const { x, y, width, height, value } = props;
-                        if (!value || Math.abs(value) < 100) return null; 
+                        if (!value || Math.abs(value) < 10) return null; 
                         return (
                           <text x={x + width/2} y={y + height/2} fill="white" textAnchor="middle" dominantBaseline="middle" style={{fontSize: 10, fontWeight: 900}}>
                             {d}
