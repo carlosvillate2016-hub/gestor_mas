@@ -95,11 +95,18 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       if (mIdx >= 0 && mIdx < 12) {
         const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
         const discountFactor = 1 - (Number(b.descuento_global || 0) / 100);
-        const ventaNetaInv = items.reduce((acc: number, it: any) => isRealInventoryItem(it) ? acc + (Number(it.totalLinea) || 0) : acc, 0) * discountFactor;
+        
+        // FÓRMULA: Ventas con inventario POSITIVO
+        const ventaNetaInv = items.reduce((acc: number, it: any) => {
+          if (isRealInventoryItem(it) && Number(it.cantidad) > 0) {
+            return acc + (Number(it.totalLinea) || 0);
+          }
+          return acc;
+        }, 0) * discountFactor;
 
         months[mIdx][`d${dNum}`] += ventaNetaInv;
         months[mIdx].monthProfit += ventaNetaInv;
-        if (Math.abs(ventaNetaInv) > 0) {
+        if (ventaNetaInv > 0) {
             activeDaysSet.add(dNum);
             if (dNum > months[mIdx].lastDayWithData) months[mIdx].lastDayWithData = dNum;
         }
@@ -115,11 +122,18 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
 
       if (mIdx >= 0 && mIdx < 12) {
         const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
-        const compraNetaInv = items.reduce((acc: number, it: any) => isRealInventoryItem(it) ? acc + (Number(it.total_costo) || Number(it.totalLinea) || 0) : acc, 0);
+        
+        // FÓRMULA: Compras con inventario POSITIVO
+        const compraNetaInv = items.reduce((acc: number, it: any) => {
+          if (isRealInventoryItem(it) && Number(it.cantidad) > 0) {
+            return acc + (Number(it.total_costo) || Number(it.totalLinea) || 0);
+          }
+          return acc;
+        }, 0);
 
         months[mIdx][`d${dNum}`] -= compraNetaInv;
         months[mIdx].monthProfit -= compraNetaInv;
-        if (Math.abs(compraNetaInv) > 0) {
+        if (compraNetaInv > 0) {
             activeDaysSet.add(dNum);
             if (dNum > months[mIdx].lastDayWithData) months[mIdx].lastDayWithData = dNum;
         }
@@ -159,8 +173,8 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
   return (
     <div className="space-y-8 animate-m3-sheet max-w-7xl mx-auto px-1 sm:px-4 pb-32">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-        <StatWidget title="Ventas Mes" value={`$${fN(totalVentasMes)}`} subValue="Incluye Devoluciones" icon={TrendingUp} gradient="bg-gradient-to-br from-emerald-500 to-teal-700" borderShadow="border-teal-900 shadow-emerald-500/20" />
-        <StatWidget title="Compras Mes" value={`$${fN(totalComprasMes)}`} subValue="Incluye Devoluciones" icon={ShoppingBag} gradient="bg-gradient-to-br from-blue-500 to-indigo-700" borderShadow="border-indigo-950 shadow-blue-500/20" />
+        <StatWidget title="Ventas Mes" value={`$${fN(totalVentasMes)}`} subValue="Solo Salidas Positivas" icon={TrendingUp} gradient="bg-gradient-to-br from-emerald-500 to-teal-700" borderShadow="border-teal-900 shadow-emerald-500/20" />
+        <StatWidget title="Compras Mes" value={`$${fN(totalComprasMes)}`} subValue="Solo Entradas Positivas" icon={ShoppingBag} gradient="bg-gradient-to-br from-blue-500 to-indigo-700" borderShadow="border-indigo-950 shadow-blue-500/20" />
         <StatWidget title="Clientes" value={clients.length.toLocaleString()} subValue="Cartera total" icon={Users} gradient="bg-gradient-to-br from-purple-500 to-indigo-800" borderShadow="border-indigo-950 shadow-purple-500/20" />
         <StatWidget title="Rentabilidad Real" value={`$${fN(totalProfitMes)}`} subValue="Balance Neto (V-C)" icon={DollarSign} gradient="bg-gradient-to-br from-amber-500 to-orange-700" borderShadow="border-orange-900 shadow-amber-500/20" />
       </div>
@@ -218,7 +232,6 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8">
-        {/* ... (resto de los widgets de PieChart iguales) ... */}
         <div className="premium-card p-6 lg:p-10 bg-white shadow-xl border border-black/5">
           <div className="flex items-center gap-3 mb-6"><Target className="text-orange-500" size={20} /><h4 className="font-black text-xs uppercase tracking-widest">Rentabilidad / Producto</h4></div>
           <div className="h-[380px]">
