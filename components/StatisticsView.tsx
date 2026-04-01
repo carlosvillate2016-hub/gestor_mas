@@ -60,7 +60,7 @@ const CustomDailyTooltip = ({ active, payload, label }: any) => {
         <div className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-black text-sm shadow-lg" style={{ backgroundColor: item.color || item.fill }}>{dayNum}</div>
         <div className="text-center">
             <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">{label}</p>
-            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Rentabilidad Neta (Inv)</p>
+            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Rentabilidad Neta</p>
             <p className="text-sm font-black text-slate-800">$ {fN(Number(item.value))}</p>
         </div>
       </div>
@@ -86,6 +86,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     let vAcc = 0; 
     let cAcc = 0;
 
+    // 1. PROCESAR VENTAS (Ventas Inv. Positivo - Desc.)
     budgets.forEach(b => {
       if (b.estado === 'Anulado' || !b.fecha) return;
       const parts = b.fecha.split('-');
@@ -95,21 +96,24 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       if (mIdx >= 0 && mIdx < 12) {
         const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
         const discountFactor = 1 - (Number(b.descuento_global || 0) / 100);
+        
+        // FÓRMULA: Sumar solo items con cantidad positiva
         const ventaNetaInv = items.reduce((acc: number, it: any) => {
-          if (isRealInventoryItem(it) && Number(it.cantidad) > 0) return acc + (Number(it.totalLinea) || 0);
+          if (Number(it.cantidad) > 0) return acc + (Number(it.totalLinea) || 0);
           return acc;
         }, 0) * discountFactor;
 
-        months[mIdx][`d${dNum}`] += ventaNetaInv;
-        months[mIdx].monthProfit += ventaNetaInv;
-        if (ventaNetaInv > 0) {
-            activeDaysSet.add(dNum);
-            if (dNum > months[mIdx].lastDayWithData) months[mIdx].lastDayWithData = dNum;
+        if (ventaNetaInv !== 0) {
+          months[mIdx][`d${dNum}`] += ventaNetaInv;
+          months[mIdx].monthProfit += ventaNetaInv;
+          activeDaysSet.add(dNum);
+          if (dNum > months[mIdx].lastDayWithData) months[mIdx].lastDayWithData = dNum;
         }
         if (b.fecha.startsWith(currentMonthStr)) vAcc += ventaNetaInv;
       }
     });
 
+    // 2. PROCESAR COMPRAS (Compras Inv. Positivo)
     orders.forEach(o => {
       if (o.estado === 'Anulado' || !o.fecha) return;
       const parts = o.fecha.split('-');
@@ -118,16 +122,18 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
 
       if (mIdx >= 0 && mIdx < 12) {
         const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
+        
+        // FÓRMULA: Restar solo items con cantidad positiva
         const compraNetaInv = items.reduce((acc: number, it: any) => {
-          if (isRealInventoryItem(it) && Number(it.cantidad) > 0) return acc + (Number(it.total_costo) || Number(it.totalLinea) || 0);
+          if (Number(it.cantidad) > 0) return acc + (Number(it.total_costo) || Number(it.totalLinea) || 0);
           return acc;
         }, 0);
 
-        months[mIdx][`d${dNum}`] -= compraNetaInv;
-        months[mIdx].monthProfit -= compraNetaInv;
-        if (compraNetaInv > 0) {
-            activeDaysSet.add(dNum);
-            if (dNum > months[mIdx].lastDayWithData) months[mIdx].lastDayWithData = dNum;
+        if (compraNetaInv !== 0) {
+          months[mIdx][`d${dNum}`] -= compraNetaInv;
+          months[mIdx].monthProfit -= compraNetaInv;
+          activeDaysSet.add(dNum);
+          if (dNum > months[mIdx].lastDayWithData) months[mIdx].lastDayWithData = dNum;
         }
         if (o.fecha.startsWith(currentMonthStr)) cAcc += compraNetaInv;
       }
@@ -176,7 +182,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
             <div className="p-3 bg-emerald-50 rounded-2xl text-emerald-600 shadow-sm"><Calendar size={24} /></div>
             <div>
                 <h3 className="font-black text-slate-800 uppercase tracking-[0.2em]">Balance de Rentabilidad Diaria</h3>
-                <p className="text-[8px] font-black text-emerald-600 uppercase tracking-widest">Rentabilidad Neta Consolidada (Inv. Positivo)</p>
+                <p className="text-[8px] font-black text-emerald-600 uppercase tracking-widest">Fórmula: (Ventas Inv. Positivo - Desc.) - (Compras Inv. Positivo)</p>
             </div>
         </div>
         <div className="h-[450px] lg:h-[600px] w-full overflow-x-auto scrollbar-hide">
