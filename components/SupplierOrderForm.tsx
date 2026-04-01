@@ -53,11 +53,10 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   
   const [items, setItems] = useState<any[]>([]);
   const [selectedArtId, setSelectedArtId] = useState('');
+  const [preSelection, setPreSelection] = useState({ bultos: '' as string | number, qty: 1, cost: 0 });
   const [isSaving, setIsSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
-  
-  // MODALES DE ESTADO
   const [pendingStatus, setPendingStatus] = useState<string | null>(null);
   
   const [providerSearch, setProviderSearch] = useState('');
@@ -81,6 +80,38 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     const filtered = articles.filter((a: any) => (a.proveedor || "").trim().toUpperCase() === provNorm || !formData.proveedor);
     return filtered.sort((a, b) => (a.descripcion || "").localeCompare(b.descripcion || ""));
   }, [articles, formData.proveedor]);
+
+  // Manejar el cambio de producto para inicializar pre-selección
+  useEffect(() => {
+    if (selectedArtId === 'manual_blank') {
+      setPreSelection({ bultos: 1, qty: 1, cost: 0 });
+    } else if (selectedArtId) {
+      const art = artMap.get(selectedArtId);
+      if (art) {
+        const ub = Number(art.unidad_bulto) || 0;
+        setPreSelection({
+          bultos: ub > 0 ? 1 : '',
+          qty: ub > 0 ? ub : 1,
+          cost: Number(art.costo) || 0
+        });
+      }
+    }
+  }, [selectedArtId, articles]);
+
+  const handlePreSelectionChange = (field: string, value: any) => {
+    const art = artMap.get(selectedArtId);
+    const ub = art ? Number(art.unidad_bulto) : 0;
+    
+    setPreSelection(prev => {
+      const next = { ...prev, [field]: value === '' ? '' : Number(value) };
+      if (field === 'bultos' && ub > 0 && value !== '') {
+        next.qty = Number(value) * ub;
+      } else if (field === 'qty' && ub > 0 && value !== '') {
+        next.bultos = (Number(value) % ub === 0) ? Number(value) / ub : '';
+      }
+      return next;
+    });
+  };
 
   const sortItems = useCallback((list: any[]) => {
     const itemsWithOrder = list.map((it, idx) => ({ ...it, originalIdx: idx }));
@@ -178,32 +209,41 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
   const handleAddItem = () => {
     if (!selectedArtId || isLocked) return;
+    
+    const newQty = Number(preSelection.qty) || 0;
+    const newBultos = preSelection.bultos === '' ? '' : Number(preSelection.bultos);
+    const newCost = Number(preSelection.cost) || 0;
+
     let existingIdx = -1;
     let newItem: any = null;
+
     if (selectedArtId === 'manual_blank') {
-      newItem = { articleId: null, descripcion: 'NUEVO ÍTEM MANUAL...', cantidad: 1, bultos: 1, costo_unitario: 0, total_costo: 0, categoria: 'MANUAL', isManual: true };
+      newItem = { articleId: null, descripcion: 'NUEVO ÍTEM MANUAL...', cantidad: newQty, bultos: newBultos, costo_unitario: newCost, total_costo: Math.round(newQty * newCost * 100) / 100, categoria: 'MANUAL', isManual: true };
     } else {
       const art = artMap.get(selectedArtId);
       if (!art) return;
-      existingIdx = items.findIndex(it => (it.articleId && String(it.articleId) === String(selectedArtId)) || (!it.articleId && String(it.descripcion).trim().toUpperCase() === String(art.descripcion).trim().toUpperCase()));
+      existingIdx = items.findIndex(it => (it.articleId && String(it.articleId) === String(selectedArtId)) && Number(it.costo_unitario) === newCost);
+      
       if (existingIdx === -1) {
-        const ub = Number(art.unidad_bulto || 1);
-        const cost = Number(art.costo || 0);
-        newItem = { articleId: art.id, descripcion: art.descripcion, cantidad: ub, bultos: 1, costo_unitario: cost, total_costo: Math.round(ub * cost * 100) / 100, categoria: (art.categoria || 'S/C').toUpperCase(), isManual: true };
+        newItem = { articleId: art.id, descripcion: art.descripcion, cantidad: newQty, bultos: newBultos, costo_unitario: newCost, total_costo: Math.round(newQty * newCost * 100) / 100, categoria: (art.categoria || 'S/C').toUpperCase(), isManual: true };
       }
     }
+
     if (existingIdx > -1) {
       const newItems = [...items];
       const it = { ...newItems[existingIdx] };
-      const ub = (selectedArtId === 'manual_blank') ? 1 : (Number(artMap.get(selectedArtId)?.unidad_bulto) || 1);
-      it.cantidad = Number(it.cantidad) + ub;
+      it.cantidad = Number(it.cantidad) + newQty;
       const curB = (it.bultos === '' || it.bultos === '0') ? 0 : Number(it.bultos);
-      it.bultos = curB + 1;
+      const addB = newBultos === '' ? 0 : Number(newBultos);
+      it.bultos = (curB + addB) || '';
       it.total_costo = Math.round(it.cantidad * Number(it.costo_unitario) * 100) / 100;
       newItems[existingIdx] = it;
       setItems(newItems);
       addToast("Artículo duplicado: se sumaron cantidades");
-    } else if (newItem) { setItems(prev => [...prev, newItem]); }
+    } else if (newItem) { 
+      setItems(prev => [...prev, newItem]); 
+    }
+    
     setSelectedArtId('');
     setIsDirty(true);
   };
@@ -303,6 +343,24 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
                 <button onClick={handleManualSort} className="px-6 py-4 bg-white text-slate-800 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center gap-2 border-2 border-slate-200"><ListFilter size={16} />Ordenar</button>
               </div>
             </div>
+
+            {/* PANEL DE EDICIÓN PREVIA */}
+            {selectedArtId && (
+              <div className="grid grid-cols-3 gap-3 pt-4 border-t border-white/10 animate-m3-sheet">
+                 <div className="space-y-1.5">
+                    <label className="text-[8px] font-black text-white/50 uppercase tracking-widest block text-center">Bultos</label>
+                    <input type="text" value={preSelection.bultos} onChange={e => handlePreSelectionChange('bultos', e.target.value)} className="w-full py-3 bg-white/10 border border-white/20 rounded-xl font-black text-center text-white text-xs outline-none focus:bg-white focus:text-slate-900 transition-all" />
+                 </div>
+                 <div className="space-y-1.5">
+                    <label className="text-[8px] font-black text-white/50 uppercase tracking-widest block text-center">Unidades</label>
+                    <input type="number" value={preSelection.qty} onChange={e => handlePreSelectionChange('qty', e.target.value)} className="w-full py-3 bg-white/10 border border-white/20 rounded-xl font-black text-center text-white text-xs outline-none focus:bg-white focus:text-slate-900 transition-all" />
+                 </div>
+                 <div className="space-y-1.5">
+                    <label className="text-[8px] font-black text-white/50 uppercase tracking-widest block text-center">Costo Unit.</label>
+                    <input type="number" step="0.01" value={preSelection.cost} onChange={e => handlePreSelectionChange('cost', e.target.value)} className="w-full py-3 bg-white/10 border border-white/20 rounded-xl font-black text-center text-white text-xs outline-none focus:bg-white focus:text-slate-900 transition-all" />
+                 </div>
+              </div>
+            )}
           </div>
 
           <div className="space-y-2 pb-32">
