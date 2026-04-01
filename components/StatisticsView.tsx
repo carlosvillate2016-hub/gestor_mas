@@ -34,7 +34,7 @@ const isRealInventoryItem = (it: any) => {
   return id && id !== 'null' && id !== '' && !isNaN(Number(id)) && Number(id) > 0;
 };
 
-const StatWidget = memo(({ title, value, subValue, icon: Icon, gradient, borderShadow }: any) => (
+const StatWidget = memo(({ title, value, icon: Icon, gradient, borderShadow }: any) => (
   <div className={`p-6 rounded-[2.5rem] flex flex-col justify-between min-h-[160px] relative overflow-hidden transition-all hover:scale-[1.02] border-b-4 ${gradient} ${borderShadow} shadow-xl group`}>
     <div className="absolute inset-0 bg-gradient-to-tr from-white/10 to-transparent pointer-events-none" />
     <div className="flex justify-between items-start z-10">
@@ -45,7 +45,6 @@ const StatWidget = memo(({ title, value, subValue, icon: Icon, gradient, borderS
     <div className="z-10 mt-4">
       <p className="text-[10px] font-black text-white/70 uppercase tracking-widest mb-1">{title}</p>
       <h3 className="text-xl sm:text-2xl font-black text-white tracking-tighter truncate drop-shadow-md">{value}</h3>
-      {subValue && <p className="text-[9px] font-bold text-white/60 uppercase mt-1 tracking-tighter">{subValue}</p>}
     </div>
     <Icon size={80} className="absolute -right-4 -bottom-4 opacity-5 text-white transform rotate-12" />
   </div>
@@ -74,19 +73,16 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
   const argToday = getArgentinaDateStr();
   const currentMonthStr = argToday.slice(0, 7);
 
-  const { profitChartData, registeredDays, totalVentasMes, totalComprasMes, totalProfitMes } = useMemo(() => {
+  const { profitChartData, totalVentasMes, totalComprasMes, totalProfitMes } = useMemo(() => {
     const months = Array(12).fill(0).map((_, i) => ({ 
       name: monthNames[i], 
       monthProfit: 0, 
-      lastDayWithData: 0,
       ...Object.fromEntries(Array.from({length: 31}, (_, d) => [`d${d+1}`, 0])) 
     }));
     
-    const activeDaysSet = new Set<number>();
     let vAcc = 0; 
     let cAcc = 0;
 
-    // 1. PROCESAR VENTAS (Ventas Inv. Positivo - Desc.)
     budgets.forEach(b => {
       if (b.estado === 'Anulado' || !b.fecha) return;
       const parts = b.fecha.split('-');
@@ -96,7 +92,6 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       if (mIdx >= 0 && mIdx < 12) {
         const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
         const discountFactor = 1 - (Number(b.descuento_global || 0) / 100);
-        
         const ventaNetaInv = items.reduce((acc: number, it: any) => {
           if (Number(it.cantidad) > 0) return acc + (Number(it.totalLinea) || 0);
           return acc;
@@ -104,13 +99,10 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
 
         months[mIdx][`d${dNum}`] += ventaNetaInv;
         months[mIdx].monthProfit += ventaNetaInv;
-        activeDaysSet.add(dNum);
-        if (dNum > months[mIdx].lastDayWithData) months[mIdx].lastDayWithData = dNum;
         if (b.fecha.startsWith(currentMonthStr)) vAcc += ventaNetaInv;
       }
     });
 
-    // 2. PROCESAR COMPRAS (Compras Inv. Positivo)
     orders.forEach(o => {
       if (o.estado === 'Anulado' || !o.fecha) return;
       const parts = o.fecha.split('-');
@@ -119,7 +111,6 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
 
       if (mIdx >= 0 && mIdx < 12) {
         const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
-        
         const compraNetaInv = items.reduce((acc: number, it: any) => {
           if (Number(it.cantidad) > 0) return acc + (Number(it.total_costo) || Number(it.totalLinea) || 0);
           return acc;
@@ -127,15 +118,12 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
 
         months[mIdx][`d${dNum}`] -= compraNetaInv;
         months[mIdx].monthProfit -= compraNetaInv;
-        activeDaysSet.add(dNum);
-        if (dNum > months[mIdx].lastDayWithData) months[mIdx].lastDayWithData = dNum;
         if (o.fecha.startsWith(currentMonthStr)) cAcc += compraNetaInv;
       }
     });
 
     return { 
       profitChartData: months, 
-      registeredDays: Array.from(activeDaysSet).sort((a,b) => a-b), 
       totalVentasMes: vAcc, 
       totalComprasMes: cAcc,
       totalProfitMes: vAcc - cAcc
@@ -185,33 +173,18 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
               <BarChart data={profitChartData} margin={{ top: 40, right: 10, left: 10, bottom: 20 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                 <XAxis dataKey="name" tick={{fontSize: 10, fontWeight: 900, fill: '#94a3b8'}} axisLine={false} tickLine={false} />
-                <YAxis tick={{fontSize: 9, fontWeight: 700, fill: '#94a3b8'}} axisLine={false} tickLine={false} tickFormatter={(v) => `$${v/1000}k`} />
+                <YAxis hide={true} domain={['dataMin', 'auto']} />
                 <Tooltip shared={false} content={<CustomDailyTooltip />} cursor={{ fill: 'rgba(0,0,0,0.02)' }} />
-                {registeredDays.map((d) => (
-                  <Bar key={`d${d}`} dataKey={`d${d}`} stackId="a" fill={DAY_PALETTE[d % DAY_PALETTE.length]} barSize={55}>
+                {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
+                  <Bar key={`d${d}`} dataKey={`d${d}`} stackId="a" fill={DAY_PALETTE[(d - 1) % DAY_PALETTE.length]} barSize={60}>
                     <LabelList 
                       dataKey={`d${d}`} 
                       content={(props: any) => {
-                        const { x, y, width, value, payload } = props;
-                        if (!payload || value === 0) return null;
-                        
-                        // Solo mostramos el total del mes sobre el último segmento con datos
-                        const isLastSegment = d === payload.lastDayWithData;
-                        if (!isLastSegment) return null;
-
-                        // Calculamos la posición Y del total (siempre arriba de la barra)
-                        const totalY = payload.monthProfit >= 0 ? Math.min(y, props.viewBox.y) : y;
-
+                        const { x, y, width, height, value } = props;
+                        if (!value || Math.abs(value) < 100) return null; 
                         return (
-                          <text 
-                            x={x + width/2} 
-                            y={totalY - 15} 
-                            fill="#1e293b" 
-                            textAnchor="middle" 
-                            dominantBaseline="middle" 
-                            style={{fontSize: 11, fontWeight: 900}}
-                          >
-                            {fN(payload.monthProfit)}
+                          <text x={x + width/2} y={y + height/2} fill="white" textAnchor="middle" dominantBaseline="middle" style={{fontSize: 10, fontWeight: 900}}>
+                            {d}
                           </text>
                         );
                       }} 
