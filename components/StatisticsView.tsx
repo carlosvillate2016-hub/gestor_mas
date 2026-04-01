@@ -167,10 +167,10 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
               <BarChart data={profitChartData} margin={{ top: 40, right: 10, left: 10, bottom: 20 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                 <XAxis dataKey="name" tick={{fontSize: 10, fontWeight: 900, fill: '#94a3b8'}} axisLine={false} tickLine={false} />
-                <YAxis hide={true} domain={['auto', 'auto']} />
+                <YAxis hide={true} domain={['dataMin', 'auto']} />
                 <Tooltip shared={false} content={<CustomDailyTooltip />} cursor={{ fill: 'rgba(0,0,0,0.02)' }} />
-                {/* Renderizamos del día 1 al 31 para que el 1 quede abajo en la pila */}
-                {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
+                {/* Renderizamos del día 31 al 1 para que el 1 quede abajo en pilas negativas */}
+                {Array.from({ length: 31 }, (_, i) => 31 - i).map((d) => (
                   <Bar key={`d${d}`} dataKey={`d${d}`} stackId="a" fill={DAY_PALETTE[(d - 1) % DAY_PALETTE.length]} barSize={60}>
                     <LabelList 
                       dataKey={`d${d}`} 
