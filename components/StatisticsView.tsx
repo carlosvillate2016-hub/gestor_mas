@@ -1,13 +1,11 @@
 import React, { useMemo, memo } from 'react';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, 
-  PieChart, Pie, Cell, Legend, LabelList
+  PieChart, Pie, Cell, LabelList
 } from 'recharts';
 import { 
   Users, Truck, TrendingUp, ShoppingBag, 
-  Target, Package, AlertTriangle, ChevronRight, DollarSign,
-  BarChart3, Calendar, PieChart as PieChartIcon, TrendingDown, Info,
-  ArrowUpRight, ArrowDownRight, UserPlus, Box, Clock, BarChart2
+  Target, Package, DollarSign, Calendar
 } from 'lucide-react';
 
 const DAY_PALETTE = [
@@ -31,12 +29,6 @@ const getArgentinaDateStr = () => {
   }).format(new Date());
 };
 
-/**
- * FILTRO DE INVENTARIO ESTRICTO
- * 1. Debe tener un ID numérico de catálogo (> 0)
- * 2. NO debe ser manual (ID null o string vacío)
- * 3. AHORA PERMITE NEGATIVOS (Devoluciones) para el cálculo de balance
- */
 const isRealInventoryItem = (it: any) => {
   const id = it.articleId || it.id;
   return id && id !== 'null' && id !== '' && !isNaN(Number(id)) && Number(id) > 0;
@@ -94,7 +86,6 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     let cAcc = 0;
     let maxDay = 0;
 
-    // 1. CÁLCULO DE VENTAS (Incluyendo devoluciones negativas)
     budgets.forEach(b => {
       if (b.estado === 'Anulado' || !b.fecha) return;
       const parts = b.fecha.split('-');
@@ -119,7 +110,6 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       }
     });
 
-    // 2. CÁLCULO DE COMPRAS (Incluyendo devoluciones negativas)
     orders.forEach(o => {
       if (o.estado === 'Anulado' || !o.fecha) return;
       const parts = o.fecha.split('-');
@@ -203,18 +193,17 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
                   <Bar key={`d${d}`} dataKey={`d${d}`} stackId="a" fill={DAY_PALETTE[d % DAY_PALETTE.length]} barSize={45} radius={[6, 6, 0, 0]}>
                     <LabelList 
                       dataKey={`d${d}`} 
-                      content={({x, y, width, height, value}: any) => {
+                      content={(props: any) => {
+                        const { x, y, width, height, value } = props;
+                        if (value === 0) return null;
                         const isLastDay = d === lastActiveDay;
-                        const isCurrentMonth = String(currentMonthStr).includes(monthNames.indexOf(labelNames?.[0]) || ''); // Simplificado
                         
                         return (
                           <g>
-                            {/* Número del día dentro de la barra */}
-                            {value !== 0 && height > 16 && (
+                            {height > 16 && (
                               <text x={x + width/2} y={y + height/2} fill="#fff" textAnchor="middle" dominantBaseline="middle" style={{fontSize: 9, fontWeight: 900}}>{String(d).padStart(2,'0')}</text>
                             )}
                             
-                            {/* TOTAL RENTABLE DEL MES (Solo sobre el último día) */}
                             {isLastDay && (
                               <g>
                                 <rect x={x + width/2 - 60} y={y - 30} width={120} height={22} rx={11} fill="#1e293b" />
