@@ -74,17 +74,16 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
   const argToday = getArgentinaDateStr();
   const currentMonthStr = argToday.slice(0, 7);
 
-  const { profitChartData, registeredDays, totalVentasMes, totalComprasMes, totalProfitMes, lastActiveDay } = useMemo(() => {
+  const { profitChartData, registeredDays, totalVentasMes, totalComprasMes, totalProfitMes } = useMemo(() => {
     const months = Array(12).fill(0).map((_, i) => ({ 
       name: monthNames[i], 
-      total: 0, 
+      monthProfit: 0, 
       ...Object.fromEntries(Array.from({length: 31}, (_, d) => [`d${d+1}`, 0])) 
     }));
     
     const activeDaysSet = new Set<number>();
     let vAcc = 0; 
     let cAcc = 0;
-    let maxDay = 0;
 
     budgets.forEach(b => {
       if (b.estado === 'Anulado' || !b.fecha) return;
@@ -102,11 +101,9 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         }, 0) * discountFactor;
 
         months[mIdx][`d${dNum}`] += ventaNetaInv;
+        months[mIdx].monthProfit += ventaNetaInv;
         if (Math.abs(ventaNetaInv) > 0) activeDaysSet.add(dNum);
-        if (b.fecha.startsWith(currentMonthStr)) {
-          vAcc += ventaNetaInv;
-          if (dNum > maxDay) maxDay = dNum;
-        }
+        if (b.fecha.startsWith(currentMonthStr)) vAcc += ventaNetaInv;
       }
     });
 
@@ -125,11 +122,9 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         }, 0);
 
         months[mIdx][`d${dNum}`] -= compraNetaInv;
+        months[mIdx].monthProfit -= compraNetaInv;
         if (Math.abs(compraNetaInv) > 0) activeDaysSet.add(dNum);
-        if (o.fecha.startsWith(currentMonthStr)) {
-          cAcc += compraNetaInv;
-          if (dNum > maxDay) maxDay = dNum;
-        }
+        if (o.fecha.startsWith(currentMonthStr)) cAcc += compraNetaInv;
       }
     });
 
@@ -138,8 +133,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       registeredDays: Array.from(activeDaysSet).sort((a,b) => a-b), 
       totalVentasMes: vAcc, 
       totalComprasMes: cAcc,
-      totalProfitMes: vAcc - cAcc,
-      lastActiveDay: maxDay
+      totalProfitMes: vAcc - cAcc
     };
   }, [budgets, orders, currentMonthStr]);
 
@@ -184,33 +178,36 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         <div className="h-[450px] lg:h-[600px] w-full overflow-x-auto scrollbar-hide">
           <div style={{ minWidth: '900px', height: '100%' }}>
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={profitChartData} margin={{ top: 40, right: 10, left: 0, bottom: 20 }}>
+              <BarChart data={profitChartData} margin={{ top: 50, right: 10, left: 0, bottom: 20 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                 <XAxis dataKey="name" tick={{fontSize: 10, fontWeight: 900, fill: '#94a3b8'}} />
                 <YAxis hide={true} />
                 <Tooltip shared={false} content={<CustomDailyTooltip />} cursor={{ fill: 'rgba(0,0,0,0.02)', radius: 24 }} />
                 {registeredDays.map((d) => (
-                  <Bar key={`d${d}`} dataKey={`d${d}`} stackId="a" fill={DAY_PALETTE[d % DAY_PALETTE.length]} barSize={45} radius={[6, 6, 0, 0]}>
+                  <Bar key={`d${d}`} dataKey={`d${d}`} stackId="a" fill={DAY_PALETTE[d % DAY_PALETTE.length]} barSize={45} radius={[4, 4, 0, 0]}>
                     <LabelList 
                       dataKey={`d${d}`} 
                       content={(props: any) => {
-                        const { x, y, width, height, value } = props;
+                        const { x, y, width, height, value, payload } = props;
                         if (value === 0) return null;
-                        const isLastDay = d === lastActiveDay;
                         
+                        // Detectamos si este segmento d es el superior del stack para este mes
+                        const activeDaysInMonth = registeredDays.filter(day => (payload[`d${day}`] || 0) !== 0);
+                        const isTopSegment = d === activeDaysInMonth[activeDaysInMonth.length - 1];
+
                         return (
                           <g>
                             {height > 16 && (
-                              <text x={x + width/2} y={y + height/2} fill="#fff" textAnchor="middle" dominantBaseline="middle" style={{fontSize: 9, fontWeight: 900}}>{String(d).padStart(2,'0')}</text>
+                              <text x={x + width/2} y={y + height/2} fill="#fff" textAnchor="middle" dominantBaseline="middle" style={{fontSize: 8, fontWeight: 900}}>{String(d).padStart(2,'0')}</text>
                             )}
                             
-                            {isLastDay && (
+                            {isTopSegment && (
                               <g>
-                                <rect x={x + width/2 - 60} y={y - 30} width={120} height={22} rx={11} fill="#1e293b" />
-                                <text x={x + width/2} y={y - 15} fill="#fbbf24" textAnchor="middle" dominantBaseline="middle" style={{fontSize: 10, fontWeight: 900}}>
-                                  $ {fN(totalProfitMes)}
+                                <rect x={x + width/2 - 60} y={y - 35} width={120} height={24} rx={12} fill="#1e293b" />
+                                <text x={x + width/2} y={y - 20} fill="#fbbf24" textAnchor="middle" dominantBaseline="middle" style={{fontSize: 10, fontWeight: 900}}>
+                                  $ {fN(payload.monthProfit)}
                                 </text>
-                                <path d={`M ${x + width/2} ${y - 8} L ${x + width/2 - 4} ${y - 2} L ${x + width/2 + 4} ${y - 2} Z`} fill="#1e293b" />
+                                <path d={`M ${x + width/2} ${y - 11} L ${x + width/2 - 4} ${y - 5} L ${x + width/2 + 4} ${y - 5} Z`} fill="#1e293b" />
                               </g>
                             )}
                           </g>
