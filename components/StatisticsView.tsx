@@ -173,15 +173,17 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
               <BarChart data={profitChartData} margin={{ top: 40, right: 10, left: 10, bottom: 20 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                 <XAxis dataKey="name" tick={{fontSize: 10, fontWeight: 900, fill: '#94a3b8'}} axisLine={false} tickLine={false} />
-                <YAxis hide={true} domain={['dataMin', 'auto']} />
+                <YAxis hide={true} domain={[0, 'auto']} />
                 <Tooltip shared={false} content={<CustomDailyTooltip />} cursor={{ fill: 'rgba(0,0,0,0.02)' }} />
+                {/* Renderizamos del día 1 al 31 para que el 1 quede abajo pegado al eje X */}
                 {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
                   <Bar key={`d${d}`} dataKey={`d${d}`} stackId="a" fill={DAY_PALETTE[(d - 1) % DAY_PALETTE.length]} barSize={60}>
                     <LabelList 
                       dataKey={`d${d}`} 
                       content={(props: any) => {
                         const { x, y, width, height, value } = props;
-                        if (!value || Math.abs(value) < 10) return null; 
+                        // Solo mostramos el número si el segmento tiene valor (actividad ese día)
+                        if (!value || Math.abs(value) < 1) return null; 
                         return (
                           <text x={x + width/2} y={y + height/2} fill="white" textAnchor="middle" dominantBaseline="middle" style={{fontSize: 10, fontWeight: 900}}>
                             {d}
