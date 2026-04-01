@@ -81,7 +81,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     return filtered.sort((a, b) => (a.descripcion || "").localeCompare(b.descripcion || ""));
   }, [articles, formData.proveedor]);
 
-  // Manejar el cambio de producto para inicializar pre-selección
   useEffect(() => {
     if (selectedArtId === 'manual_blank') {
       setPreSelection({ bultos: 1, qty: 1, cost: 0 });
@@ -222,7 +221,11 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     } else {
       const art = artMap.get(selectedArtId);
       if (!art) return;
-      existingIdx = items.findIndex(it => (it.articleId && String(it.articleId) === String(selectedArtId)) && Number(it.costo_unitario) === newCost);
+      
+      // SOLO MERGEAR SI LA CANTIDAD ES POSITIVA. SI ES NEGATIVA (DEVOLUCIÓN), DUPLICAR LÍNEA.
+      if (newQty > 0) {
+        existingIdx = items.findIndex(it => (it.articleId && String(it.articleId) === String(selectedArtId)) && Number(it.costo_unitario) === newCost && Number(it.cantidad) > 0);
+      }
       
       if (existingIdx === -1) {
         newItem = { articleId: art.id, descripcion: art.descripcion, cantidad: newQty, bultos: newBultos, costo_unitario: newCost, total_costo: Math.round(newQty * newCost * 100) / 100, categoria: (art.categoria || 'S/C').toUpperCase(), isManual: true };
@@ -239,7 +242,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       it.total_costo = Math.round(it.cantidad * Number(it.costo_unitario) * 100) / 100;
       newItems[existingIdx] = it;
       setItems(newItems);
-      addToast("Artículo duplicado: se sumaron cantidades");
+      addToast("Artículo existente: se sumaron cantidades");
     } else if (newItem) { 
       setItems(prev => [...prev, newItem]); 
     }
@@ -344,7 +347,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
               </div>
             </div>
 
-            {/* PANEL DE EDICIÓN PREVIA */}
             {selectedArtId && (
               <div className="grid grid-cols-3 gap-3 pt-4 border-t border-white/10 animate-m3-sheet">
                  <div className="space-y-1.5">
@@ -365,16 +367,19 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
           <div className="space-y-2 pb-32">
             {items.map((it, idx) => (
-              <div key={it.articleId || idx} draggable={!isLocked} onDragStart={() => handleDragStart(idx)} onDragOver={(e) => handleDragOver(e, idx)} onDragEnd={handleDragEnd} className={`bg-white p-3 lg:px-6 lg:py-2 rounded-2xl shadow-sm border flex flex-col lg:flex-row items-center gap-3 transition-all ${draggedIndex === idx ? 'opacity-30 scale-95 border-emerald-500' : 'border-black/5 hover:border-emerald-200'}`}>
+              <div key={it.articleId || idx} draggable={!isLocked} onDragStart={() => handleDragStart(idx)} onDragOver={(e) => handleDragOver(e, idx)} onDragEnd={handleDragEnd} className={`bg-white p-3 lg:px-6 lg:py-2 rounded-2xl shadow-sm border flex flex-col lg:flex-row items-center gap-3 transition-all ${draggedIndex === idx ? 'opacity-30 scale-95 border-emerald-500' : 'border-black/5 hover:border-emerald-200'} ${Number(it.cantidad) < 0 ? 'bg-rose-50 border-rose-100' : ''}`}>
                 <div className="flex flex-1 items-center gap-3 min-w-0 w-full">
                     <GripVertical size={20} className="text-slate-300 cursor-grab shrink-0" />
-                    <textarea value={it.descripcion} onChange={e => updateItem(idx, 'descripcion', e.target.value)} disabled={isLocked} rows={1} className="w-full font-black text-xs lg:text-sm uppercase bg-transparent outline-none text-slate-800 resize-none py-1" />
+                    <div className="flex items-center gap-2 flex-1">
+                      {Number(it.cantidad) < 0 && <AlertTriangle size={14} className="text-rose-500 shrink-0" />}
+                      <textarea value={it.descripcion} onChange={e => updateItem(idx, 'descripcion', e.target.value)} disabled={isLocked} rows={1} className="w-full font-black text-xs lg:text-sm uppercase bg-transparent outline-none text-slate-800 resize-none py-1" />
+                    </div>
                 </div>
                 <div className="flex flex-wrap lg:flex-nowrap items-center justify-between lg:justify-end gap-2 lg:gap-4 w-full lg:w-auto shrink-0">
-                    <div className="flex items-center gap-1 w-[48%] lg:w-16"><span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Bult:</span><input type="text" value={it.bultos} onChange={e => updateItem(idx, 'bultos', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" /></div>
-                    <div className="flex items-center gap-1 w-[48%] lg:w-16"><span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Unid:</span><input type="text" value={it.cantidad} onChange={e => updateItem(idx, 'cantidad', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" /></div>
+                    <div className="flex items-center gap-1 w-[48%] lg:w-16"><span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Bult:</span><input type="text" value={it.bultos} onChange={e => updateItem(idx, 'bultos', e.target.value)} disabled={isLocked} className={`w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none ${Number(it.bultos) < 0 ? 'text-rose-600' : ''}`} /></div>
+                    <div className="flex items-center gap-1 w-[48%] lg:w-16"><span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Unid:</span><input type="text" value={it.cantidad} onChange={e => updateItem(idx, 'cantidad', e.target.value)} disabled={isLocked} className={`w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none ${Number(it.cantidad) < 0 ? 'text-rose-600' : ''}`} /></div>
                     <div className="flex items-center gap-1 w-[48%] lg:w-24"><span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Costo:</span><input type="number" value={it.costo_unitario} onChange={e => updateItem(idx, 'costo_unitario', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" /></div>
-                    <div className="w-[48%] lg:w-28 text-right pr-2"><p className="font-black text-xs lg:text-sm text-emerald-700">$ {fN(Number(it.total_costo))}</p></div>
+                    <div className="w-[48%] lg:w-28 text-right pr-2"><p className={`font-black text-xs lg:text-sm ${Number(it.total_costo) < 0 ? 'text-rose-700' : 'text-emerald-700'}`}>$ {fN(Number(it.total_costo))}</p></div>
                     <button onClick={() => { setItems(items.filter((_, i) => i !== idx)); setIsDirty(true); }} disabled={isLocked} className="p-2 text-rose-300 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-all shrink-0"><Trash2 size={16} /></button>
                 </div>
               </div>
@@ -383,9 +388,9 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
         </div>
 
         <footer className="shrink-0 px-6 py-6 bg-white border-t flex flex-col md:flex-row items-center justify-between gap-6 shadow-2xl z-[110]">
-            <div className="bg-emerald-50 px-8 py-4 rounded-[2rem] border border-emerald-100 w-full md:w-auto text-center flex flex-col items-center">
-              <span className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-1">Monto Total de Operación</span>
-              <h3 className="text-2xl font-black text-slate-900 tracking-tighter">$ {fN(formData.total)}</h3>
+            <div className={`px-8 py-4 rounded-[2rem] border w-full md:w-auto text-center flex flex-col items-center ${formData.total < 0 ? 'bg-rose-50 border-rose-100' : 'bg-emerald-50 border-emerald-100'}`}>
+              <span className={`text-[10px] font-black uppercase tracking-widest mb-1 ${formData.total < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>Monto Total de Operación</span>
+              <h3 className={`text-2xl font-black tracking-tighter ${formData.total < 0 ? 'text-rose-700' : 'text-slate-900'}`}>$ {fN(formData.total)}</h3>
             </div>
             {!isLocked && (
               <button onClick={() => handleLocalSave()} disabled={isSaving || items.length === 0 || (!isDirty && !isLocked)} className="w-full md:w-auto px-16 py-6 bg-slate-900 text-emerald-400 rounded-[2rem] font-black text-xs uppercase tracking-[0.2em] flex items-center justify-center gap-4 shadow-2xl active:scale-95 transition-all">
