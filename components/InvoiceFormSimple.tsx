@@ -57,7 +57,7 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
   const [items, setItems] = useState<any[]>([]);
   const [selection, setSelection] = useState<any>({ id: '', bultos: '', qty: 1, price: 0, disc: 0 });
 
-  const isLocked = useMemo(() => initialData?.estado === 'Cobrado' || initialData?.estado === 'Pagado', [initialData]);
+  const isLocked = useMemo(() => initialData?.estado === 'Cobrado' || initialData?.estado === 'Pagado' || initialData?.estado === 'Saldo Pasado', [initialData]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {

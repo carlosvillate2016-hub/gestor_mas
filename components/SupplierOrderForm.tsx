@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { 
-  X, Trash2, ShoppingCart, Save, Loader2, ListFilter, GripVertical, Package, Wallet, ArrowRight, CheckCircle2, DollarSign, Search
+  X, Trash2, ShoppingCart, Save, Loader2, ListFilter, GripVertical, Package, Wallet, ArrowRight, CheckCircle2, DollarSign, Search, XCircle, AlertTriangle
 } from 'lucide-react';
 
 const getLocalDate = () => {
@@ -11,7 +11,6 @@ const getLocalDate = () => {
 
 const fN = (val: number) => val.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-// MAPEO DE JERARQUÍA ESTRICTA SEGÚN PROTOCOLO SOLICITADO
 const CATEGORY_HIERARCHY = [
   { keywords: ['CAMISETA'], label: 'CAMISETAS' },
   { keywords: ['CAMISETA CIUDAD'], label: 'CAMISETAS CIUDAD' },
@@ -58,6 +57,9 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const [isDirty, setIsDirty] = useState(false);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   
+  // MODALES DE ESTADO
+  const [pendingStatus, setPendingStatus] = useState<string | null>(null);
+  
   const [providerSearch, setProviderSearch] = useState('');
   const [showProviderResults, setShowProviderResults] = useState(false);
   const providerSearchRef = useRef<HTMLDivElement>(null);
@@ -80,48 +82,28 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     return filtered.sort((a, b) => (a.descripcion || "").localeCompare(b.descripcion || ""));
   }, [articles, formData.proveedor]);
 
-  // MOTOR DE ORDENAMIENTO ESTRICTO POR CATEGORÍAS Y BLOQUES
   const sortItems = useCallback((list: any[]) => {
-    // Agregamos un índice original para garantizar estabilidad en el ordenamiento
     const itemsWithOrder = list.map((it, idx) => ({ ...it, originalIdx: idx }));
-
     return itemsWithOrder.sort((a, b) => {
       const descA = String(a.descripcion || '').toUpperCase().trim();
       const descB = String(b.descripcion || '').toUpperCase().trim();
       const cantA = Number(a.cantidad || 0);
       const cantB = Number(b.cantidad || 0);
-
       const getBlockAndRank = (desc: string, cant: number) => {
-        // 1. PRIORIDAD MÁXIMA: SALDO / ANTERIOR (Bloque 0)
         if (desc.includes('SALDO') || desc.includes('ANTERIOR')) return { block: 0, rank: 0 };
-        
-        // 2. PRIORIDADES FINALES (Bloques 2, 3, 4)
-        if (cant < 0) return { block: 4, rank: 0 }; // Negativos al final
+        if (cant < 0) return { block: 4, rank: 0 };
         if (desc.includes('DEVOLUCION')) return { block: 3, rank: 0 };
         if (desc.includes('ENTREGA') || desc.includes('TRANSFERENCIA')) return { block: 2, rank: 0 };
-
-        // 3. CUERPO CENTRAL (Bloque 1: Categorías)
-        // Buscamos la categoría más específica primero (ej: "CAMISETA CIUDAD" antes que "CAMISETA")
         for (let i = 0; i < CATEGORY_HIERARCHY.length; i++) {
           const category = CATEGORY_HIERARCHY[i];
-          if (category.keywords.some(k => desc.startsWith(k))) {
-            return { block: 1, rank: i };
-          }
+          if (category.keywords.some(k => desc.startsWith(k))) return { block: 1, rank: i };
         }
-
-        return { block: 1, rank: 999 }; // Sin categoría reconocida
+        return { block: 1, rank: 999 };
       };
-
       const posA = getBlockAndRank(descA, cantA);
       const posB = getBlockAndRank(descB, cantB);
-
-      // Comparar por bloque (0 a 4)
       if (posA.block !== posB.block) return posA.block - posB.block;
-
-      // Dentro del bloque central (Categorías), comparar por el rank de la jerarquía
       if (posA.block === 1 && posA.rank !== posB.rank) return posA.rank - posB.rank;
-
-      // Si están en la misma categoría o bloque, conservar el orden original de carga
       return a.originalIdx - b.originalIdx;
     });
   }, []);
@@ -154,15 +136,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const mapped = loadedItems.map((it: any) => {
         const art = it.articleId ? artMap.get(String(it.articleId)) : null;
         const costoCorrecto = (it.costo_unitario !== undefined && it.costo_unitario !== null) ? Number(it.costo_unitario) : Number(art?.costo || 0);
-        return {
-          ...it,
-          articleId: it.articleId || it.id || null,
-          costo_unitario: costoCorrecto,
-          total_costo: Math.round(Number(it.cantidad || 0) * costoCorrecto * 100) / 100,
-          cantidad: Number(it.cantidad || 0),
-          bultos: (it.bultos === 0 || it.bultos === '0') ? '0' : (it.bultos || ''),
-          categoria: it.categoria || art?.categoria || 'S/C'
-        };
+        return { ...it, articleId: it.articleId || it.id || null, costo_unitario: costoCorrecto, total_costo: Math.round(Number(it.cantidad || 0) * costoCorrecto * 100) / 100, cantidad: Number(it.cantidad || 0), bultos: (it.bultos === 0 || it.bultos === '0') ? '0' : (it.bultos || ''), categoria: it.categoria || art?.categoria || 'S/C' };
       });
       setItems(mapped);
       setIsDirty(false);
@@ -176,9 +150,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (providerSearchRef.current && !providerSearchRef.current.contains(event.target as Node)) {
-        setShowProviderResults(false);
-      }
+      if (providerSearchRef.current && !providerSearchRef.current.contains(event.target as Node)) setShowProviderResults(false);
     };
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
@@ -206,37 +178,20 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
   const handleAddItem = () => {
     if (!selectedArtId || isLocked) return;
-    
     let existingIdx = -1;
     let newItem: any = null;
-
     if (selectedArtId === 'manual_blank') {
       newItem = { articleId: null, descripcion: 'NUEVO ÍTEM MANUAL...', cantidad: 1, bultos: 1, costo_unitario: 0, total_costo: 0, categoria: 'MANUAL', isManual: true };
     } else {
       const art = artMap.get(selectedArtId);
       if (!art) return;
-      
-      existingIdx = items.findIndex(it => 
-        (it.articleId && String(it.articleId) === String(selectedArtId)) ||
-        (!it.articleId && String(it.descripcion).trim().toUpperCase() === String(art.descripcion).trim().toUpperCase())
-      );
-
+      existingIdx = items.findIndex(it => (it.articleId && String(it.articleId) === String(selectedArtId)) || (!it.articleId && String(it.descripcion).trim().toUpperCase() === String(art.descripcion).trim().toUpperCase()));
       if (existingIdx === -1) {
         const ub = Number(art.unidad_bulto || 1);
         const cost = Number(art.costo || 0);
-        newItem = { 
-          articleId: art.id, 
-          descripcion: art.descripcion, 
-          cantidad: ub, 
-          bultos: 1, 
-          costo_unitario: cost, 
-          total_costo: Math.round(ub * cost * 100) / 100, 
-          categoria: (art.categoria || 'S/C').toUpperCase(), 
-          isManual: true 
-        };
+        newItem = { articleId: art.id, descripcion: art.descripcion, cantidad: ub, bultos: 1, costo_unitario: cost, total_costo: Math.round(ub * cost * 100) / 100, categoria: (art.categoria || 'S/C').toUpperCase(), isManual: true };
       }
     }
-
     if (existingIdx > -1) {
       const newItems = [...items];
       const it = { ...newItems[existingIdx] };
@@ -248,10 +203,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       newItems[existingIdx] = it;
       setItems(newItems);
       addToast("Artículo duplicado: se sumaron cantidades");
-    } else if (newItem) {
-      setItems(prev => [...prev, newItem]);
-    }
-    
+    } else if (newItem) { setItems(prev => [...prev, newItem]); }
     setSelectedArtId('');
     setIsDirty(true);
   };
@@ -278,12 +230,23 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     setIsDirty(true);
   };
 
-  const handleLocalSave = async () => {
+  const handleLocalSave = async (finalStatus?: string) => {
     if (!formData.proveedor) { addToast("Seleccione un proveedor", "error"); return; }
     if (items.length === 0) { addToast("Añada productos", "error"); return; }
+    const statusToSave = finalStatus || formData.estado;
     setIsSaving(true);
-    try { await onSave({ ...formData, items, total: formData.total }); onCancel(); }
+    try { await onSave({ ...formData, items, total: formData.total, estado: statusToSave }); onCancel(); }
     catch (e) { console.error(e); setIsSaving(false); }
+  };
+
+  const handleStatusChange = (val: string) => {
+    if (isLocked) return;
+    if (val === 'Pagado' || val === 'Saldo Pasado') {
+      setPendingStatus(val);
+    } else {
+      setFormData({...formData, estado: val});
+      setIsDirty(true);
+    }
   };
 
   return (
@@ -317,7 +280,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
             </div>
             <div className="space-y-1">
               <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block">Estado del Pago</label>
-              <select value={formData.estado} onChange={e => { setFormData({...formData, estado: e.target.value}); setIsDirty(true); }} disabled={isLocked} className="w-full px-4 py-3 bg-white border-2 border-emerald-100 rounded-xl font-black text-xs outline-none">
+              <select value={formData.estado} onChange={e => handleStatusChange(e.target.value)} disabled={isLocked} className="w-full px-4 py-3 bg-white border-2 border-emerald-100 rounded-xl font-black text-xs outline-none">
                 <option value="A Pagar">A Pagar</option>
                 <option value="Parcial">Parcial</option>
                 <option value="Pagado">Pagado</option>
@@ -344,15 +307,15 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
           <div className="space-y-2 pb-32">
             {items.map((it, idx) => (
-              <div key={it.articleId || idx} draggable={true} onDragStart={() => handleDragStart(idx)} onDragOver={(e) => handleDragOver(e, idx)} onDragEnd={handleDragEnd} className={`bg-white p-3 lg:px-6 lg:py-2 rounded-2xl shadow-sm border flex flex-col lg:flex-row items-center gap-3 transition-all ${draggedIndex === idx ? 'opacity-30 scale-95 border-emerald-500' : 'border-black/5 hover:border-emerald-200'}`}>
-                <div className="flex flex-1 items-center gap-3 min-w-0">
+              <div key={it.articleId || idx} draggable={!isLocked} onDragStart={() => handleDragStart(idx)} onDragOver={(e) => handleDragOver(e, idx)} onDragEnd={handleDragEnd} className={`bg-white p-3 lg:px-6 lg:py-2 rounded-2xl shadow-sm border flex flex-col lg:flex-row items-center gap-3 transition-all ${draggedIndex === idx ? 'opacity-30 scale-95 border-emerald-500' : 'border-black/5 hover:border-emerald-200'}`}>
+                <div className="flex flex-1 items-center gap-3 min-w-0 w-full">
                     <GripVertical size={20} className="text-slate-300 cursor-grab shrink-0" />
                     <textarea value={it.descripcion} onChange={e => updateItem(idx, 'descripcion', e.target.value)} disabled={isLocked} rows={1} className="w-full font-black text-xs lg:text-sm uppercase bg-transparent outline-none text-slate-800 resize-none py-1" />
                 </div>
                 <div className="flex flex-wrap lg:flex-nowrap items-center justify-between lg:justify-end gap-2 lg:gap-4 w-full lg:w-auto shrink-0">
-                    <div className="flex items-center gap-1 w-[48%] lg:w-16"><span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Bult:</span><input type="text" value={it.bultos} onChange={e => updateItem(idx, 'bultos', e.target.value)} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" /></div>
-                    <div className="flex items-center gap-1 w-[48%] lg:w-16"><span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Unid:</span><input type="text" value={it.cantidad} onChange={e => updateItem(idx, 'cantidad', e.target.value)} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" /></div>
-                    <div className="flex items-center gap-1 w-[48%] lg:w-24"><span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Costo:</span><input type="number" value={it.costo_unitario} onChange={e => updateItem(idx, 'costo_unitario', e.target.value)} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" /></div>
+                    <div className="flex items-center gap-1 w-[48%] lg:w-16"><span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Bult:</span><input type="text" value={it.bultos} onChange={e => updateItem(idx, 'bultos', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" /></div>
+                    <div className="flex items-center gap-1 w-[48%] lg:w-16"><span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Unid:</span><input type="text" value={it.cantidad} onChange={e => updateItem(idx, 'cantidad', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" /></div>
+                    <div className="flex items-center gap-1 w-[48%] lg:w-24"><span className="lg:hidden text-[8px] font-black text-slate-400 uppercase">Costo:</span><input type="number" value={it.costo_unitario} onChange={e => updateItem(idx, 'costo_unitario', e.target.value)} disabled={isLocked} className="w-full text-center font-black text-xs bg-slate-50 lg:bg-transparent p-1.5 lg:p-0 rounded-md outline-none" /></div>
                     <div className="w-[48%] lg:w-28 text-right pr-2"><p className="font-black text-xs lg:text-sm text-emerald-700">$ {fN(Number(it.total_costo))}</p></div>
                     <button onClick={() => { setItems(items.filter((_, i) => i !== idx)); setIsDirty(true); }} disabled={isLocked} className="p-2 text-rose-300 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-all shrink-0"><Trash2 size={16} /></button>
                 </div>
@@ -367,12 +330,44 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
               <h3 className="text-2xl font-black text-slate-900 tracking-tighter">$ {fN(formData.total)}</h3>
             </div>
             {!isLocked && (
-              <button onClick={handleLocalSave} disabled={isSaving || items.length === 0 || !isDirty} className="w-full md:w-auto px-16 py-6 bg-slate-900 text-emerald-400 rounded-[2rem] font-black text-xs uppercase tracking-[0.2em] flex items-center justify-center gap-4 shadow-2xl active:scale-95 transition-all">
+              <button onClick={() => handleLocalSave()} disabled={isSaving || items.length === 0 || (!isDirty && !isLocked)} className="w-full md:w-auto px-16 py-6 bg-slate-900 text-emerald-400 rounded-[2rem] font-black text-xs uppercase tracking-[0.2em] flex items-center justify-center gap-4 shadow-2xl active:scale-95 transition-all">
                 {isSaving ? <Loader2 className="animate-spin" size={20} /> : <Save size={20} />} Guardar Pedido
               </button>
             )}
         </footer>
       </div>
+
+      {pendingStatus && (
+        <div className="fixed inset-0 z-[10000] bg-black/60 backdrop-blur-md flex items-center justify-center p-4 animate-m3-sheet">
+          <div className="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-lg overflow-hidden border-4 border-emerald-600">
+            <div className="p-10 flex flex-col items-center text-center">
+              <div className="w-20 h-20 bg-emerald-50 text-emerald-600 rounded-[2rem] flex items-center justify-center mb-6 shadow-xl border-2 border-emerald-100">
+                {pendingStatus === 'Pagado' ? <DollarSign size={40} /> : <AlertTriangle size={40} />}
+              </div>
+              <h3 className="text-xl font-black text-emerald-700 uppercase tracking-tighter mb-4">¿Confirmar Estado {pendingStatus}?</h3>
+              <p className="text-slate-600 font-bold mb-10 leading-relaxed text-sm uppercase">
+                DESEA CAMBIAR EL ESTADO DE ESTE PEDIDO A {pendingStatus.toUpperCase()} POR UN VALOR DE $ {fN(formData.total)}. AL CONFIRMAR, SE GUARDARÁ COMO FINALIZADA.
+              </p>
+              <div className="flex gap-4 w-full">
+                <button 
+                  onClick={() => { const status = pendingStatus; setPendingStatus(null); handleLocalSave(status); }} 
+                  className="flex-1 py-4 bg-emerald-600 text-white font-black rounded-2xl hover:bg-emerald-700 transition-all shadow-xl active:scale-95 uppercase text-xs tracking-widest flex items-center justify-center gap-2"
+                >
+                  <CheckCircle2 size={16} />
+                  ACEPTAR
+                </button>
+                <button 
+                  onClick={() => setPendingStatus(null)} 
+                  className="flex-1 py-4 bg-slate-100 text-slate-500 font-black rounded-2xl hover:bg-slate-200 transition-all active:scale-95 uppercase text-xs tracking-widest flex items-center justify-center gap-2"
+                >
+                  <XCircle size={16} />
+                  CANCELAR
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
