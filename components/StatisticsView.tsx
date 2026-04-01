@@ -52,15 +52,20 @@ const StatWidget = memo(({ title, value, icon: Icon, gradient, borderShadow }: a
 
 const CustomDailyTooltip = ({ active, payload, label }: any) => {
   if (active && payload && payload.length) {
-    const item = payload[0];
-    const dayNum = item.dataKey.replace('d', '');
+    // Buscamos el primer payload que tenga un valor real (no el visual)
+    const realData = payload.find((p: any) => p.payload[`${p.dataKey}_real`] !== undefined);
+    if (!realData) return null;
+    
+    const dayNum = realData.dataKey.replace('d', '');
+    const realValue = realData.payload[`${realData.dataKey}_real`];
+
     return (
       <div className="bg-white p-4 rounded-2xl shadow-2xl border border-black/5 flex flex-col items-center gap-2 animate-m3-sheet">
-        <div className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-black text-sm shadow-lg" style={{ backgroundColor: item.color || item.fill }}>{dayNum}</div>
+        <div className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-black text-sm shadow-lg" style={{ backgroundColor: realData.color || realData.fill }}>{dayNum}</div>
         <div className="text-center">
             <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">{label}</p>
-            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Ganancia del Día</p>
-            <p className="text-sm font-black text-slate-800">$ {fN(Number(item.value))}</p>
+            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Ganancia Real</p>
+            <p className="text-sm font-black text-slate-800">$ {fN(Number(realValue))}</p>
         </div>
       </div>
     );
@@ -77,14 +82,14 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     const months = Array(12).fill(0).map((_, i) => ({ 
       name: monthNames[i], 
       monthProfit: 0, 
-      ...Object.fromEntries(Array.from({length: 31}, (_, d) => [`d${d+1}`, 0])) 
+      // Inicializamos valores reales y visuales
+      ...Object.fromEntries(Array.from({length: 31}, (_, d) => [`d${d+1}`, 0])),
+      ...Object.fromEntries(Array.from({length: 31}, (_, d) => [`d${d+1}_real`, 0]))
     }));
     
     let vAcc = 0; 
-    let cAcc = 0;
     let pAcc = 0;
 
-    // 1. Calcular Ventas y Rentabilidad Real (Venta - Costo)
     budgets.forEach(b => {
       if (b.estado === 'Anulado' || !b.fecha) return;
       const parts = b.fecha.split('-');
@@ -95,47 +100,44 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
         const discountFactor = 1 - (Number(b.descuento_global || 0) / 100);
         
-        let dailyVenta = 0;
         let dailyProfit = 0;
-
         items.forEach((it: any) => {
           const subtotalItem = (Number(it.totalLinea) || 0) * discountFactor;
-          dailyVenta += subtotalItem;
-
-          // Calcular ganancia real buscando el costo del artículo
           const art = articles.find((a: any) => String(a.id) === String(it.articleId));
           const costoUnitario = Number(art?.costo || 0);
-          const gananciaItem = subtotalItem - (costoUnitario * Number(it.cantidad || 0));
-          dailyProfit += gananciaItem;
+          dailyProfit += subtotalItem - (costoUnitario * Number(it.cantidad || 0));
         });
 
-        months[mIdx][`d${dNum}`] += dailyProfit;
+        months[mIdx][`d${dNum}_real`] += dailyProfit;
         months[mIdx].monthProfit += dailyProfit;
         
         if (b.fecha.startsWith(currentMonthStr)) {
-          vAcc += dailyVenta;
           pAcc += dailyProfit;
+          vAcc += items.reduce((acc: number, it: any) => acc + (Number(it.totalLinea) || 0), 0) * discountFactor;
         }
       }
     });
 
-    // 2. Calcular Compras (Inversión de Stock)
-    orders.forEach(o => {
-      if (o.estado === 'Anulado' || !o.fecha) return;
-      if (o.fecha.startsWith(currentMonthStr)) {
-        const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
-        const compraTotal = items.reduce((acc: number, it: any) => acc + (Number(it.total_costo) || Number(it.totalLinea) || 0), 0);
-        cAcc += compraTotal;
+    // Normalización visual: Si un día tiene ganancia, le damos un peso visual para que los sectores sean "casi iguales"
+    months.forEach(m => {
+      for (let d = 1; d <= 31; d++) {
+        const real = m[`d${d}_real`];
+        if (real > 0) {
+          // Usamos una escala amortiguada para que se vean casi iguales pero mantengan una mínima jerarquía
+          m[`d${d}`] = 10 + Math.log10(real + 1); 
+        } else {
+          m[`d${d}`] = 0;
+        }
       }
     });
 
     return { 
       profitChartData: months, 
       totalVentasMes: vAcc, 
-      totalComprasMes: cAcc,
-      totalProfitMes: pAcc // Ahora muestra la ganancia real acumulada
+      totalComprasMes: 0, // No restamos compras de la rentabilidad de ventas
+      totalProfitMes: pAcc 
     };
-  }, [budgets, orders, articles, currentMonthStr]);
+  }, [budgets, articles, currentMonthStr]);
 
   const articleStats = useMemo(() => {
     const pMap = new Map(), vMap = new Map();
@@ -171,25 +173,32 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
             <div className="p-3 bg-emerald-50 rounded-2xl text-emerald-600 shadow-sm"><Calendar size={24} /></div>
             <div>
                 <h3 className="font-black text-slate-800 uppercase tracking-[0.2em]">Balance de Rentabilidad Diaria</h3>
-                <p className="text-[8px] font-black text-emerald-600 uppercase tracking-widest">Fórmula: Σ (Precio Venta - Costo) * Cantidad</p>
+                <p className="text-[8px] font-black text-emerald-600 uppercase tracking-widest">Visualización Proporcional por Día (Día 1 en la base)</p>
             </div>
         </div>
         <div className="h-[450px] lg:h-[600px] w-full overflow-x-auto scrollbar-hide">
           <div style={{ minWidth: '900px', height: '100%' }}>
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={profitChartData} margin={{ top: 40, right: 10, left: 10, bottom: 20 }}>
+              <BarChart data={profitChartData} margin={{ top: 20, right: 10, left: 10, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="name" tick={{fontSize: 10, fontWeight: 900, fill: '#94a3b8'}} axisLine={false} tickLine={false} />
+                <XAxis 
+                  dataKey="name" 
+                  tick={{fontSize: 10, fontWeight: 900, fill: '#94a3b8'}} 
+                  axisLine={false} 
+                  tickLine={false}
+                  dy={10}
+                />
                 <YAxis hide={true} domain={[0, 'auto']} />
                 <Tooltip shared={false} content={<CustomDailyTooltip />} cursor={{ fill: 'rgba(0,0,0,0.02)' }} />
+                
                 {/* Renderizamos del día 1 al 31 para que el 1 quede abajo pegado al eje X */}
                 {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
-                  <Bar key={`d${d}`} dataKey={`d${d}`} stackId="a" fill={DAY_PALETTE[(d - 1) % DAY_PALETTE.length]} barSize={60}>
+                  <Bar key={`d${d}`} dataKey={`d${d}`} stackId="a" fill={DAY_PALETTE[(d - 1) % DAY_PALETTE.length]} barSize={65}>
                     <LabelList 
                       dataKey={`d${d}`} 
                       content={(props: any) => {
                         const { x, y, width, height, value } = props;
-                        if (!value || Math.abs(value) < 1) return null; 
+                        if (!value || value < 1) return null; 
                         return (
                           <text x={x + width/2} y={y + height/2} fill="white" textAnchor="middle" dominantBaseline="middle" style={{fontSize: 10, fontWeight: 900}}>
                             {d}
