@@ -92,14 +92,11 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       if (mIdx >= 0 && mIdx < 12) {
         const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
         const discountFactor = 1 - (Number(b.descuento_global || 0) / 100);
-        const ventaNetaInv = items.reduce((acc: number, it: any) => {
-          if (Number(it.cantidad) > 0) return acc + (Number(it.totalLinea) || 0);
-          return acc;
-        }, 0) * discountFactor;
+        const ventaTotal = items.reduce((acc: number, it: any) => acc + (Number(it.totalLinea) || 0), 0) * discountFactor;
 
-        months[mIdx][`d${dNum}`] += ventaNetaInv;
-        months[mIdx].monthProfit += ventaNetaInv;
-        if (b.fecha.startsWith(currentMonthStr)) vAcc += ventaNetaInv;
+        months[mIdx][`d${dNum}`] += ventaTotal;
+        months[mIdx].monthProfit += ventaTotal;
+        if (b.fecha.startsWith(currentMonthStr)) vAcc += ventaTotal;
       }
     });
 
@@ -111,14 +108,11 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
 
       if (mIdx >= 0 && mIdx < 12) {
         const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
-        const compraNetaInv = items.reduce((acc: number, it: any) => {
-          if (Number(it.cantidad) > 0) return acc + (Number(it.total_costo) || Number(it.totalLinea) || 0);
-          return acc;
-        }, 0);
+        const compraTotal = items.reduce((acc: number, it: any) => acc + (Number(it.total_costo) || Number(it.totalLinea) || 0), 0);
 
-        months[mIdx][`d${dNum}`] -= compraNetaInv;
-        months[mIdx].monthProfit -= compraNetaInv;
-        if (o.fecha.startsWith(currentMonthStr)) cAcc += compraNetaInv;
+        months[mIdx][`d${dNum}`] -= compraTotal;
+        months[mIdx].monthProfit -= compraTotal;
+        if (o.fecha.startsWith(currentMonthStr)) cAcc += compraTotal;
       }
     });
 
@@ -164,7 +158,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
             <div className="p-3 bg-emerald-50 rounded-2xl text-emerald-600 shadow-sm"><Calendar size={24} /></div>
             <div>
                 <h3 className="font-black text-slate-800 uppercase tracking-[0.2em]">Balance de Rentabilidad Diaria</h3>
-                <p className="text-[8px] font-black text-emerald-600 uppercase tracking-widest">Fórmula: (Ventas Inv. Positivo - Desc.) - (Compras Inv. Positivo)</p>
+                <p className="text-[8px] font-black text-emerald-600 uppercase tracking-widest">Fórmula: (Ventas - Desc. Global) - (Compras Totales)</p>
             </div>
         </div>
         <div className="h-[450px] lg:h-[600px] w-full overflow-x-auto scrollbar-hide">
@@ -173,16 +167,15 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
               <BarChart data={profitChartData} margin={{ top: 40, right: 10, left: 10, bottom: 20 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                 <XAxis dataKey="name" tick={{fontSize: 10, fontWeight: 900, fill: '#94a3b8'}} axisLine={false} tickLine={false} />
-                <YAxis hide={true} domain={[0, 'auto']} />
+                <YAxis hide={true} domain={['dataMin', 'auto']} />
                 <Tooltip shared={false} content={<CustomDailyTooltip />} cursor={{ fill: 'rgba(0,0,0,0.02)' }} />
-                {/* Renderizamos del día 1 al 31 para que el 1 quede abajo pegado al eje X */}
-                {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
+                {/* Renderizamos del día 31 al 1 para que el 1 quede abajo en pilas negativas */}
+                {Array.from({ length: 31 }, (_, i) => 31 - i).map((d) => (
                   <Bar key={`d${d}`} dataKey={`d${d}`} stackId="a" fill={DAY_PALETTE[(d - 1) % DAY_PALETTE.length]} barSize={60}>
                     <LabelList 
                       dataKey={`d${d}`} 
                       content={(props: any) => {
                         const { x, y, width, height, value } = props;
-                        // Solo mostramos el número si el segmento tiene valor (actividad ese día)
                         if (!value || Math.abs(value) < 1) return null; 
                         return (
                           <text x={x + width/2} y={y + height/2} fill="white" textAnchor="middle" dominantBaseline="middle" style={{fontSize: 10, fontWeight: 900}}>
