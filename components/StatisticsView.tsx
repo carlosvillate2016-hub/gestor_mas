@@ -78,6 +78,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     const months = Array(12).fill(0).map((_, i) => ({ 
       name: monthNames[i], 
       monthProfit: 0, 
+      lastDayWithData: 0,
       ...Object.fromEntries(Array.from({length: 31}, (_, d) => [`d${d+1}`, 0])) 
     }));
     
@@ -94,15 +95,14 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       if (mIdx >= 0 && mIdx < 12) {
         const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
         const discountFactor = 1 - (Number(b.descuento_global || 0) / 100);
-        
-        const ventaNetaInv = items.reduce((acc: number, it: any) => {
-          if (!isRealInventoryItem(it)) return acc;
-          return acc + (Number(it.totalLinea) || 0);
-        }, 0) * discountFactor;
+        const ventaNetaInv = items.reduce((acc: number, it: any) => isRealInventoryItem(it) ? acc + (Number(it.totalLinea) || 0) : acc, 0) * discountFactor;
 
         months[mIdx][`d${dNum}`] += ventaNetaInv;
         months[mIdx].monthProfit += ventaNetaInv;
-        if (Math.abs(ventaNetaInv) > 0) activeDaysSet.add(dNum);
+        if (Math.abs(ventaNetaInv) > 0) {
+            activeDaysSet.add(dNum);
+            if (dNum > months[mIdx].lastDayWithData) months[mIdx].lastDayWithData = dNum;
+        }
         if (b.fecha.startsWith(currentMonthStr)) vAcc += ventaNetaInv;
       }
     });
@@ -115,15 +115,14 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
 
       if (mIdx >= 0 && mIdx < 12) {
         const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
-        
-        const compraNetaInv = items.reduce((acc: number, it: any) => {
-          if (!isRealInventoryItem(it)) return acc;
-          return acc + (Number(it.total_costo) || Number(it.totalLinea) || 0);
-        }, 0);
+        const compraNetaInv = items.reduce((acc: number, it: any) => isRealInventoryItem(it) ? acc + (Number(it.total_costo) || Number(it.totalLinea) || 0) : acc, 0);
 
         months[mIdx][`d${dNum}`] -= compraNetaInv;
         months[mIdx].monthProfit -= compraNetaInv;
-        if (Math.abs(compraNetaInv) > 0) activeDaysSet.add(dNum);
+        if (Math.abs(compraNetaInv) > 0) {
+            activeDaysSet.add(dNum);
+            if (dNum > months[mIdx].lastDayWithData) months[mIdx].lastDayWithData = dNum;
+        }
         if (o.fecha.startsWith(currentMonthStr)) cAcc += compraNetaInv;
       }
     });
@@ -147,7 +146,6 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         const art = articles.find((a: any) => String(a.id) === String(it.articleId));
         const unitSalePrice = Number(it.precioUnitario) * (1 - (Number(it.descuento || 0) / 100)) * discountFactor;
         const gain = (unitSalePrice - Number(art?.costo || 0)) * Number(it.cantidad);
-        
         pMap.set(it.descripcion, (pMap.get(it.descripcion) || 0) + gain);
         vMap.set(it.descripcion, (vMap.get(it.descripcion) || 0) + Number(it.cantidad));
       });
@@ -189,11 +187,9 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
                       dataKey={`d${d}`} 
                       content={(props: any) => {
                         const { x, y, width, height, value, payload } = props;
-                        if (value === 0) return null;
+                        if (!payload || value === 0) return null;
                         
-                        // Detectamos si este segmento d es el superior del stack para este mes
-                        const activeDaysInMonth = registeredDays.filter(day => (payload[`d${day}`] || 0) !== 0);
-                        const isTopSegment = d === activeDaysInMonth[activeDaysInMonth.length - 1];
+                        const isTopSegment = d === payload.lastDayWithData;
 
                         return (
                           <g>
