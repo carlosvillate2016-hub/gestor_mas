@@ -97,18 +97,15 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
         const discountFactor = 1 - (Number(b.descuento_global || 0) / 100);
         
-        // FÓRMULA: Sumar solo items con cantidad positiva
         const ventaNetaInv = items.reduce((acc: number, it: any) => {
           if (Number(it.cantidad) > 0) return acc + (Number(it.totalLinea) || 0);
           return acc;
         }, 0) * discountFactor;
 
-        if (ventaNetaInv !== 0) {
-          months[mIdx][`d${dNum}`] += ventaNetaInv;
-          months[mIdx].monthProfit += ventaNetaInv;
-          activeDaysSet.add(dNum);
-          if (dNum > months[mIdx].lastDayWithData) months[mIdx].lastDayWithData = dNum;
-        }
+        months[mIdx][`d${dNum}`] += ventaNetaInv;
+        months[mIdx].monthProfit += ventaNetaInv;
+        activeDaysSet.add(dNum);
+        if (dNum > months[mIdx].lastDayWithData) months[mIdx].lastDayWithData = dNum;
         if (b.fecha.startsWith(currentMonthStr)) vAcc += ventaNetaInv;
       }
     });
@@ -123,18 +120,15 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       if (mIdx >= 0 && mIdx < 12) {
         const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
         
-        // FÓRMULA: Restar solo items con cantidad positiva
         const compraNetaInv = items.reduce((acc: number, it: any) => {
           if (Number(it.cantidad) > 0) return acc + (Number(it.total_costo) || Number(it.totalLinea) || 0);
           return acc;
         }, 0);
 
-        if (compraNetaInv !== 0) {
-          months[mIdx][`d${dNum}`] -= compraNetaInv;
-          months[mIdx].monthProfit -= compraNetaInv;
-          activeDaysSet.add(dNum);
-          if (dNum > months[mIdx].lastDayWithData) months[mIdx].lastDayWithData = dNum;
-        }
+        months[mIdx][`d${dNum}`] -= compraNetaInv;
+        months[mIdx].monthProfit -= compraNetaInv;
+        activeDaysSet.add(dNum);
+        if (dNum > months[mIdx].lastDayWithData) months[mIdx].lastDayWithData = dNum;
         if (o.fecha.startsWith(currentMonthStr)) cAcc += compraNetaInv;
       }
     });
@@ -188,10 +182,10 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         <div className="h-[450px] lg:h-[600px] w-full overflow-x-auto scrollbar-hide">
           <div style={{ minWidth: '900px', height: '100%' }}>
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={profitChartData} margin={{ top: 40, right: 10, left: 0, bottom: 20 }}>
+              <BarChart data={profitChartData} margin={{ top: 40, right: 10, left: 10, bottom: 20 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                 <XAxis dataKey="name" tick={{fontSize: 10, fontWeight: 900, fill: '#94a3b8'}} axisLine={false} tickLine={false} />
-                <YAxis hide={true} />
+                <YAxis tick={{fontSize: 9, fontWeight: 700, fill: '#94a3b8'}} axisLine={false} tickLine={false} tickFormatter={(v) => `$${v/1000}k`} />
                 <Tooltip shared={false} content={<CustomDailyTooltip />} cursor={{ fill: 'rgba(0,0,0,0.02)' }} />
                 {registeredDays.map((d) => (
                   <Bar key={`d${d}`} dataKey={`d${d}`} stackId="a" fill={DAY_PALETTE[d % DAY_PALETTE.length]} barSize={55}>
@@ -200,10 +194,23 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
                       content={(props: any) => {
                         const { x, y, width, value, payload } = props;
                         if (!payload || value === 0) return null;
-                        const isTopSegment = d === payload.lastDayWithData;
-                        if (!isTopSegment) return null;
+                        
+                        // Solo mostramos el total del mes sobre el último segmento con datos
+                        const isLastSegment = d === payload.lastDayWithData;
+                        if (!isLastSegment) return null;
+
+                        // Calculamos la posición Y del total (siempre arriba de la barra)
+                        const totalY = payload.monthProfit >= 0 ? Math.min(y, props.viewBox.y) : y;
+
                         return (
-                          <text x={x + width/2} y={y - 12} fill="#1e293b" textAnchor="middle" dominantBaseline="middle" style={{fontSize: 11, fontWeight: 900}}>
+                          <text 
+                            x={x + width/2} 
+                            y={totalY - 15} 
+                            fill="#1e293b" 
+                            textAnchor="middle" 
+                            dominantBaseline="middle" 
+                            style={{fontSize: 11, fontWeight: 900}}
+                          >
                             {fN(payload.monthProfit)}
                           </text>
                         );
