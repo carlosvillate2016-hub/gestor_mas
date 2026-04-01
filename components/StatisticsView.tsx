@@ -52,7 +52,6 @@ const StatWidget = memo(({ title, value, icon: Icon, gradient, borderShadow }: a
 
 const CustomDailyTooltip = ({ active, payload, label }: any) => {
   if (active && payload && payload.length) {
-    // Buscamos el primer payload que tenga un valor real (no el visual)
     const realData = payload.find((p: any) => p.payload[`${p.dataKey}_real`] !== undefined);
     if (!realData) return null;
     
@@ -82,14 +81,15 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     const months = Array(12).fill(0).map((_, i) => ({ 
       name: monthNames[i], 
       monthProfit: 0, 
-      // Inicializamos valores reales y visuales
       ...Object.fromEntries(Array.from({length: 31}, (_, d) => [`d${d+1}`, 0])),
       ...Object.fromEntries(Array.from({length: 31}, (_, d) => [`d${d+1}_real`, 0]))
     }));
     
     let vAcc = 0; 
     let pAcc = 0;
+    let cAcc = 0;
 
+    // Cálculo de Ventas y Rentabilidad
     budgets.forEach(b => {
       if (b.estado === 'Anulado' || !b.fecha) return;
       const parts = b.fecha.split('-');
@@ -102,9 +102,15 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         
         let dailyProfit = 0;
         items.forEach((it: any) => {
+          // Solo items de inventario real
+          if (!isRealInventoryItem(it)) return;
+
           const subtotalItem = (Number(it.totalLinea) || 0) * discountFactor;
           const art = articles.find((a: any) => String(a.id) === String(it.articleId));
           const costoUnitario = Number(art?.costo || 0);
+          
+          // Rentabilidad = (Precio Venta Neto - Costo Inventario) * Cantidad
+          // Esto maneja automáticamente positivos y negativos (devoluciones)
           dailyProfit += subtotalItem - (costoUnitario * Number(it.cantidad || 0));
         });
 
@@ -118,13 +124,20 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       }
     });
 
-    // Normalización visual: Si un día tiene ganancia, le damos un peso visual para que los sectores sean "casi iguales"
+    // Cálculo de Compras del Mes
+    orders.forEach(o => {
+      if (o.estado === 'Anulado' || !o.fecha) return;
+      if (o.fecha.startsWith(currentMonthStr)) {
+        cAcc += Number(o.total) || 0;
+      }
+    });
+
+    // Normalización visual para el gráfico de barras apiladas
     months.forEach(m => {
       for (let d = 1; d <= 31; d++) {
         const real = m[`d${d}_real`];
-        if (real > 0) {
-          // Usamos una escala amortiguada para que se vean casi iguales pero mantengan una mínima jerarquía
-          m[`d${d}`] = 10 + Math.log10(real + 1); 
+        if (real !== 0) {
+          m[`d${d}`] = 10 + Math.log10(Math.abs(real) + 1); 
         } else {
           m[`d${d}`] = 0;
         }
@@ -134,30 +147,41 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     return { 
       profitChartData: months, 
       totalVentasMes: vAcc, 
-      totalComprasMes: 0, // No restamos compras de la rentabilidad de ventas
+      totalComprasMes: cAcc,
       totalProfitMes: pAcc 
     };
-  }, [budgets, articles, currentMonthStr]);
+  }, [budgets, articles, orders, currentMonthStr]);
 
   const articleStats = useMemo(() => {
-    const pMap = new Map(), vMap = new Map();
+    const pMap = new Map(), vMap = new Map(), cMap = new Map();
+    
+    // Rentabilidad y Volumen de Ventas
     budgets.filter(b => b.estado !== 'Anulado').forEach(b => {
       const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
       const discountFactor = 1 - (Number(b.descuento_global || 0) / 100);
       items.forEach((it: any) => {
-        if (!isRealInventoryItem(it) || Number(it.cantidad) <= 0) return;
+        if (!isRealInventoryItem(it)) return;
         const art = articles.find((a: any) => String(a.id) === String(it.articleId));
         const unitSalePrice = Number(it.precioUnitario) * (1 - (Number(it.descuento || 0) / 100)) * discountFactor;
         const gain = (unitSalePrice - Number(art?.costo || 0)) * Number(it.cantidad);
+        
         pMap.set(it.descripcion, (pMap.get(it.descripcion) || 0) + gain);
         vMap.set(it.descripcion, (vMap.get(it.descripcion) || 0) + Number(it.cantidad));
       });
     });
+
+    // Compras por Proveedor (Importes)
+    orders.filter(o => o.estado !== 'Anulado').forEach(o => {
+      const prov = (o.proveedor || 'S/D').toUpperCase();
+      cMap.set(prov, (cMap.get(prov) || 0) + Number(o.total || 0));
+    });
+
     return { 
       profitData: Array.from(pMap.entries()).map(([name, value]) => ({ name, value: Math.max(0, value) })).sort((a,b) => b.value - a.value).slice(0, 8),
-      volumeData: Array.from(vMap.entries()).map(([name, value]) => ({ name, value })).sort((a,b) => b.value - a.value).slice(0, 8)
+      volumeData: Array.from(vMap.entries()).map(([name, value]) => ({ name, value })).sort((a,b) => b.value - a.value).slice(0, 8),
+      providerPurchaseData: Array.from(cMap.entries()).map(([name, value]) => ({ name, value })).sort((a,b) => b.value - a.value).slice(0, 8)
     };
-  }, [budgets, articles]);
+  }, [budgets, articles, orders]);
 
   return (
     <div className="space-y-8 animate-m3-sheet max-w-7xl mx-auto px-1 sm:px-4 pb-32">
@@ -191,7 +215,6 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
                 <YAxis hide={true} domain={[0, 'auto']} />
                 <Tooltip shared={false} content={<CustomDailyTooltip />} cursor={{ fill: 'rgba(0,0,0,0.02)' }} />
                 
-                {/* Renderizamos del día 1 al 31 para que el 1 quede abajo pegado al eje X */}
                 {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
                   <Bar key={`d${d}`} dataKey={`d${d}`} stackId="a" fill={DAY_PALETTE[(d - 1) % DAY_PALETTE.length]} barSize={65}>
                     <LabelList 
@@ -242,14 +265,23 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
           </div>
         </div>
         <div className="premium-card p-6 lg:p-10 bg-white shadow-xl border border-black/5">
-          <div className="flex items-center gap-3 mb-6"><Truck className="text-blue-500" size={20} /><h4 className="font-black text-xs uppercase tracking-widest">Top Compras</h4></div>
+          <div className="flex items-center gap-3 mb-6"><Truck className="text-blue-500" size={20} /><h4 className="font-black text-xs uppercase tracking-widest">Top Compras ($)</h4></div>
           <div className="h-[380px]">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
-                <Pie data={articleStats.volumeData} cx="50%" cy="50%" innerRadius="40%" outerRadius="70%" dataKey="value" stroke="none">
-                  {articleStats.volumeData.map((_, i) => <Cell key={`c-${i}`} fill={PROVIDER_COLORS[i % PROVIDER_COLORS.length]} />)}
+                <Pie 
+                  data={articleStats.providerPurchaseData} 
+                  cx="50%" 
+                  cy="50%" 
+                  innerRadius="40%" 
+                  outerRadius="70%" 
+                  dataKey="value" 
+                  stroke="none"
+                  label={({name, percent}) => `${name}: ${(percent * 100).toFixed(0)}%`}
+                >
+                  {articleStats.providerPurchaseData.map((_, i) => <Cell key={`c-${i}`} fill={PROVIDER_COLORS[i % PROVIDER_COLORS.length]} />)}
                 </Pie>
-                <Tooltip />
+                <Tooltip formatter={(v:any) => `$ ${fN(v)}`} />
               </PieChart>
             </ResponsiveContainer>
           </div>
