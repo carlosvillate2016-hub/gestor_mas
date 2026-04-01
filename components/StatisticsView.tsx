@@ -35,13 +35,11 @@ const getArgentinaDateStr = () => {
  * FILTRO DE INVENTARIO ESTRICTO
  * 1. Debe tener un ID numérico de catálogo (> 0)
  * 2. NO debe ser manual (ID null o string vacío)
- * 3. NO debe ser un ítem en negativo (devoluciones/créditos)
+ * 3. AHORA PERMITE NEGATIVOS (Devoluciones) para el cálculo de balance
  */
 const isRealInventoryItem = (it: any) => {
   const id = it.articleId || it.id;
-  const hasValidId = id && id !== 'null' && id !== '' && !isNaN(Number(id)) && Number(id) > 0;
-  const isPositive = Number(it.cantidad || 0) > 0;
-  return hasValidId && isPositive;
+  return id && id !== 'null' && id !== '' && !isNaN(Number(id)) && Number(id) > 0;
 };
 
 const StatWidget = memo(({ title, value, subValue, icon: Icon, gradient, borderShadow }: any) => (
@@ -84,7 +82,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
   const argToday = getArgentinaDateStr();
   const currentMonthStr = argToday.slice(0, 7);
 
-  const { profitChartData, registeredDays, totalVentasMes, totalComprasMes, totalProfitMes } = useMemo(() => {
+  const { profitChartData, registeredDays, totalVentasMes, totalComprasMes, totalProfitMes, lastActiveDay } = useMemo(() => {
     const months = Array(12).fill(0).map((_, i) => ({ 
       name: monthNames[i], 
       total: 0, 
@@ -92,10 +90,11 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     }));
     
     const activeDaysSet = new Set<number>();
-    let vAcc = 0; // Ventas Mes (Neto Inv Positivo)
-    let cAcc = 0; // Compras Mes (Costo Inv Positivo)
+    let vAcc = 0; 
+    let cAcc = 0;
+    let maxDay = 0;
 
-    // 1. CÁLCULO DE VENTAS (INGRESOS DE INVENTARIO POSITIVOS)
+    // 1. CÁLCULO DE VENTAS (Incluyendo devoluciones negativas)
     budgets.forEach(b => {
       if (b.estado === 'Anulado' || !b.fecha) return;
       const parts = b.fecha.split('-');
@@ -106,19 +105,21 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
         const discountFactor = 1 - (Number(b.descuento_global || 0) / 100);
         
-        // Solo sumamos artículos de inventario REALES con cantidad > 0
         const ventaNetaInv = items.reduce((acc: number, it: any) => {
           if (!isRealInventoryItem(it)) return acc;
           return acc + (Number(it.totalLinea) || 0);
         }, 0) * discountFactor;
 
         months[mIdx][`d${dNum}`] += ventaNetaInv;
-        if (ventaNetaInv > 0) activeDaysSet.add(dNum);
-        if (b.fecha.startsWith(currentMonthStr)) vAcc += ventaNetaInv;
+        if (Math.abs(ventaNetaInv) > 0) activeDaysSet.add(dNum);
+        if (b.fecha.startsWith(currentMonthStr)) {
+          vAcc += ventaNetaInv;
+          if (dNum > maxDay) maxDay = dNum;
+        }
       }
     });
 
-    // 2. CÁLCULO DE COMPRAS (EGRESOS DE INVENTARIO POSITIVOS)
+    // 2. CÁLCULO DE COMPRAS (Incluyendo devoluciones negativas)
     orders.forEach(o => {
       if (o.estado === 'Anulado' || !o.fecha) return;
       const parts = o.fecha.split('-');
@@ -128,16 +129,17 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       if (mIdx >= 0 && mIdx < 12) {
         const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
         
-        // Solo sumamos costos de artículos de inventario REALES con cantidad > 0
         const compraNetaInv = items.reduce((acc: number, it: any) => {
           if (!isRealInventoryItem(it)) return acc;
           return acc + (Number(it.total_costo) || Number(it.totalLinea) || 0);
         }, 0);
 
-        // Restamos el costo de compra del balance del día
         months[mIdx][`d${dNum}`] -= compraNetaInv;
-        if (compraNetaInv > 0) activeDaysSet.add(dNum);
-        if (o.fecha.startsWith(currentMonthStr)) cAcc += compraNetaInv;
+        if (Math.abs(compraNetaInv) > 0) activeDaysSet.add(dNum);
+        if (o.fecha.startsWith(currentMonthStr)) {
+          cAcc += compraNetaInv;
+          if (dNum > maxDay) maxDay = dNum;
+        }
       }
     });
 
@@ -146,11 +148,11 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       registeredDays: Array.from(activeDaysSet).sort((a,b) => a-b), 
       totalVentasMes: vAcc, 
       totalComprasMes: cAcc,
-      totalProfitMes: vAcc - cAcc // BALANCE FINAL ESTRICTO
+      totalProfitMes: vAcc - cAcc,
+      lastActiveDay: maxDay
     };
   }, [budgets, orders, currentMonthStr]);
 
-  // Cálculos de Profit por producto individuales (también con filtro estricto)
   const articleStats = useMemo(() => {
     const pMap = new Map(), vMap = new Map();
     budgets.filter(b => b.estado !== 'Anulado').forEach(b => {
@@ -159,7 +161,6 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       items.forEach((it: any) => {
         if (!isRealInventoryItem(it)) return;
         const art = articles.find((a: any) => String(a.id) === String(it.articleId));
-        // Rentabilidad por producto = (Venta unitaria con descuento ticket) - (Costo catálogo)
         const unitSalePrice = Number(it.precioUnitario) * (1 - (Number(it.descuento || 0) / 100)) * discountFactor;
         const gain = (unitSalePrice - Number(art?.costo || 0)) * Number(it.cantidad);
         
@@ -176,8 +177,8 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
   return (
     <div className="space-y-8 animate-m3-sheet max-w-7xl mx-auto px-1 sm:px-4 pb-32">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-        <StatWidget title="Ventas Mes" value={`$${fN(totalVentasMes)}`} subValue="Solo Inv. Positivo" icon={TrendingUp} gradient="bg-gradient-to-br from-emerald-500 to-teal-700" borderShadow="border-teal-900 shadow-emerald-500/20" />
-        <StatWidget title="Compras Mes" value={`$${fN(totalComprasMes)}`} subValue="Solo Inv. Positivo" icon={ShoppingBag} gradient="bg-gradient-to-br from-blue-500 to-indigo-700" borderShadow="border-indigo-950 shadow-blue-500/20" />
+        <StatWidget title="Ventas Mes" value={`$${fN(totalVentasMes)}`} subValue="Incluye Devoluciones" icon={TrendingUp} gradient="bg-gradient-to-br from-emerald-500 to-teal-700" borderShadow="border-teal-900 shadow-emerald-500/20" />
+        <StatWidget title="Compras Mes" value={`$${fN(totalComprasMes)}`} subValue="Incluye Devoluciones" icon={ShoppingBag} gradient="bg-gradient-to-br from-blue-500 to-indigo-700" borderShadow="border-indigo-950 shadow-blue-500/20" />
         <StatWidget title="Clientes" value={clients.length.toLocaleString()} subValue="Cartera total" icon={Users} gradient="bg-gradient-to-br from-purple-500 to-indigo-800" borderShadow="border-indigo-950 shadow-purple-500/20" />
         <StatWidget title="Rentabilidad Real" value={`$${fN(totalProfitMes)}`} subValue="Balance Neto (V-C)" icon={DollarSign} gradient="bg-gradient-to-br from-amber-500 to-orange-700" borderShadow="border-orange-900 shadow-amber-500/20" />
       </div>
@@ -193,14 +194,40 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         <div className="h-[450px] lg:h-[600px] w-full overflow-x-auto scrollbar-hide">
           <div style={{ minWidth: '900px', height: '100%' }}>
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={profitChartData} margin={{ top: 20, right: 10, left: 0, bottom: 20 }}>
+              <BarChart data={profitChartData} margin={{ top: 40, right: 10, left: 0, bottom: 20 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                 <XAxis dataKey="name" tick={{fontSize: 10, fontWeight: 900, fill: '#94a3b8'}} />
                 <YAxis hide={true} />
                 <Tooltip shared={false} content={<CustomDailyTooltip />} cursor={{ fill: 'rgba(0,0,0,0.02)', radius: 24 }} />
                 {registeredDays.map((d) => (
                   <Bar key={`d${d}`} dataKey={`d${d}`} stackId="a" fill={DAY_PALETTE[d % DAY_PALETTE.length]} barSize={45} radius={[6, 6, 0, 0]}>
-                    <LabelList dataKey={`d${d}`} content={({x, y, width, height, value}: any) => (value !== 0 && height > 16 ? (<text x={x + width/2} y={y + height/2} fill="#fff" textAnchor="middle" dominantBaseline="middle" style={{fontSize: 9, fontWeight: 900}}>{String(d).padStart(2,'0')}</text>) : null)} />
+                    <LabelList 
+                      dataKey={`d${d}`} 
+                      content={({x, y, width, height, value}: any) => {
+                        const isLastDay = d === lastActiveDay;
+                        const isCurrentMonth = String(currentMonthStr).includes(monthNames.indexOf(labelNames?.[0]) || ''); // Simplificado
+                        
+                        return (
+                          <g>
+                            {/* Número del día dentro de la barra */}
+                            {value !== 0 && height > 16 && (
+                              <text x={x + width/2} y={y + height/2} fill="#fff" textAnchor="middle" dominantBaseline="middle" style={{fontSize: 9, fontWeight: 900}}>{String(d).padStart(2,'0')}</text>
+                            )}
+                            
+                            {/* TOTAL RENTABLE DEL MES (Solo sobre el último día) */}
+                            {isLastDay && (
+                              <g>
+                                <rect x={x + width/2 - 60} y={y - 30} width={120} height={22} rx={11} fill="#1e293b" />
+                                <text x={x + width/2} y={y - 15} fill="#fbbf24" textAnchor="middle" dominantBaseline="middle" style={{fontSize: 10, fontWeight: 900}}>
+                                  $ {fN(totalProfitMes)}
+                                </text>
+                                <path d={`M ${x + width/2} ${y - 8} L ${x + width/2 - 4} ${y - 2} L ${x + width/2 + 4} ${y - 2} Z`} fill="#1e293b" />
+                              </g>
+                            )}
+                          </g>
+                        );
+                      }} 
+                    />
                   </Bar>
                 ))}
               </BarChart>
