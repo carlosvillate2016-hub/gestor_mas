@@ -61,12 +61,8 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (clientSearchRef.current && !clientSearchRef.current.contains(event.target as Node)) {
-        setShowClientResults(false);
-      }
-      if (productSearchRef.current && !productSearchRef.current.contains(event.target as Node)) {
-        setShowProductResults(false);
-      }
+      if (clientSearchRef.current && !clientSearchRef.current.contains(event.target as Node)) setShowClientResults(false);
+      if (productSearchRef.current && !productSearchRef.current.contains(event.target as Node)) setShowProductResults(false);
     };
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
@@ -95,17 +91,28 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
         cliente_horario: initialData.cliente_horario || ''
       });
       setClientSearch(initialData.direccion || initialData.cliente || '');
+      
       let loadedItems = [];
       try {
         loadedItems = typeof initialData.items === 'string' ? JSON.parse(initialData.items) : (Array.isArray(initialData.items) ? initialData.items : []);
       } catch (e) { loadedItems = []; }
-      setItems(loadedItems);
+      
+      // Enriquecer items cargados con proveedor si falta
+      const enriched = loadedItems.map((it: any) => {
+        if (!it.proveedor && it.articleId) {
+          const art = articles.find((a: any) => String(a.id) === String(it.articleId));
+          return { ...it, proveedor: art?.proveedor || 'S/D' };
+        }
+        return it;
+      });
+      
+      setItems(enriched);
       setIsDirty(false);
     } else if (nextId) {
       setFormData(f => ({ ...f, numero: nextId.toString().padStart(6, '0'), presupuesto_id: null, estado: 'Pendiente' }));
       setIsDirty(false);
     }
-  }, [initialData, nextId, today]);
+  }, [initialData, nextId, today, articles]);
 
   const subtotal = useMemo(() => items.reduce((sum, it) => sum + (Number(it.totalLinea) || 0), 0), [items]);
   const discountAmount = useMemo(() => subtotal * (Number(formData.descuento_global || 0) / 100), [subtotal, formData.descuento_global]);
