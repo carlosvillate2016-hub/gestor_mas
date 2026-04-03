@@ -32,8 +32,8 @@ const getArgentinaDateStr = () => {
 const isRealInventoryItem = (it: any) => {
   const id = it.articleId || it.id;
   const desc = String(it.descripcion || '').toUpperCase();
-  // REGLA: Ignorar saldos anteriores en cálculos de movimiento real
-  if (desc.includes('SALDO ANTERIOR')) return false;
+  // REGLA CRÍTICA: Ignorar cualquier cosa que sea un SALDO (anterior, pasado, etc)
+  if (desc.includes('SALDO')) return false;
   return id && id !== 'null' && id !== '' && !isNaN(Number(id)) && Number(id) > 0;
 };
 
@@ -108,7 +108,9 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
 
     // Cálculo de Ventas y Rentabilidad
     budgets.forEach(b => {
-      if (b.estado === 'Anulado' || !b.fecha) return;
+      // EXCLUIR ANULADOS Y SALDOS PASADOS (Transferencias de deuda)
+      if (b.estado === 'Anulado' || b.estado === 'Saldo Pasado' || !b.fecha) return;
+      
       const parts = b.fecha.split('-');
       const mIdx = parseInt(parts[1]) - 1;
       const dNum = parseInt(parts[2]);
@@ -121,7 +123,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         let dailyTotal = 0;
         items.forEach((it: any) => {
           const desc = String(it.descripcion || '').toUpperCase();
-          if (desc.includes('SALDO ANTERIOR')) return;
+          if (desc.includes('SALDO')) return; // Ignorar cualquier ítem de saldo
 
           const subtotalItem = (Number(it.totalLinea) || 0) * discountFactor;
           dailyTotal += subtotalItem;
@@ -147,15 +149,16 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
 
     // Cálculo de Compras (Pedidos) - RECALCULO ESTRICTO
     orders.forEach(o => {
-      if (o.estado === 'Anulado' || !o.fecha) return;
+      // EXCLUIR ANULADOS Y SALDOS PASADOS (Transferencias de deuda)
+      if (o.estado === 'Anulado' || o.estado === 'Saldo Pasado' || !o.fecha) return;
       
       let orderRealTotal = 0;
       const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
       
       items.forEach((it: any) => {
         const desc = String(it.descripcion || '').toUpperCase();
-        // REGLA: Ignorar saldos anteriores en el cálculo de compras reales
-        if (desc.includes('SALDO ANTERIOR')) return;
+        // REGLA: Ignorar saldos en el cálculo de compras reales
+        if (desc.includes('SALDO')) return;
         
         // Sumar el costo real (las devoluciones restan si son negativas)
         orderRealTotal += Number(it.total_costo || it.totalLinea || 0);
@@ -193,7 +196,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
   const articleStats = useMemo(() => {
     const pMap = new Map(), vMap = new Map(), cMap = new Map();
     
-    budgets.filter(b => b.estado !== 'Anulado').forEach(b => {
+    budgets.filter(b => b.estado !== 'Anulado' && b.estado !== 'Saldo Pasado').forEach(b => {
       const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
       const discountFactor = 1 - (Number(b.descuento_global || 0) / 100);
       items.forEach((it: any) => {
@@ -207,13 +210,13 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       });
     });
 
-    orders.filter(o => o.estado !== 'Anulado').forEach(o => {
+    orders.filter(o => o.estado !== 'Anulado' && o.estado !== 'Saldo Pasado').forEach(o => {
       const prov = (o.proveedor || 'S/D').toUpperCase();
       const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
       
       let provTotal = 0;
       items.forEach((it: any) => {
-        if (String(it.descripcion || '').toUpperCase().includes('SALDO ANTERIOR')) return;
+        if (String(it.descripcion || '').toUpperCase().includes('SALDO')) return;
         provTotal += Number(it.total_costo || it.totalLinea || 0);
       });
       
