@@ -139,12 +139,10 @@ const App: React.FC = () => {
       const isBudget = (table === 'presupuestos' || table === 'presupuesto');
       const budgetId = payload.presupuesto_id || payload.id;
 
-      // 1. Limpieza previa (solo si es edición)
       if (isBudget && budgetId) {
         await cleanupOrdersFromBudget(budgetId, data.orders);
       }
 
-      // 2. Guardar el registro principal
       const result = await safeFetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, { 
         method: 'POST', 
         headers: { 'Content-Type': 'application/json' }, 
@@ -153,12 +151,10 @@ const App: React.FC = () => {
       
       if (result.error) throw new Error(result.error);
 
-      // 3. Lógica de generación de pedidos (solo para ventas/presupuestos activos)
       if (isBudget && payload.estado !== 'Anulado' && (payload.tipo === 'Venta' || payload.tipo === 'Presupuesto')) {
         const pId = result.last_id || budgetId;
         const targetDate = payload.fecha || getArgentinaDate();
         
-        // Agrupar items por proveedor usando datos locales para evitar fetch extra
         const itemsByProvider = payload.items.reduce((acc: any, item: any) => {
           const art = data.articles.find((a: any) => String(a.id) === String(item.articleId));
           const nombreProv = (item.proveedor || art?.proveedor || "").trim();
@@ -178,7 +174,6 @@ const App: React.FC = () => {
           return acc;
         }, {});
 
-        // Procesar cada proveedor
         for (const nombreProv in itemsByProvider) {
           const newItems = itemsByProvider[nombreProv];
           const existingOrder = data.orders.find((o: any) => o.proveedor === nombreProv && o.fecha === targetDate);
@@ -190,14 +185,12 @@ const App: React.FC = () => {
           if (existingOrder) {
             let currentOrderItems = [];
             try { currentOrderItems = typeof existingOrder.items === 'string' ? JSON.parse(existingOrder.items) : (Array.isArray(existingOrder.items) ? existingOrder.items : []); } catch(e) {}
-            // Filtrar items que no sean de este presupuesto para evitar duplicados en edición
             const otherItems = currentOrderItems.filter((it: any) => String(it.origin_presupuesto_id) !== String(pId));
             finalItems = [...otherItems, ...newItems];
           } else {
             finalItems = newItems;
           }
 
-          // Consolidar cantidades del mismo artículo
           const mergedMap = new Map();
           finalItems.forEach(it => {
             const key = String(it.articleId);
@@ -238,7 +231,7 @@ const App: React.FC = () => {
       setIsCreating(false); 
       setEditingItem(null);
       addToast("Operación finalizada");
-      await syncData(); // Sincronización final única
+      await syncData();
     } catch (e: any) { 
       addToast("Error al guardar: " + e.message, "error"); 
     } finally { 
@@ -389,7 +382,7 @@ const App: React.FC = () => {
                   />
                 )}
                 {currentView === ViewState.CLIENTES_MANTENIMIENTO && <GenericTable title="Cartera de Clientes" columns={['Nombre Comercial', 'Dirección', 'Teléfono', 'Localidad', 'Fecha']} data={data.clients} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('clientes', it.id)} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}
-                {currentView === ViewState.CLIENTES_SEGUIMIENTO && <ClientFollowUpView clients={data.clients} budgets={data.budgets} />}
+                {currentView === ViewState.CLIENTES_SEGUIMIENTO && <ClientFollowUpView clients={data.clients} budgets={data.budgets} session={session} addToast={addToast} />}
                 {currentView === ViewState.PROVEEDORES && <GenericTable title="Proveedores" columns={['Nombre', 'Dirección', 'Teléfono', 'Localidad', 'Forma de Pago']} data={data.providers} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('proveedores', it.id)} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}
                 {currentView === ViewState.AGENTE_MANTENIMIENTO && <GenericTable title="Agentes" columns={['Nombre', 'Zona', 'Comision']} data={data.agents} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('agentes', it.id)} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}
                 {currentView === ViewState.TRANSPORTISTA && <GenericTable title="Transportistas" columns={['Empresa', 'Telefono', 'Patente']} data={data.transporters} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('transportistas', it.id)} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}

@@ -1,12 +1,50 @@
-import React, { useMemo } from 'react';
-import { SearchCheck, MapPin, ChevronRight, Clock, CheckCircle2 } from 'lucide-react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { SearchCheck, MapPin, ChevronRight, Clock, CheckCircle2, Settings2, Save, Loader2, Bell, BellOff } from 'lucide-react';
 
 interface ClientFollowUpViewProps {
   clients: any[];
   budgets: any[];
+  session: any;
+  addToast: (msg: string, type?: 'success' | 'error') => void;
 }
 
-const ClientFollowUpView: React.FC<ClientFollowUpViewProps> = ({ clients = [], budgets = [] }) => {
+const ClientFollowUpView: React.FC<ClientFollowUpViewProps> = ({ clients = [], budgets = [], session, addToast }) => {
+  const [config, setConfig] = useState({ days: 15, dashboardAlert: true });
+  const [isSaving, setIsSaving] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+
+  useEffect(() => {
+    const loadConfig = async () => {
+      try {
+        const res = await fetch(`./api.php?action=fetch&table=configuracion&admin_id=${session.admin_id}`);
+        const data = await res.json();
+        const followUpConfig = data.find((c: any) => c.clave === 'followup_settings');
+        if (followUpConfig?.valor) {
+          const parsed = typeof followUpConfig.valor === 'string' ? JSON.parse(followUpConfig.valor) : followUpConfig.valor;
+          setConfig(parsed);
+        }
+      } catch (e) { console.error(e); }
+    };
+    loadConfig();
+  }, [session.admin_id]);
+
+  const handleSaveConfig = async () => {
+    setIsSaving(true);
+    try {
+      await fetch(`./api.php?action=save&table=configuracion&admin_id=${session.admin_id}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clave: 'followup_settings', valor: config })
+      });
+      addToast("Configuración de seguimiento actualizada");
+      setShowSettings(false);
+    } catch (e) {
+      addToast("Error al guardar configuración", "error");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
@@ -41,9 +79,9 @@ const ClientFollowUpView: React.FC<ClientFollowUpViewProps> = ({ clients = [], b
         daysSince
       };
     })
-    .filter((c): c is any => c !== null && c.daysSince > 15)
+    .filter((c): c is any => c !== null && c.daysSince >= config.days)
     .sort((a, b) => b.daysSince - a.daysSince);
-  }, [clients, budgets]);
+  }, [clients, budgets, config.days]);
 
   const formatDate = (dateStr: string) => {
     if (!dateStr) return '-';
@@ -64,12 +102,65 @@ const ClientFollowUpView: React.FC<ClientFollowUpViewProps> = ({ clients = [], b
             <p className="text-[10px] font-bold opacity-80 uppercase tracking-widest">Control de inactividad comercial</p>
           </div>
         </div>
-        {overdueClients.length > 0 && (
-          <div className="bg-white/10 px-6 py-3 rounded-2xl border border-white/10 backdrop-blur-md relative z-10">
-             <span className="text-[10px] font-black uppercase tracking-widest">{overdueClients.length} Clientes con más de 15 días</span>
-          </div>
-        )}
+        <div className="flex items-center gap-3 relative z-10">
+          <button 
+            onClick={() => setShowSettings(!showSettings)}
+            className="p-4 bg-white/10 hover:bg-white/20 rounded-2xl border border-white/10 backdrop-blur-md transition-all"
+          >
+            <Settings2 size={20} />
+          </button>
+          {overdueClients.length > 0 && (
+            <div className="bg-white/10 px-6 py-3 rounded-2xl border border-white/10 backdrop-blur-md">
+               <span className="text-[10px] font-black uppercase tracking-widest">{overdueClients.length} Clientes en alerta</span>
+            </div>
+          )}
+        </div>
       </header>
+
+      {showSettings && (
+        <div className="bg-white p-8 rounded-[3rem] shadow-xl border-2 border-rose-100 animate-m3-sheet space-y-6">
+          <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
+            <Settings2 className="text-rose-600" size={20} />
+            <h3 className="font-black text-xs uppercase tracking-widest text-slate-800">Configuración de Alertas</h3>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <div className="space-y-2">
+              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Días de inactividad para alerta</label>
+              <input 
+                type="number" 
+                value={config.days} 
+                onChange={e => setConfig({...config, days: parseInt(e.target.value) || 0})}
+                className="w-full px-6 py-4 bg-slate-50 rounded-2xl font-black text-lg outline-none focus:ring-2 ring-rose-500/20"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Aviso en Panel Principal</label>
+              <button 
+                onClick={() => setConfig({...config, dashboardAlert: !config.dashboardAlert})}
+                className={`w-full flex items-center justify-between px-6 py-4 rounded-2xl font-black text-xs uppercase tracking-widest transition-all ${config.dashboardAlert ? 'bg-emerald-50 text-emerald-700 border-2 border-emerald-100' : 'bg-slate-50 text-slate-400 border-2 border-transparent'}`}
+              >
+                <div className="flex items-center gap-3">
+                  {config.dashboardAlert ? <Bell size={18} /> : <BellOff size={18} />}
+                  {config.dashboardAlert ? 'Habilitado' : 'Deshabilitado'}
+                </div>
+                <div className={`w-10 h-5 rounded-full relative transition-colors ${config.dashboardAlert ? 'bg-emerald-500' : 'bg-slate-300'}`}>
+                  <div className={`absolute top-1 w-3 h-3 bg-white rounded-full transition-all ${config.dashboardAlert ? 'right-1' : 'left-1'}`} />
+                </div>
+              </button>
+            </div>
+          </div>
+          <div className="flex justify-end">
+            <button 
+              onClick={handleSaveConfig}
+              disabled={isSaving}
+              className="px-10 py-4 bg-slate-900 text-emerald-400 rounded-2xl font-black text-xs uppercase tracking-widest shadow-xl flex items-center gap-3 active:scale-95 transition-all"
+            >
+              {isSaving ? <Loader2 className="animate-spin" size={18} /> : <Save size={18} />}
+              Guardar Preferencias
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-4">
         {overdueClients.length > 0 ? (

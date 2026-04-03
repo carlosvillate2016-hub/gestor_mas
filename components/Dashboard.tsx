@@ -7,7 +7,7 @@ import {
   TrendingUp, ChevronRight, ChevronLeft,
   Zap, Timer, Ruler, MousePointer2, GripVertical,
   CalendarDays, ArrowRight, CheckCircle2, XCircle, Edit3, Save, X, AlertTriangle, ExternalLink,
-  Play
+  Play, SearchCheck
 } from 'lucide-react';
 
 type StopStatus = 'pending' | 'completed' | 'failed';
@@ -42,7 +42,8 @@ const Dashboard: React.FC<any> = ({
   userRole = 'Administrador',
   budgets = [],
   orders = [],
-  clients = []
+  clients = [],
+  onNavigateToFollowUp
 }) => {
   const [weather, setWeather] = useState<any>(null);
   const [dolarData, setDolarData] = useState<any>(null);
@@ -50,6 +51,8 @@ const Dashboard: React.FC<any> = ({
   const [routeSheet, setRouteSheet] = useState<Stop[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
   const [selectedRouteDate, setSelectedRouteDate] = useState(getArgentinaDate());
+  const [followUpConfig, setFollowUpConfig] = useState({ days: 15, dashboardAlert: true });
+  const [showFollowUpBanner, setShowFollowUpBanner] = useState(false);
   
   const [showManualForm, setShowManualForm] = useState(false);
   const [manualName, setManualName] = useState('');
@@ -69,7 +72,54 @@ const Dashboard: React.FC<any> = ({
         setCurrentPos({ lat: -34.6083, lng: -58.4450 });
       });
     }
+
+    // Cargar configuración de seguimiento
+    const loadConfig = async () => {
+      try {
+        const session = JSON.parse(sessionStorage.getItem('gestor_mas_session') || '{}');
+        if (!session.admin_id) return;
+        const res = await fetch(`./api.php?action=fetch&table=configuracion&admin_id=${session.admin_id}`);
+        const data = await res.json();
+        const cfg = data.find((c: any) => c.clave === 'followup_settings');
+        if (cfg?.valor) {
+          const parsed = typeof cfg.valor === 'string' ? JSON.parse(cfg.valor) : cfg.valor;
+          setFollowUpConfig(parsed);
+          if (parsed.dashboardAlert) setShowFollowUpBanner(true);
+        } else {
+          setShowFollowUpBanner(true);
+        }
+      } catch (e) { console.error(e); }
+    };
+    loadConfig();
   }, []);
+
+  const overdueCount = useMemo(() => {
+    if (!followUpConfig.dashboardAlert || clients.length === 0) return 0;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    return clients.filter(client => {
+      const rSocial = (client.razon_social || "").trim().toUpperCase();
+      const nComercial = (client.nombre_comercial || "").trim().toUpperCase();
+
+      const clientBudgets = budgets
+        .filter(b => {
+          if (!b.cliente || b.estado === 'Anulado') return false;
+          const bCliente = String(b.cliente).trim().toUpperCase();
+          return bCliente === rSocial || bCliente === nComercial;
+        })
+        .sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime());
+
+      const lastBudget = clientBudgets[0];
+      if (!lastBudget || !lastBudget.fecha) return false;
+
+      const lastDate = new Date(lastBudget.fecha + 'T00:00:00');
+      const diffTime = today.getTime() - lastDate.getTime();
+      const daysSince = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+
+      return daysSince >= followUpConfig.days;
+    }).length;
+  }, [clients, budgets, followUpConfig]);
 
   useEffect(() => {
     if (!document.getElementById('leaflet-css')) {
@@ -157,12 +207,9 @@ const Dashboard: React.FC<any> = ({
 
   const startFullNavigation = () => {
     if (routeSheet.length === 0) return;
-    
-    // Usamos las direcciones de texto para que Google Maps calcule el recorrido exacto
     const origin = currentPos ? `${currentPos.lat},${currentPos.lng}` : '';
     const destination = encodeURIComponent(routeSheet[routeSheet.length - 1].address);
     const waypoints = routeSheet.slice(0, -1).map(stop => encodeURIComponent(stop.address)).join('|');
-    
     const url = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}&waypoints=${waypoints}&travelmode=driving`;
     window.open(url, '_blank');
   };
@@ -192,6 +239,37 @@ const Dashboard: React.FC<any> = ({
 
   return (
     <div className="flex flex-col gap-6 animate-m3-sheet pb-32 max-w-[1600px] mx-auto w-full px-2 lg:px-4">
+      
+      {/* BANNER DE SEGUIMIENTO DE CLIENTES */}
+      {showFollowUpBanner && overdueCount > 0 && (
+        <div className="bg-rose-600 p-6 rounded-[2.5rem] text-white shadow-2xl flex flex-col md:flex-row items-center justify-between gap-6 animate-m3-sheet border-b-4 border-rose-800/30 relative overflow-hidden">
+          <div className="absolute top-0 right-0 p-4 opacity-10 rotate-12"><SearchCheck size={100} /></div>
+          <div className="flex items-center gap-5 relative z-10">
+            <div className="p-4 bg-white/20 rounded-3xl backdrop-blur-md shadow-lg border border-white/10">
+              <AlertTriangle size={32} className="text-white animate-pulse" />
+            </div>
+            <div>
+              <h3 className="text-xl font-black uppercase tracking-tighter">Atención: Cartera en Mora</h3>
+              <p className="text-[10px] font-bold opacity-80 uppercase tracking-widest">Hay {overdueCount} clientes con más de {followUpConfig.days} días sin operaciones.</p>
+            </div>
+          </div>
+          <div className="flex gap-3 relative z-10 w-full md:w-auto">
+            <button 
+              onClick={onNavigateToFollowUp}
+              className="flex-1 md:flex-none px-8 py-4 bg-white text-rose-600 rounded-2xl font-black text-xs uppercase tracking-widest shadow-xl active:scale-95 transition-all flex items-center justify-center gap-2"
+            >
+              Revisar Ahora <ChevronRight size={16} />
+            </button>
+            <button 
+              onClick={() => setShowFollowUpBanner(false)}
+              className="p-4 bg-white/10 hover:bg-white/20 rounded-2xl border border-white/10 transition-all"
+            >
+              <X size={20} />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* WIDGETS SUPERIORES */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-emerald-600 p-6 rounded-[2.5rem] text-white flex flex-col items-center justify-center text-center min-h-[140px] relative overflow-hidden shadow-xl border-b-4 border-emerald-800/30">
