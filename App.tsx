@@ -253,7 +253,9 @@ const App: React.FC = () => {
         } else { newCosto = val; newVenta = Math.round(val * (1 + margin / 100)); }
         await safeFetch(`${API_URL}?action=save&table=articulos&admin_id=${session.admin_id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...art, costo: newCosto, precio_venta: newVenta }) });
       }
-      addToast("Precios actualizados masivamente"); setIsUpdatingPrices(false); await syncData();
+      addToast("Precios actualizados masivamente"); 
+      // Se eliminó setIsUpdatingPrices(false) para que la ventana no cierre automáticamente
+      await syncData();
     } catch (e: any) { addToast(e.message, "error"); } finally { setIsSyncing(false); }
   };
 
