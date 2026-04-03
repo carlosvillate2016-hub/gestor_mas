@@ -108,13 +108,15 @@ const App: React.FC = () => {
     if (!session?.admin_id || !budgetId) return;
     const bIdStr = String(budgetId);
     
-    for (const order of currentOrders) {
+    const ordersToProcess = currentOrders.filter(order => {
       let items = [];
       try { items = typeof order.items === 'string' ? JSON.parse(order.items) : (Array.isArray(order.items) ? order.items : []); } catch(e) {}
-      
-      const hasItemsFromThisBudget = items.some((it: any) => String(it.origin_presupuesto_id) === bIdStr);
-      if (!hasItemsFromThisBudget) continue;
+      return items.some((it: any) => String(it.origin_presupuesto_id) === bIdStr);
+    });
 
+    for (const order of ordersToProcess) {
+      let items = [];
+      try { items = typeof order.items === 'string' ? JSON.parse(order.items) : (Array.isArray(order.items) ? order.items : []); } catch(e) {}
       const remainingItems = items.filter((it: any) => String(it.origin_presupuesto_id) !== bIdStr);
       
       if (remainingItems.length === 0) {
@@ -137,10 +139,12 @@ const App: React.FC = () => {
       const isBudget = (table === 'presupuestos' || table === 'presupuesto');
       const budgetId = payload.presupuesto_id || payload.id;
 
+      // 1. Limpieza previa (solo si es edición)
       if (isBudget && budgetId) {
         await cleanupOrdersFromBudget(budgetId, data.orders);
       }
 
+      // 2. Guardar el registro principal
       const result = await safeFetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, { 
         method: 'POST', 
         headers: { 'Content-Type': 'application/json' }, 
@@ -149,24 +153,18 @@ const App: React.FC = () => {
       
       if (result.error) throw new Error(result.error);
 
+      // 3. Lógica de generación de pedidos (solo para ventas/presupuestos activos)
       if (isBudget && payload.estado !== 'Anulado' && (payload.tipo === 'Venta' || payload.tipo === 'Presupuesto')) {
         const pId = result.last_id || budgetId;
         const targetDate = payload.fecha || getArgentinaDate();
         
-        const freshData = await syncData();
-        const freshOrders = freshData?.orders || [];
-
+        // Agrupar items por proveedor usando datos locales para evitar fetch extra
         const itemsByProvider = payload.items.reduce((acc: any, item: any) => {
           const art = data.articles.find((a: any) => String(a.id) === String(item.articleId));
           const nombreProv = (item.proveedor || art?.proveedor || "").trim();
           const desc = String(item.descripcion || '').toUpperCase();
 
-          // REGLA: Ignorar saldos anteriores en la generación de pedidos
-          if (desc.includes('SALDO ANTERIOR')) return acc;
-          
-          if (!nombreProv || nombreProv === "MANUAL" || nombreProv === "Sin Proveedor" || !item.articleId || Number(item.cantidad) === 0) {
-            return acc;
-          }
+          if (desc.includes('SALDO') || !nombreProv || nombreProv === "MANUAL" || !item.articleId || Number(item.cantidad) === 0) return acc;
 
           if (!acc[nombreProv]) acc[nombreProv] = [];
           const costoReal = Number(art?.costo || 0);
@@ -180,9 +178,10 @@ const App: React.FC = () => {
           return acc;
         }, {});
 
+        // Procesar cada proveedor
         for (const nombreProv in itemsByProvider) {
-          const newItemsFromThisBudget = itemsByProvider[nombreProv];
-          const existingOrder = freshOrders.find((o: any) => o.proveedor === nombreProv && o.fecha === targetDate);
+          const newItems = itemsByProvider[nombreProv];
+          const existingOrder = data.orders.find((o: any) => o.proveedor === nombreProv && o.fecha === targetDate);
           const provObj = data.providers.find((p: any) => (p.razon_social || "").trim().toUpperCase() === nombreProv.trim().toUpperCase());
 
           let finalItems = [];
@@ -191,12 +190,14 @@ const App: React.FC = () => {
           if (existingOrder) {
             let currentOrderItems = [];
             try { currentOrderItems = typeof existingOrder.items === 'string' ? JSON.parse(existingOrder.items) : (Array.isArray(existingOrder.items) ? existingOrder.items : []); } catch(e) {}
+            // Filtrar items que no sean de este presupuesto para evitar duplicados en edición
             const otherItems = currentOrderItems.filter((it: any) => String(it.origin_presupuesto_id) !== String(pId));
-            finalItems = [...otherItems, ...newItemsFromThisBudget];
+            finalItems = [...otherItems, ...newItems];
           } else {
-            finalItems = newItemsFromThisBudget;
+            finalItems = newItems;
           }
 
+          // Consolidar cantidades del mismo artículo
           const mergedMap = new Map();
           finalItems.forEach(it => {
             const key = String(it.articleId);
@@ -234,10 +235,15 @@ const App: React.FC = () => {
         }
       }
 
-      setIsCreating(false); setEditingItem(null);
+      setIsCreating(false); 
+      setEditingItem(null);
       addToast("Operación finalizada");
-      await syncData(); 
-    } catch (e: any) { addToast(e.message, "error"); } finally { setIsSyncing(false); }
+      await syncData(); // Sincronización final única
+    } catch (e: any) { 
+      addToast("Error al guardar: " + e.message, "error"); 
+    } finally { 
+      setIsSyncing(false); 
+    }
   };
 
   const handleMassivePriceUpdate = async (params: any) => {
