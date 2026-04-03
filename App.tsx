@@ -20,7 +20,7 @@ import ClientFollowUpView from './components/ClientFollowUpView';
 import PriceUpdatePanel from './components/PriceUpdatePanel';
 import BottomNav from './components/BottomNav';
 import { ViewState } from './types';
-import { Menu, RefreshCw, Loader2, LogOut, Printer, TrendingUp } from 'lucide-react';
+import { Menu, RefreshCw, Loader2, LogOut, Printer, TrendingUp, DollarSign } from 'lucide-react';
 import { generateSalesPDF } from './lib/salesPdfGenerator';
 import { generateOrderPDF } from './lib/pdfGenerator';
 
@@ -137,12 +137,10 @@ const App: React.FC = () => {
       const isBudget = (table === 'presupuestos' || table === 'presupuesto');
       const budgetId = payload.presupuesto_id || payload.id;
 
-      // 1. Si es edición, limpiar pedidos previos vinculados a este presupuesto
       if (isBudget && budgetId) {
         await cleanupOrdersFromBudget(budgetId, data.orders);
       }
 
-      // 2. Guardar el presupuesto/venta
       const result = await safeFetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, { 
         method: 'POST', 
         headers: { 'Content-Type': 'application/json' }, 
@@ -151,16 +149,13 @@ const App: React.FC = () => {
       
       if (result.error) throw new Error(result.error);
 
-      // 3. Sincronizar con Pedidos a Proveedores
       if (isBudget && payload.estado !== 'Anulado' && (payload.tipo === 'Venta' || payload.tipo === 'Presupuesto')) {
         const pId = result.last_id || budgetId;
         const targetDate = payload.fecha || getArgentinaDate();
         
-        // Refrescar pedidos para tener la lista limpia tras el cleanup
         const freshData = await syncData();
         const freshOrders = freshData?.orders || [];
 
-        // Agrupar items por proveedor (solo items de inventario con proveedor válido)
         const itemsByProvider = payload.items.reduce((acc: any, item: any) => {
           const art = data.articles.find((a: any) => String(a.id) === String(item.articleId));
           const nombreProv = (item.proveedor || art?.proveedor || "").trim();
@@ -181,7 +176,6 @@ const App: React.FC = () => {
           return acc;
         }, {});
 
-        // Actualizar o crear pedidos para cada proveedor
         for (const nombreProv in itemsByProvider) {
           const newItemsFromThisBudget = itemsByProvider[nombreProv];
           const existingOrder = freshOrders.find((o: any) => o.proveedor === nombreProv && o.fecha === targetDate);
@@ -193,14 +187,12 @@ const App: React.FC = () => {
           if (existingOrder) {
             let currentOrderItems = [];
             try { currentOrderItems = typeof existingOrder.items === 'string' ? JSON.parse(existingOrder.items) : (Array.isArray(existingOrder.items) ? existingOrder.items : []); } catch(e) {}
-            // Filtrar cualquier item que pudiera haber quedado de este presupuesto (doble check)
             const otherItems = currentOrderItems.filter((it: any) => String(it.origin_presupuesto_id) !== String(pId));
             finalItems = [...otherItems, ...newItemsFromThisBudget];
           } else {
             finalItems = newItemsFromThisBudget;
           }
 
-          // Consolidar cantidades del mismo artículo en el pedido
           const mergedMap = new Map();
           finalItems.forEach(it => {
             const key = String(it.articleId);
@@ -285,6 +277,17 @@ const App: React.FC = () => {
 
   const handleLogout = () => { sessionStorage.removeItem('gestor_mas_session'); setSession(null); };
 
+  // Cálculos de totales para las vistas de tabla
+  const totalVentasFiltradas = useMemo(() => {
+    const filtered = (data.budgets || []).filter((b: any) => !selectedVentaDate || String(b.fecha || '').split(' ')[0] === selectedVentaDate);
+    return filtered.filter((b: any) => b.estado !== 'Anulado').reduce((acc: number, curr: any) => acc + (Number(curr.total) || 0), 0);
+  }, [data.budgets, selectedVentaDate]);
+
+  const totalPedidosFiltrados = useMemo(() => {
+    const filtered = (data.orders || []).filter((o: any) => !selectedOrderDate || String(o.fecha || '').split(' ')[0] === selectedOrderDate);
+    return filtered.filter((o: any) => o.estado !== 'Anulado').reduce((acc: number, curr: any) => acc + (Number(curr.total) || 0), 0);
+  }, [data.orders, selectedOrderDate]);
+
   if (isAuthChecking) return <div className="h-screen w-full flex items-center justify-center bg-[#F3CF7A]"><Loader2 className="animate-spin text-emerald-700" size={64} /></div>;
   if (!session) return <LoginForm onLoginSuccess={(u) => { sessionStorage.setItem('gestor_mas_session', JSON.stringify(u)); setSession(u); }} />;
 
@@ -325,10 +328,55 @@ const App: React.FC = () => {
                   </>
                 )}
                 {currentView === ViewState.VENTAS && (
-                  <GenericTable title="Ventas y Presupuestos" columns={['Nombre Comercial', 'Dirección', 'Localidad', 'Total', 'Fecha', 'Estado']} data={(data.budgets || []).filter((b: any) => !selectedVentaDate || String(b.fecha || '').split(' ')[0] === selectedVentaDate)} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('presupuestos', it.presupuesto_id || it.id)} enableDateFilter={true} selectedDate={selectedVentaDate} onDateChange={setSelectedVentaDate} enableSelection={true} selectedIds={selectedBudgetIds} onSelectionChange={setSelectedBudgetIds} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} afterAddContent={selectedBudgetIds.length > 0 && (<button onClick={() => { const selectedSales = data.budgets.filter((b: any) => selectedBudgetIds.includes(b.presupuesto_id || b.id)); generateSalesPDF(selectedSales, { companyData: data.empresa?.[0], printOnly: true }); }} className="h-11 px-4 bg-blue-600 text-white rounded-xl flex items-center justify-center shadow-xl active:scale-95 transition-all"><Printer size={18} /></button>)} />
+                  <GenericTable 
+                    title="Ventas y Presupuestos" 
+                    columns={['Nombre Comercial', 'Dirección', 'Localidad', 'Total', 'Fecha', 'Estado']} 
+                    data={(data.budgets || []).filter((b: any) => !selectedVentaDate || String(b.fecha || '').split(' ')[0] === selectedVentaDate)} 
+                    onAdd={() => setIsCreating(true)} 
+                    onEdit={setEditingItem} 
+                    onDelete={(it) => handleDelete('presupuestos', it.presupuesto_id || it.id)} 
+                    enableDateFilter={true} 
+                    selectedDate={selectedVentaDate} 
+                    onDateChange={setSelectedVentaDate} 
+                    enableSelection={true} 
+                    selectedIds={selectedBudgetIds} 
+                    onSelectionChange={setSelectedBudgetIds} 
+                    showSearch={true} 
+                    currentPage={currentPage} 
+                    onPageChange={setCurrentPage} 
+                    beforeDateContent={
+                      <div className="bg-white/10 px-4 py-2 rounded-xl border border-white/10 flex items-center gap-2 shadow-inner">
+                        <DollarSign size={14} className="text-emerald-300" />
+                        <span className="text-[10px] font-black uppercase tracking-widest">Total: $ {formatCurrency(totalVentasFiltradas)}</span>
+                      </div>
+                    }
+                    afterAddContent={selectedBudgetIds.length > 0 && (<button onClick={() => { const selectedSales = data.budgets.filter((b: any) => selectedBudgetIds.includes(b.presupuesto_id || b.id)); generateSalesPDF(selectedSales, { companyData: data.empresa?.[0], printOnly: true }); }} className="h-11 px-4 bg-blue-600 text-white rounded-xl flex items-center justify-center shadow-xl active:scale-95 transition-all"><Printer size={18} /></button>)} 
+                  />
                 )}
                 {currentView === ViewState.PEDIDOS && (
-                  <GenericTable title="Pedidos Compra" columns={['Nombre', 'Dirección', 'Localidad', 'Total', 'Fecha', 'Estado']} data={(data.orders || []).filter((o: any) => !selectedOrderDate || String(o.fecha || '').split(' ')[0] === selectedOrderDate)} onEdit={setEditingItem} onDelete={(it) => handleDelete('pedidos', it.id)} enableDateFilter={true} selectedDate={selectedOrderDate} onDateChange={setSelectedOrderDate} showSearch={true} enableSelection={true} selectedIds={selectedOrderIds} onSelectionChange={setSelectedOrderIds} currentPage={currentPage} onPageChange={setCurrentPage} afterAddContent={selectedOrderIds.length > 0 && (<button onClick={() => { const selectedOrders = data.orders.filter((o: any) => selectedOrderIds.includes(o.id)); generateOrderPDF(selectedOrders, { companyData: data.empresa?.[0], printOnly: true }); }} className="h-11 px-4 bg-blue-600 text-white rounded-xl flex items-center justify-center shadow-xl active:scale-95 transition-all"><Printer size={18} /></button>)} />
+                  <GenericTable 
+                    title="Pedidos Compra" 
+                    columns={['Nombre', 'Dirección', 'Localidad', 'Total', 'Fecha', 'Estado']} 
+                    data={(data.orders || []).filter((o: any) => !selectedOrderDate || String(o.fecha || '').split(' ')[0] === selectedOrderDate)} 
+                    onEdit={setEditingItem} 
+                    onDelete={(it) => handleDelete('pedidos', it.id)} 
+                    enableDateFilter={true} 
+                    selectedDate={selectedOrderDate} 
+                    onDateChange={setSelectedOrderDate} 
+                    showSearch={true} 
+                    enableSelection={true} 
+                    selectedIds={selectedOrderIds} 
+                    onSelectionChange={setSelectedOrderIds} 
+                    currentPage={currentPage} 
+                    onPageChange={setCurrentPage} 
+                    beforeDateContent={
+                      <div className="bg-white/10 px-4 py-2 rounded-xl border border-white/10 flex items-center gap-2 shadow-inner">
+                        <DollarSign size={14} className="text-emerald-300" />
+                        <span className="text-[10px] font-black uppercase tracking-widest">Total: $ {formatCurrency(totalPedidosFiltrados)}</span>
+                      </div>
+                    }
+                    afterAddContent={selectedOrderIds.length > 0 && (<button onClick={() => { const selectedOrders = data.orders.filter((o: any) => selectedOrderIds.includes(o.id)); generateOrderPDF(selectedOrders, { companyData: data.empresa?.[0], printOnly: true }); }} className="h-11 px-4 bg-blue-600 text-white rounded-xl flex items-center justify-center shadow-xl active:scale-95 transition-all"><Printer size={18} /></button>)} 
+                  />
                 )}
                 {currentView === ViewState.CLIENTES_MANTENIMIENTO && <GenericTable title="Cartera de Clientes" columns={['Nombre Comercial', 'Dirección', 'Teléfono', 'Localidad', 'Fecha']} data={data.clients} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('clientes', it.id)} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}
                 {currentView === ViewState.CLIENTES_SEGUIMIENTO && <ClientFollowUpView clients={data.clients} budgets={data.budgets} />}
