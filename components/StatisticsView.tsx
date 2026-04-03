@@ -121,7 +121,6 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         let dailyTotal = 0;
         items.forEach((it: any) => {
           const desc = String(it.descripcion || '').toUpperCase();
-          // REGLA: Descontar saldos anteriores
           if (desc.includes('SALDO ANTERIOR')) return;
 
           const subtotalItem = (Number(it.totalLinea) || 0) * discountFactor;
@@ -130,7 +129,6 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
           if (isRealInventoryItem(it)) {
             const art = articles.find((a: any) => String(a.id) === String(it.articleId));
             const costoUnitario = Number(art?.costo || 0);
-            // Las devoluciones (cantidad negativa) restan automáticamente aquí
             dailyProfit += subtotalItem - (costoUnitario * Number(it.cantidad || 0));
           }
         });
@@ -147,7 +145,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       }
     });
 
-    // Cálculo de Compras (Pedidos)
+    // Cálculo de Compras (Pedidos) - RECALCULO ESTRICTO
     orders.forEach(o => {
       if (o.estado === 'Anulado' || !o.fecha) return;
       
@@ -156,7 +154,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       
       items.forEach((it: any) => {
         const desc = String(it.descripcion || '').toUpperCase();
-        // REGLA: Descontar saldos anteriores de las compras
+        // REGLA: Ignorar saldos anteriores en el cálculo de compras reales
         if (desc.includes('SALDO ANTERIOR')) return;
         
         // Sumar el costo real (las devoluciones restan si son negativas)
