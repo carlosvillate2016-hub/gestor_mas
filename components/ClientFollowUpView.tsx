@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { SearchCheck, MapPin, ChevronRight, Clock, CheckCircle2, Settings2, Save, Loader2, Bell, BellOff } from 'lucide-react';
+import { SearchCheck, MapPin, ChevronRight, Clock, CheckCircle2, Settings, Save, Loader2, Bell, BellOff } from 'lucide-react';
 
 interface ClientFollowUpViewProps {
   clients: any[];
@@ -105,9 +105,10 @@ const ClientFollowUpView: React.FC<ClientFollowUpViewProps> = ({ clients = [], b
         <div className="flex items-center gap-3 relative z-10">
           <button 
             onClick={() => setShowSettings(!showSettings)}
-            className="p-4 bg-white/10 hover:bg-white/20 rounded-2xl border border-white/10 backdrop-blur-md transition-all"
+            className={`p-4 rounded-2xl border border-white/10 backdrop-blur-md transition-all flex items-center gap-2 font-black text-[10px] uppercase tracking-widest ${showSettings ? 'bg-white text-rose-600' : 'bg-white/10 text-white hover:bg-white/20'}`}
           >
-            <Settings2 size={20} />
+            <Settings size={20} className={showSettings ? 'animate-spin-slow' : ''} />
+            Configurar
           </button>
           {overdueClients.length > 0 && (
             <div className="bg-white/10 px-6 py-3 rounded-2xl border border-white/10 backdrop-blur-md">
@@ -120,7 +121,9 @@ const ClientFollowUpView: React.FC<ClientFollowUpViewProps> = ({ clients = [], b
       {showSettings && (
         <div className="bg-white p-8 rounded-[3rem] shadow-xl border-2 border-rose-100 animate-m3-sheet space-y-6">
           <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
-            <Settings2 className="text-rose-600" size={20} />
+            <div className="p-2 bg-rose-50 text-rose-600 rounded-xl">
+              <Settings size={20} />
+            </div>
             <h3 className="font-black text-xs uppercase tracking-widest text-slate-800">Configuración de Alertas</h3>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
