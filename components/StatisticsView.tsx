@@ -30,10 +30,11 @@ const getArgentinaDateStr = () => {
 };
 
 const isRealInventoryItem = (it: any) => {
-  const id = it.articleId || it.id;
   const desc = String(it.descripcion || '').toUpperCase();
-  // REGLA CRÍTICA: Ignorar cualquier cosa que sea un SALDO (anterior, pasado, etc)
-  if (desc.includes('SALDO')) return false;
+  // Filtro estricto de saldos y ajustes manuales
+  if (desc.includes('SALDO') || desc.includes('ANTERIOR') || desc.includes('S.A.') || desc.includes('S/A')) return false;
+  
+  const id = it.articleId || it.id;
   return id && id !== 'null' && id !== '' && !isNaN(Number(id)) && Number(id) > 0;
 };
 
@@ -108,7 +109,6 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
 
     // Cálculo de Ventas y Rentabilidad
     budgets.forEach(b => {
-      // EXCLUIR ANULADOS Y SALDOS PASADOS (Transferencias de deuda)
       if (b.estado === 'Anulado' || b.estado === 'Saldo Pasado' || !b.fecha) return;
       
       const parts = b.fecha.split('-');
@@ -123,15 +123,22 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         let dailyTotal = 0;
         items.forEach((it: any) => {
           const desc = String(it.descripcion || '').toUpperCase();
-          if (desc.includes('SALDO')) return; // Ignorar cualquier ítem de saldo
+          // REGLA DE ORO: Ignorar saldos y ajustes manuales
+          if (desc.includes('SALDO') || desc.includes('ANTERIOR') || desc.includes('S.A.') || desc.includes('S/A')) return;
 
-          const subtotalItem = (Number(it.totalLinea) || 0) * discountFactor;
+          const itemTotal = (Number(it.totalLinea) || (Number(it.cantidad || 0) * Number(it.precioUnitario || 0)));
+          const subtotalItem = itemTotal * discountFactor;
+          
           dailyTotal += subtotalItem;
 
           if (isRealInventoryItem(it)) {
             const art = articles.find((a: any) => String(a.id) === String(it.articleId));
             const costoUnitario = Number(art?.costo || 0);
-            dailyProfit += subtotalItem - (costoUnitario * Number(it.cantidad || 0));
+            
+            // Solo calculamos ganancia si hay un valor de venta real o es una devolución (cantidad negativa)
+            if (Math.abs(subtotalItem) > 0 || Number(it.cantidad) < 0) {
+              dailyProfit += subtotalItem - (costoUnitario * Number(it.cantidad || 0));
+            }
           }
         });
 
@@ -147,9 +154,8 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       }
     });
 
-    // Cálculo de Compras (Pedidos) - RECALCULO ESTRICTO
+    // Cálculo de Compras (Pedidos)
     orders.forEach(o => {
-      // EXCLUIR ANULADOS Y SALDOS PASADOS (Transferencias de deuda)
       if (o.estado === 'Anulado' || o.estado === 'Saldo Pasado' || !o.fecha) return;
       
       let orderRealTotal = 0;
@@ -157,10 +163,8 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       
       items.forEach((it: any) => {
         const desc = String(it.descripcion || '').toUpperCase();
-        // REGLA: Ignorar saldos en el cálculo de compras reales
-        if (desc.includes('SALDO')) return;
+        if (desc.includes('SALDO') || desc.includes('ANTERIOR') || desc.includes('S.A.') || desc.includes('S/A')) return;
         
-        // Sumar el costo real (las devoluciones restan si son negativas)
         orderRealTotal += Number(it.total_costo || it.totalLinea || 0);
       });
 
@@ -216,7 +220,8 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       
       let provTotal = 0;
       items.forEach((it: any) => {
-        if (String(it.descripcion || '').toUpperCase().includes('SALDO')) return;
+        const desc = String(it.descripcion || '').toUpperCase();
+        if (desc.includes('SALDO') || desc.includes('ANTERIOR') || desc.includes('S.A.') || desc.includes('S/A')) return;
         provTotal += Number(it.total_costo || it.totalLinea || 0);
       });
       
