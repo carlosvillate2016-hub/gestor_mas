@@ -166,7 +166,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
         'Pago Parcial': 'bg-blue-100 text-blue-700',
         'Pendiente': 'bg-blue-600 text-white',
         'Anulado': 'bg-rose-100 text-rose-600',
-        'Cobrado': 'bg-emerald-600 text-white', // Restaurado a verde esmeralda
+        'Cobrado': 'bg-emerald-600 text-white',
         'Firmado': 'bg-purple-600 text-white',
         'Saldo Pasado': 'bg-rose-600 text-white'
       };
@@ -176,7 +176,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
       const isAPagar = val === 'A Pagar';
       
       return (
-        <span className={`px-3 py-1 rounded-full text-[9px] font-black tracking-widest ${colors[val] || 'bg-gray-100 text-gray-500'} flex items-center justify-center gap-1.5 min-w-[90px] ${(!isPendiente && !isAPagar) ? 'uppercase' : ''}`}>
+        <span className={`px-3 py-1 rounded-full text-[10px] font-black tracking-widest ${colors[val] || 'bg-gray-100 text-gray-500'} flex items-center justify-center gap-1.5 min-w-[100px] ${(!isPendiente && !isAPagar) ? 'uppercase' : ''}`}>
           {isPendiente ? 'Pendiente' : (isAPagar ? 'A Pagar' : String(displayText).toUpperCase())}
         </span>
       );
@@ -198,7 +198,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
             <div className="w-10 h-10 bg-white/10 rounded-xl flex items-center justify-center border border-white/10 shrink-0">
               <List size={20} />
             </div>
-            <h2 className="text-sm lg:text-base font-black uppercase tracking-tight truncate">{title}</h2>
+            <h2 className="text-base lg:text-lg font-black uppercase tracking-tight truncate">{title}</h2>
           </div>
 
           {showSearch && (
@@ -217,14 +217,14 @@ const GenericTable: React.FC<GenericTableProps> = ({
           <div className="flex flex-wrap items-center justify-center md:justify-end gap-2 w-full md:w-auto shrink-0">
             {beforeDateContent}
             {enableDateFilter && onDateChange && (
-              <div className="relative flex-1 min-w-[130px] md:flex-none md:w-40">
+              <div className="relative flex-1 min-w-[140px] md:flex-none md:w-44">
                 <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-300" size={16} />
-                <input type="date" value={selectedDate || ""} onChange={(e) => onDateChange(e.target.value)} className="w-full pl-9 pr-3 py-2.5 bg-black/20 border border-white/10 rounded-xl font-black text-[10px] outline-none text-white uppercase" />
+                <input type="date" value={selectedDate || ""} onChange={(e) => onDateChange(e.target.value)} className="w-full pl-9 pr-3 py-2.5 bg-black/20 border border-white/10 rounded-xl font-black text-[11px] outline-none text-white uppercase" />
               </div>
             )}
             {beforeAddContent}
             {onAdd && (
-              <button onClick={onAdd} className="h-11 px-4 bg-white text-[#417646] rounded-xl flex items-center justify-center gap-2 shadow-xl active:scale-90 transition-all font-black text-[10px] uppercase tracking-widest shrink-0">
+              <button onClick={onAdd} className="h-11 px-4 bg-white text-[#417646] rounded-xl flex items-center justify-center gap-2 shadow-xl active:scale-90 transition-all font-black text-[11px] uppercase tracking-widest shrink-0">
                 <Plus size={18} strokeWidth={3} />
                 {addButtonLabel && <span className="hidden sm:inline">{addButtonLabel}</span>}
               </button>
@@ -247,7 +247,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
                 <div className="flex justify-between items-start mb-5 pb-4 border-b border-slate-50">
                   <div className="flex items-center gap-3 flex-1 min-w-0">
                     {enableSelection && <button onClick={() => toggleSelectRow(rowId)} className="text-emerald-600 shrink-0">{isSelected ? <CheckSquare size={26}/> : <Square size={26} className="text-slate-200"/>}</button>}
-                    <h3 className="font-black text-slate-800 uppercase text-sm leading-tight">
+                    <h3 className="font-black text-slate-800 uppercase text-base leading-tight">
                       {findValueByColumnName(row, columns[0])}
                     </h3>
                   </div>
@@ -255,12 +255,12 @@ const GenericTable: React.FC<GenericTableProps> = ({
                     {status === 'Saldo Pasado' ? (
                        <div className="px-4 py-2 bg-rose-600 text-white rounded-2xl border border-rose-700 flex items-center gap-2">
                           <ArrowRightCircle size={14} />
-                          <span className="text-[9px] font-black uppercase tracking-widest">Siguiente Boleta</span>
+                          <span className="text-[10px] font-black uppercase tracking-widest">Siguiente Boleta</span>
                        </div>
                     ) : isBlocked ? (
                       <div className="px-4 py-2 bg-emerald-600 text-white rounded-2xl border border-emerald-700 flex items-center gap-2">
                          <CheckCircle2 size={14} />
-                         <span className="text-[9px] font-black uppercase tracking-widest">Finalizado</span>
+                         <span className="text-[10px] font-black uppercase tracking-widest">Finalizado</span>
                       </div>
                     ) : (
                       <>
@@ -275,8 +275,8 @@ const GenericTable: React.FC<GenericTableProps> = ({
                     const customCell = renderCell ? renderCell(row, col) : undefined;
                     return (
                       <div key={cIdx} className="bg-slate-50/80 px-4 py-3 rounded-2xl border border-slate-100 flex items-center justify-between">
-                        <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0 mr-4">{col}</span>
-                        <span className="text-[11px] font-black text-slate-700 uppercase text-right">
+                        <span className="text-[11px] font-black text-slate-400 uppercase tracking-widest shrink-0 mr-4">{col}</span>
+                        <span className="text-[12px] font-black text-slate-700 uppercase text-right">
                           {customCell !== undefined ? customCell : formatCellValue(findValueByColumnName(row, col), col)}
                         </span>
                       </div>
@@ -293,8 +293,8 @@ const GenericTable: React.FC<GenericTableProps> = ({
             <thead>
               <tr className="bg-slate-50/50">
                 <th className="w-12 px-6 py-6 text-center">{enableSelection ? <div className="w-4 h-4 border-2 border-slate-200 rounded mx-auto" /> : null}</th>
-                {columns.map((col, idx) => <th key={idx} className="px-6 py-6 text-[10px] font-black text-slate-400 uppercase tracking-widest">{col}</th>)}
-                <th className="px-6 py-6 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right">Opciones</th>
+                {columns.map((col, idx) => <th key={idx} className="px-6 py-6 text-[11px] font-black text-slate-400 uppercase tracking-widest">{col}</th>)}
+                <th className="px-6 py-6 text-[11px] font-black text-slate-400 uppercase tracking-widest text-right">Opciones</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-50">
@@ -312,7 +312,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
                     {columns.map((col, colIdx) => {
                       const customCell = renderCell ? renderCell(row, col) : undefined;
                       return (
-                        <td key={colIdx} className="px-6 py-5 text-[11px] font-bold text-slate-600 uppercase">
+                        <td key={colIdx} className="px-6 py-5 text-[12px] font-bold text-slate-600 uppercase">
                           {customCell !== undefined ? customCell : formatCellValue(findValueByColumnName(row, col), col)}
                         </td>
                       );
@@ -320,13 +320,13 @@ const GenericTable: React.FC<GenericTableProps> = ({
                     <td className="px-6 py-5 text-right">
                       {status === 'Saldo Pasado' ? (
                         <div className="flex justify-end">
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-rose-600 text-white rounded-full text-[9px] font-black uppercase tracking-widest border border-rose-700 shadow-sm">
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-rose-600 text-white rounded-full text-[10px] font-black uppercase tracking-widest border border-rose-700 shadow-sm">
                             <ArrowRightCircle size={12} /> SIGUIENTE BOLETA
                           </span>
                         </div>
                       ) : isBlocked ? (
                         <div className="flex justify-end">
-                          <span className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 text-white rounded-full text-[9px] font-black uppercase tracking-widest shadow-sm">
+                          <span className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 text-white rounded-full text-[10px] font-black uppercase tracking-widest shadow-sm">
                             <CheckCircle2 size={12} /> FINALIZADO
                           </span>
                         </div>
@@ -348,7 +348,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
       {filteredData.length > ROWS_PER_PAGE && (
         <div className="flex justify-center items-center gap-6 py-4">
           <button onClick={() => handlePageChange(Math.max(1, currentPage - 1))} className="p-4 bg-white rounded-2xl shadow-md text-emerald-700 active:scale-90 transition-all"><ChevronLeft size={20}/></button>
-          <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Página {currentPage} de {Math.ceil(filteredData.length / ROWS_PER_PAGE)}</span>
+          <span className="text-[11px] font-black text-slate-400 uppercase tracking-widest">Página {currentPage} de {Math.ceil(filteredData.length / ROWS_PER_PAGE)}</span>
           <button onClick={() => handlePageChange(Math.min(Math.ceil(filteredData.length / ROWS_PER_PAGE), currentPage + 1))} className="p-4 bg-white rounded-2xl shadow-md text-emerald-700 active:scale-90 transition-all"><ChevronRight size={20}/></button>
         </div>
       )}

@@ -345,9 +345,9 @@ const App: React.FC = () => {
                     currentPage={currentPage} 
                     onPageChange={setCurrentPage} 
                     beforeDateContent={
-                      <div className="bg-white/10 px-4 py-2 rounded-xl border border-white/10 flex items-center gap-2 shadow-inner">
-                        <DollarSign size={14} className="text-emerald-300" />
-                        <span className="text-[10px] font-black uppercase tracking-widest">Total: $ {formatCurrency(totalVentasFiltradas)}</span>
+                      <div className="bg-white/10 px-5 py-2.5 rounded-xl border border-white/10 flex items-center gap-2 shadow-inner">
+                        <DollarSign size={16} className="text-emerald-300" />
+                        <span className="text-[12px] font-black uppercase tracking-widest">Total: $ {formatCurrency(totalVentasFiltradas)}</span>
                       </div>
                     }
                     afterAddContent={selectedBudgetIds.length > 0 && (<button onClick={() => { const selectedSales = data.budgets.filter((b: any) => selectedBudgetIds.includes(b.presupuesto_id || b.id)); generateSalesPDF(selectedSales, { companyData: data.empresa?.[0], printOnly: true }); }} className="h-11 px-4 bg-blue-600 text-white rounded-xl flex items-center justify-center shadow-xl active:scale-95 transition-all"><Printer size={18} /></button>)} 
@@ -370,9 +370,9 @@ const App: React.FC = () => {
                     currentPage={currentPage} 
                     onPageChange={setCurrentPage} 
                     beforeDateContent={
-                      <div className="bg-white/10 px-4 py-2 rounded-xl border border-white/10 flex items-center gap-2 shadow-inner">
-                        <DollarSign size={14} className="text-emerald-300" />
-                        <span className="text-[10px] font-black uppercase tracking-widest">Total: $ {formatCurrency(totalPedidosFiltrados)}</span>
+                      <div className="bg-white/10 px-5 py-2.5 rounded-xl border border-white/10 flex items-center gap-2 shadow-inner">
+                        <DollarSign size={16} className="text-emerald-300" />
+                        <span className="text-[12px] font-black uppercase tracking-widest">Total: $ {formatCurrency(totalPedidosFiltrados)}</span>
                       </div>
                     }
                     afterAddContent={selectedOrderIds.length > 0 && (<button onClick={() => { const selectedOrders = data.orders.filter((o: any) => selectedOrderIds.includes(o.id)); generateOrderPDF(selectedOrders, { companyData: data.empresa?.[0], printOnly: true }); }} className="h-11 px-4 bg-blue-600 text-white rounded-xl flex items-center justify-center shadow-xl active:scale-95 transition-all"><Printer size={18} /></button>)} 
