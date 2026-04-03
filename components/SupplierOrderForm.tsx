@@ -53,6 +53,8 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   
   const [items, setItems] = useState<any[]>([]);
   const [selectedArtId, setSelectedArtId] = useState('');
+  const [articleSearch, setArticleSearch] = useState('');
+  const [showArticleResults, setShowArticleResults] = useState(false);
   const [preSelection, setPreSelection] = useState({ bultos: '' as string | number, qty: 1, cost: 0 });
   const [isSaving, setIsSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
@@ -62,6 +64,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   const [providerSearch, setProviderSearch] = useState('');
   const [showProviderResults, setShowProviderResults] = useState(false);
   const providerSearchRef = useRef<HTMLDivElement>(null);
+  const articleSearchRef = useRef<HTMLDivElement>(null);
 
   const isLocked = useMemo(() => ['Pagado', 'Saldo Pasado'].includes(initialData?.estado || ''), [initialData]);
   const artMap = useMemo(() => new Map<string, any>(articles.map((a: any) => [String(a.id), a])), [articles]);
@@ -77,9 +80,19 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
   const availableArticles = useMemo(() => {
     const provNorm = (formData.proveedor || "").trim().toUpperCase();
-    const filtered = articles.filter((a: any) => (a.proveedor || "").trim().toUpperCase() === provNorm || !formData.proveedor);
-    return filtered.sort((a, b) => (a.descripcion || "").localeCompare(b.descripcion || ""));
-  }, [articles, formData.proveedor]);
+    const term = articleSearch.toLowerCase().trim();
+    
+    let filtered = articles.filter((a: any) => (a.proveedor || "").trim().toUpperCase() === provNorm || !formData.proveedor);
+    
+    if (term) {
+      filtered = filtered.filter((a: any) => 
+        (a.descripcion || "").toLowerCase().includes(term) ||
+        (a.categoria || "").toLowerCase().includes(term)
+      );
+    }
+
+    return filtered.sort((a, b) => (a.descripcion || "").localeCompare(b.descripcion || "")).slice(0, 30);
+  }, [articles, formData.proveedor, articleSearch]);
 
   useEffect(() => {
     if (selectedArtId === 'manual_blank') {
@@ -181,6 +194,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (providerSearchRef.current && !providerSearchRef.current.contains(event.target as Node)) setShowProviderResults(false);
+      if (articleSearchRef.current && !articleSearchRef.current.contains(event.target as Node)) setShowArticleResults(false);
     };
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
@@ -191,6 +205,17 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     setProviderSearch(p.razon_social);
     setShowProviderResults(false);
     setIsDirty(true);
+  };
+
+  const selectArticle = (a: any) => {
+    if (a === 'manual') {
+      setSelectedArtId('manual_blank');
+      setArticleSearch('+ CARGA MANUAL');
+    } else {
+      setSelectedArtId(String(a.id));
+      setArticleSearch(a.descripcion);
+    }
+    setShowArticleResults(false);
   };
 
   const handleDragStart = (idx: number) => setDraggedIndex(idx);
@@ -222,7 +247,6 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
       const art = artMap.get(selectedArtId);
       if (!art) return;
       
-      // SOLO MERGEAR SI LA CANTIDAD ES POSITIVA. SI ES NEGATIVA (DEVOLUCIÓN), DUPLICAR LÍNEA.
       if (newQty > 0) {
         existingIdx = items.findIndex(it => (it.articleId && String(it.articleId) === String(selectedArtId)) && Number(it.costo_unitario) === newCost && Number(it.cantidad) > 0);
       }
@@ -248,6 +272,7 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
     }
     
     setSelectedArtId('');
+    setArticleSearch('');
     setIsDirty(true);
   };
 
@@ -334,12 +359,41 @@ const SupplierOrderForm = ({ onCancel, onSave, initialData, articles = [], provi
 
           <div className="bg-[#417646] p-6 rounded-[2.5rem] shadow-xl space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-              <div className="md:col-span-6">
-                <select value={selectedArtId} onChange={e => setSelectedArtId(e.target.value)} disabled={isLocked} className="w-full px-4 py-4 bg-white rounded-xl font-black text-xs outline-none appearance-none shadow-inner">
-                  <option value="">-- SELECCIONAR PRODUCTO --</option>
-                  <option value="manual_blank">+ AGREGAR ITEM MANUAL</option>
-                  {availableArticles.map((a: any) => <option key={a.id} value={a.id}>{a.descripcion}</option>)}
-                </select>
+              <div className="md:col-span-6 relative" ref={articleSearchRef}>
+                <div className="relative">
+                  <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+                  <input 
+                    type="text" 
+                    value={articleSearch} 
+                    disabled={isLocked} 
+                    onChange={(e) => { setArticleSearch(e.target.value); setShowArticleResults(true); }} 
+                    onFocus={() => !isLocked && setShowArticleResults(true)} 
+                    placeholder="ESCRIBA PARA BUSCAR PRODUCTO..." 
+                    className="w-full pl-11 pr-4 py-4 bg-white rounded-xl font-black text-xs outline-none shadow-inner" 
+                  />
+                </div>
+                {showArticleResults && !isLocked && (
+                  <div className="absolute left-0 right-0 top-full mt-2 z-[160] bg-white rounded-xl shadow-2xl border border-slate-100 max-h-[300px] overflow-y-auto scrollbar-hide">
+                    <button onClick={() => selectArticle('manual')} className="w-full text-left p-4 bg-blue-50 hover:bg-blue-100 border-b border-slate-100 flex items-center gap-2">
+                      <Plus size={14} className="text-blue-600" />
+                      <span className="text-[11px] font-black uppercase text-blue-700">+ AGREGAR ITEM MANUAL</span>
+                    </button>
+                    {availableArticles.map((a: any) => (
+                      <button key={a.id} onClick={() => selectArticle(a)} className="w-full text-left p-4 hover:bg-emerald-50 border-b border-slate-50 flex justify-between items-center group">
+                        <div className="flex flex-col gap-0.5">
+                          <span className="text-[11px] font-black uppercase text-slate-700 group-hover:text-emerald-700 transition-colors">{a.descripcion}</span>
+                          <span className="text-[8px] font-bold text-slate-400 uppercase">{a.categoria || 'S/C'}</span>
+                        </div>
+                        <span className="text-[10px] font-black text-emerald-600">$ {fN(Number(a.costo))}</span>
+                      </button>
+                    ))}
+                    {availableArticles.length === 0 && articleSearch && (
+                      <div className="p-6 text-center">
+                        <p className="text-[10px] font-black text-slate-300 uppercase italic">No se encontraron productos</p>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
               <div className="md:col-span-6 flex gap-2">
                 <button onClick={handleAddItem} disabled={!selectedArtId || isLocked} className="flex-1 py-4 bg-slate-900 text-emerald-400 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-xl active:scale-95 transition-all">Añadir a lista</button>
