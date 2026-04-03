@@ -35,18 +35,18 @@ const isRealInventoryItem = (it: any) => {
 };
 
 const StatWidget = memo(({ title, value, subValue, subLabel, icon: Icon, gradient, borderShadow }: any) => (
-  <div className={`p-6 rounded-[2.5rem] flex flex-col justify-between min-h-[180px] relative overflow-hidden transition-all hover:scale-[1.02] border-b-4 ${gradient} ${borderShadow} shadow-xl group`}>
+  <div className={`p-6 rounded-[2.5rem] flex flex-col items-center justify-center text-center min-h-[180px] relative overflow-hidden transition-all hover:scale-[1.02] border-b-4 ${gradient} ${borderShadow} shadow-xl group`}>
     <div className="absolute inset-0 bg-gradient-to-tr from-white/10 to-transparent pointer-events-none" />
-    <div className="flex justify-between items-start z-10">
-      <div className="w-12 h-12 bg-white/20 backdrop-blur-md rounded-2xl flex items-center justify-center shadow-lg border border-white/30 group-hover:rotate-12 transition-transform duration-300">
+    <div className="z-10 mb-4">
+      <div className="w-12 h-12 bg-white/20 backdrop-blur-md rounded-2xl flex items-center justify-center shadow-lg border border-white/30 group-hover:rotate-12 transition-transform duration-300 mx-auto">
         <Icon size={24} className="text-white" />
       </div>
     </div>
-    <div className="z-10 mt-4">
+    <div className="z-10">
       <p className="text-[10px] font-black text-white/70 uppercase tracking-widest mb-1">{title}</p>
       <h3 className="text-xl sm:text-2xl font-black text-white tracking-tighter truncate drop-shadow-md">{value}</h3>
       {subValue !== undefined && (
-        <div className="mt-2 pt-2 border-t border-white/10">
+        <div className="mt-2 pt-2 border-t border-white/10 w-full">
           <p className="text-[8px] font-black text-white/50 uppercase tracking-widest">{subLabel}</p>
           <p className="text-xs font-bold text-white/80 tracking-tight">{subValue}</p>
         </div>
