@@ -34,8 +34,8 @@ const isRealInventoryItem = (it: any) => {
   return id && id !== 'null' && id !== '' && !isNaN(Number(id)) && Number(id) > 0;
 };
 
-const StatWidget = memo(({ title, value, icon: Icon, gradient, borderShadow }: any) => (
-  <div className={`p-6 rounded-[2.5rem] flex flex-col justify-between min-h-[160px] relative overflow-hidden transition-all hover:scale-[1.02] border-b-4 ${gradient} ${borderShadow} shadow-xl group`}>
+const StatWidget = memo(({ title, value, subValue, subLabel, icon: Icon, gradient, borderShadow }: any) => (
+  <div className={`p-6 rounded-[2.5rem] flex flex-col justify-between min-h-[180px] relative overflow-hidden transition-all hover:scale-[1.02] border-b-4 ${gradient} ${borderShadow} shadow-xl group`}>
     <div className="absolute inset-0 bg-gradient-to-tr from-white/10 to-transparent pointer-events-none" />
     <div className="flex justify-between items-start z-10">
       <div className="w-12 h-12 bg-white/20 backdrop-blur-md rounded-2xl flex items-center justify-center shadow-lg border border-white/30 group-hover:rotate-12 transition-transform duration-300">
@@ -45,6 +45,12 @@ const StatWidget = memo(({ title, value, icon: Icon, gradient, borderShadow }: a
     <div className="z-10 mt-4">
       <p className="text-[10px] font-black text-white/70 uppercase tracking-widest mb-1">{title}</p>
       <h3 className="text-xl sm:text-2xl font-black text-white tracking-tighter truncate drop-shadow-md">{value}</h3>
+      {subValue !== undefined && (
+        <div className="mt-2 pt-2 border-t border-white/10">
+          <p className="text-[8px] font-black text-white/50 uppercase tracking-widest">{subLabel}</p>
+          <p className="text-xs font-bold text-white/80 tracking-tight">{subValue}</p>
+        </div>
+      )}
     </div>
     <Icon size={80} className="absolute -right-4 -bottom-4 opacity-5 text-white transform rotate-12" />
   </div>
@@ -76,8 +82,15 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
   const monthNames = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
   const argToday = getArgentinaDateStr();
   const currentMonthStr = argToday.slice(0, 7);
+  
+  // Calcular mes anterior
+  const todayDate = new Date(argToday + 'T12:00:00');
+  const prevMonthDate = new Date(todayDate.getFullYear(), todayDate.getMonth() - 1, 1);
+  const prevMonthStr = prevMonthDate.toISOString().slice(0, 7);
+  const currentMonthName = monthNames[todayDate.getMonth()];
+  const prevMonthName = monthNames[prevMonthDate.getMonth()];
 
-  const { profitChartData, totalVentasMes, totalComprasMes, totalProfitMes } = useMemo(() => {
+  const { profitChartData, totalVentasMes, totalVentasMesAnterior, totalComprasMes, totalComprasMesAnterior, totalProfitMes } = useMemo(() => {
     const months = Array(12).fill(0).map((_, i) => ({ 
       name: monthNames[i], 
       monthProfit: 0, 
@@ -86,8 +99,10 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     }));
     
     let vAcc = 0; 
+    let vPrevAcc = 0;
     let pAcc = 0;
     let cAcc = 0;
+    let cPrevAcc = 0;
 
     // Cálculo de Ventas y Rentabilidad
     budgets.forEach(b => {
@@ -101,17 +116,16 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         const discountFactor = 1 - (Number(b.descuento_global || 0) / 100);
         
         let dailyProfit = 0;
+        let dailyTotal = 0;
         items.forEach((it: any) => {
-          // Solo items de inventario real
-          if (!isRealInventoryItem(it)) return;
-
           const subtotalItem = (Number(it.totalLinea) || 0) * discountFactor;
-          const art = articles.find((a: any) => String(a.id) === String(it.articleId));
-          const costoUnitario = Number(art?.costo || 0);
-          
-          // Rentabilidad = (Precio Venta Neto - Costo Inventario) * Cantidad
-          // Esto maneja automáticamente positivos y negativos (devoluciones)
-          dailyProfit += subtotalItem - (costoUnitario * Number(it.cantidad || 0));
+          dailyTotal += subtotalItem;
+
+          if (isRealInventoryItem(it)) {
+            const art = articles.find((a: any) => String(a.id) === String(it.articleId));
+            const costoUnitario = Number(art?.costo || 0);
+            dailyProfit += subtotalItem - (costoUnitario * Number(it.cantidad || 0));
+          }
         });
 
         months[mIdx][`d${dNum}_real`] += dailyProfit;
@@ -119,20 +133,25 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         
         if (b.fecha.startsWith(currentMonthStr)) {
           pAcc += dailyProfit;
-          vAcc += items.reduce((acc: number, it: any) => acc + (Number(it.totalLinea) || 0), 0) * discountFactor;
+          vAcc += dailyTotal;
+        } else if (b.fecha.startsWith(prevMonthStr)) {
+          vPrevAcc += dailyTotal;
         }
       }
     });
 
-    // Cálculo de Compras del Mes
+    // Cálculo de Compras
     orders.forEach(o => {
       if (o.estado === 'Anulado' || !o.fecha) return;
+      const total = Number(o.total) || 0;
       if (o.fecha.startsWith(currentMonthStr)) {
-        cAcc += Number(o.total) || 0;
+        cAcc += total;
+      } else if (o.fecha.startsWith(prevMonthStr)) {
+        cPrevAcc += total;
       }
     });
 
-    // Normalización visual para el gráfico de barras apiladas
+    // Normalización visual para el gráfico
     months.forEach(m => {
       for (let d = 1; d <= 31; d++) {
         const real = m[`d${d}_real`];
@@ -147,15 +166,16 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     return { 
       profitChartData: months, 
       totalVentasMes: vAcc, 
-      totalComprasMes: cAcc,
+      totalVentasMesAnterior: vPrevAcc,
+      totalComprasMes: cAcc, 
+      totalComprasMesAnterior: cPrevAcc,
       totalProfitMes: pAcc 
     };
-  }, [budgets, articles, orders, currentMonthStr]);
+  }, [budgets, articles, orders, currentMonthStr, prevMonthStr]);
 
   const articleStats = useMemo(() => {
     const pMap = new Map(), vMap = new Map(), cMap = new Map();
     
-    // Rentabilidad y Volumen de Ventas
     budgets.filter(b => b.estado !== 'Anulado').forEach(b => {
       const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
       const discountFactor = 1 - (Number(b.descuento_global || 0) / 100);
@@ -170,7 +190,6 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       });
     });
 
-    // Compras por Proveedor (Importes)
     orders.filter(o => o.estado !== 'Anulado').forEach(o => {
       const prov = (o.proveedor || 'S/D').toUpperCase();
       cMap.set(prov, (cMap.get(prov) || 0) + Number(o.total || 0));
@@ -186,8 +205,24 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
   return (
     <div className="space-y-8 animate-m3-sheet max-w-7xl mx-auto px-1 sm:px-4 pb-32">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-        <StatWidget title="Ventas Mes" value={`$${fN(totalVentasMes)}`} icon={TrendingUp} gradient="bg-gradient-to-br from-emerald-500 to-teal-700" borderShadow="border-teal-900 shadow-emerald-500/20" />
-        <StatWidget title="Compras Mes" value={`$${fN(totalComprasMes)}`} icon={ShoppingBag} gradient="bg-gradient-to-br from-blue-500 to-indigo-700" borderShadow="border-indigo-950 shadow-blue-500/20" />
+        <StatWidget 
+          title={`Ventas ${currentMonthName}`} 
+          value={`$${fN(totalVentasMes)}`} 
+          subLabel={`Anterior (${prevMonthName})`}
+          subValue={`$${fN(totalVentasMesAnterior)}`}
+          icon={TrendingUp} 
+          gradient="bg-gradient-to-br from-emerald-500 to-teal-700" 
+          borderShadow="border-teal-900 shadow-emerald-500/20" 
+        />
+        <StatWidget 
+          title={`Compras ${currentMonthName}`} 
+          value={`$${fN(totalComprasMes)}`} 
+          subLabel={`Anterior (${prevMonthName})`}
+          subValue={`$${fN(totalComprasMesAnterior)}`}
+          icon={ShoppingBag} 
+          gradient="bg-gradient-to-br from-blue-500 to-indigo-700" 
+          borderShadow="border-indigo-950 shadow-blue-500/20" 
+        />
         <StatWidget title="Clientes" value={clients.length.toLocaleString()} icon={Users} gradient="bg-gradient-to-br from-purple-500 to-indigo-800" borderShadow="border-indigo-950 shadow-purple-500/20" />
         <StatWidget title="Rentabilidad Real" value={`$${fN(totalProfitMes)}`} icon={DollarSign} gradient="bg-gradient-to-br from-amber-500 to-orange-700" borderShadow="border-orange-900 shadow-amber-500/20" />
       </div>
