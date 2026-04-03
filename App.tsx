@@ -159,8 +159,12 @@ const App: React.FC = () => {
         const itemsByProvider = payload.items.reduce((acc: any, item: any) => {
           const art = data.articles.find((a: any) => String(a.id) === String(item.articleId));
           const nombreProv = (item.proveedor || art?.proveedor || "").trim();
+          const desc = String(item.descripcion || '').toUpperCase();
+
+          // REGLA: Ignorar saldos anteriores en la generación de pedidos
+          if (desc.includes('SALDO ANTERIOR')) return acc;
           
-          if (!nombreProv || nombreProv === "MANUAL" || nombreProv === "Sin Proveedor" || !item.articleId || Number(item.cantidad) <= 0) {
+          if (!nombreProv || nombreProv === "MANUAL" || nombreProv === "Sin Proveedor" || !item.articleId || Number(item.cantidad) === 0) {
             return acc;
           }
 
@@ -254,7 +258,6 @@ const App: React.FC = () => {
         await safeFetch(`${API_URL}?action=save&table=articulos&admin_id=${session.admin_id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...art, costo: newCosto, precio_venta: newVenta }) });
       }
       addToast("Precios actualizados masivamente"); 
-      // Se eliminó setIsUpdatingPrices(false) para que la ventana no cierre automáticamente
       await syncData();
     } catch (e: any) { addToast(e.message, "error"); } finally { setIsSyncing(false); }
   };
@@ -279,7 +282,6 @@ const App: React.FC = () => {
 
   const handleLogout = () => { sessionStorage.removeItem('gestor_mas_session'); setSession(null); };
 
-  // Cálculos de totales para las vistas de tabla
   const totalVentasFiltradas = useMemo(() => {
     const filtered = (data.budgets || []).filter((b: any) => !selectedVentaDate || String(b.fecha || '').split(' ')[0] === selectedVentaDate);
     return filtered.filter((b: any) => b.estado !== 'Anulado').reduce((acc: number, curr: any) => acc + (Number(curr.total) || 0), 0);

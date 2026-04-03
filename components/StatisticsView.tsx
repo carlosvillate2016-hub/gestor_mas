@@ -31,6 +31,9 @@ const getArgentinaDateStr = () => {
 
 const isRealInventoryItem = (it: any) => {
   const id = it.articleId || it.id;
+  const desc = String(it.descripcion || '').toUpperCase();
+  // REGLA: Ignorar saldos anteriores en cálculos de movimiento real
+  if (desc.includes('SALDO ANTERIOR')) return false;
   return id && id !== 'null' && id !== '' && !isNaN(Number(id)) && Number(id) > 0;
 };
 
@@ -83,7 +86,6 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
   const argToday = getArgentinaDateStr();
   const currentMonthStr = argToday.slice(0, 7);
   
-  // Calcular mes anterior
   const todayDate = new Date(argToday + 'T12:00:00');
   const prevMonthDate = new Date(todayDate.getFullYear(), todayDate.getMonth() - 1, 1);
   const prevMonthStr = prevMonthDate.toISOString().slice(0, 7);
@@ -118,12 +120,17 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         let dailyProfit = 0;
         let dailyTotal = 0;
         items.forEach((it: any) => {
+          const desc = String(it.descripcion || '').toUpperCase();
+          // REGLA: Descontar saldos anteriores
+          if (desc.includes('SALDO ANTERIOR')) return;
+
           const subtotalItem = (Number(it.totalLinea) || 0) * discountFactor;
           dailyTotal += subtotalItem;
 
           if (isRealInventoryItem(it)) {
             const art = articles.find((a: any) => String(a.id) === String(it.articleId));
             const costoUnitario = Number(art?.costo || 0);
+            // Las devoluciones (cantidad negativa) restan automáticamente aquí
             dailyProfit += subtotalItem - (costoUnitario * Number(it.cantidad || 0));
           }
         });
@@ -140,14 +147,26 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       }
     });
 
-    // Cálculo de Compras
+    // Cálculo de Compras (Pedidos)
     orders.forEach(o => {
       if (o.estado === 'Anulado' || !o.fecha) return;
-      const total = Number(o.total) || 0;
+      
+      let orderRealTotal = 0;
+      const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
+      
+      items.forEach((it: any) => {
+        const desc = String(it.descripcion || '').toUpperCase();
+        // REGLA: Descontar saldos anteriores de las compras
+        if (desc.includes('SALDO ANTERIOR')) return;
+        
+        // Sumar el costo real (las devoluciones restan si son negativas)
+        orderRealTotal += Number(it.total_costo || it.totalLinea || 0);
+      });
+
       if (o.fecha.startsWith(currentMonthStr)) {
-        cAcc += total;
+        cAcc += orderRealTotal;
       } else if (o.fecha.startsWith(prevMonthStr)) {
-        cPrevAcc += total;
+        cPrevAcc += orderRealTotal;
       }
     });
 
@@ -192,7 +211,15 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
 
     orders.filter(o => o.estado !== 'Anulado').forEach(o => {
       const prov = (o.proveedor || 'S/D').toUpperCase();
-      cMap.set(prov, (cMap.get(prov) || 0) + Number(o.total || 0));
+      const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
+      
+      let provTotal = 0;
+      items.forEach((it: any) => {
+        if (String(it.descripcion || '').toUpperCase().includes('SALDO ANTERIOR')) return;
+        provTotal += Number(it.total_costo || it.totalLinea || 0);
+      });
+      
+      cMap.set(prov, (cMap.get(prov) || 0) + provTotal);
     });
 
     return { 
