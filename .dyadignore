@@ -9,3 +9,4 @@ package-lock.json
 *.jpg
 *.jpeg
 *.mp4
+.dyad/
