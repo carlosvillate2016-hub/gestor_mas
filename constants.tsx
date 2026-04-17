@@ -86,6 +86,7 @@ CREATE TABLE IF NOT EXISTS articulo_n (
     unidad_bulto INT DEFAULT 1,
     cantidad_minima INT DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    fecha_modificacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX (admin_id)
 );
 
@@ -175,6 +176,7 @@ CREATE TABLE IF NOT EXISTS articulo_j (
     unidad_bulto INT DEFAULT 1,
     cantidad_minima INT DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    fecha_modificacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX (admin_id)
 );
 

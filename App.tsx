@@ -21,7 +21,8 @@ import ClientFollowUpView from './components/ClientFollowUpView';
 import PriceUpdatePanel from './components/PriceUpdatePanel';
 import BottomNav from './components/BottomNav';
 import { ViewState } from './types';
-import { Menu, RefreshCw, Loader2, LogOut, Printer, TrendingUp, DollarSign } from 'lucide-react';
+import BarcodeScanner from './components/BarcodeScanner';
+import { Menu, RefreshCw, Loader2, LogOut, Printer, TrendingUp, DollarSign, Camera } from 'lucide-react';
 import { generateSalesPDF } from './lib/salesPdfGenerator';
 import { generateOrderPDF } from './lib/pdfGenerator';
 
@@ -58,6 +59,8 @@ const App: React.FC = () => {
   const [selectedVentaDate, setSelectedVentaDate] = useState(getArgentinaDate());
   const [selectedBudgetIds, setSelectedBudgetIds] = useState<any[]>([]);
   const [selectedOrderIds, setSelectedOrderIds] = useState<any[]>([]);
+  const [isScanningSearch, setIsScanningSearch] = useState(false);
+  const [inventorySearchTerm, setInventorySearchTerm] = useState('');
 
   const addToast = useCallback((message: string, type: 'success' | 'error' = 'success') => {
     const id = Date.now();
@@ -390,21 +393,34 @@ const App: React.FC = () => {
                   <>
                     <GenericTable 
                       title="Inventario" 
-                      columns={['Detalle', 'Categoría', 'Costo', 'Venta', 'Porcentaje', 'Fecha']} 
+                      columns={['Detalle', 'Categoría', 'Costo', 'Venta', 'Porcentaje', 'Fecha Modificación']} 
                       data={data.articles} 
                       onAdd={() => setIsCreating(true)} 
                       onEdit={setEditingItem} 
                       onDelete={(it) => handleDelete('articulos', it.id)} 
                       enableDateFilter={false} 
                       showSearch={true} 
+                      searchTerm={inventorySearchTerm}
+                      onSearchChange={setInventorySearchTerm}
                       currentPage={currentPage} 
                       onPageChange={setCurrentPage}
                       afterAddContent={
-                        <button onClick={() => setIsUpdatingPrices(true)} className="h-11 px-4 bg-slate-900 text-emerald-400 rounded-xl flex items-center justify-center shadow-xl active:scale-90 transition-all shrink-0">
-                           <TrendingUp size={18} />
-                        </button>
+                        <>
+                          <button onClick={() => setIsScanningSearch(true)} className="h-11 px-4 bg-emerald-600 text-white rounded-xl flex items-center justify-center shadow-xl active:scale-90 transition-all shrink-0">
+                            <Camera size={18} />
+                          </button>
+                          <button onClick={() => setIsUpdatingPrices(true)} className="h-11 px-4 bg-slate-900 text-emerald-400 rounded-xl flex items-center justify-center shadow-xl active:scale-90 transition-all shrink-0">
+                            <TrendingUp size={18} />
+                          </button>
+                        </>
                       }
                     />
+                    {isScanningSearch && (
+                      <BarcodeScanner 
+                        onScan={(code) => { setInventorySearchTerm(code); setIsScanningSearch(false); }} 
+                        onClose={() => setIsScanningSearch(false)} 
+                      />
+                    )}
                     {isUpdatingPrices && (
                       <PriceUpdatePanel 
                         onCancel={() => setIsUpdatingPrices(false)} 
@@ -468,7 +484,7 @@ const App: React.FC = () => {
                   />
                 )}
                 {currentView === ViewState.CLIENTES_MANTENIMIENTO && <GenericTable title="Cartera de Clientes" columns={['Nombre Comercial', 'Dirección', 'Teléfono', 'Localidad', 'Fecha']} data={data.clients} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('clientes', it.id)} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}
-                {currentView === ViewState.CLIENTES_SEGUIMIENTO && <ClientFollowUpView clients={data.clients} budgets={data.budgets} />}
+                {currentView === ViewState.CLIENTES_SEGUIMIENTO && <ClientFollowUpView clients={data.clients} budgets={data.budgets} session={session} addToast={addToast} />}
                 {currentView === ViewState.PROVEEDORES && <GenericTable title="Proveedores" columns={['Nombre', 'Dirección', 'Teléfono', 'Localidad', 'Forma de Pago']} data={data.providers} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('proveedores', it.id)} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}
                 {currentView === ViewState.AGENTE_MANTENIMIENTO && <GenericTable title="Agentes" columns={['Nombre', 'Zona', 'Comision']} data={data.agents} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('agentes', it.id)} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}
                 {currentView === ViewState.TRANSPORTISTA && <GenericTable title="Transportistas" columns={['Empresa', 'Telefono', 'Patente']} data={data.transporters} onAdd={() => setIsCreating(true)} onEdit={setEditingItem} onDelete={(it) => handleDelete('transportistas', it.id)} enableDateFilter={false} showSearch={true} currentPage={currentPage} onPageChange={setCurrentPage} />}

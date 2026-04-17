@@ -3,7 +3,7 @@
 import React, { useState, useMemo, memo, useCallback, useEffect } from 'react';
 import { 
   Plus, Trash2, Edit, List, Calendar, FilterX, 
-  ChevronRight, ChevronLeft, Search, X, CheckSquare, Square,
+  ChevronRight, ChevronLeft, Search, X, CheckSquare, Square, MinusSquare,
   MoreVertical, Tag, CheckCircle2, ArrowRightCircle
 } from 'lucide-react';
 
@@ -82,14 +82,15 @@ const GenericTable: React.FC<GenericTableProps> = ({
       'nombre': row.proveedor || row.nombre || row.razon_social || row.empresa,
       'nombrecomercial': row.nombre_comercial || row.razon_social || row.cliente,
       'fechadecreacion': row.created_at || row.fecha_creacion,
-      'fechademodificacion': row.updated_at || row.created_at || row.fecha,
+      'fechamodificacion': row.fecha_modificacion || row.updated_at || '-',
+      'fechademodificacion': row.fecha_modificacion || row.updated_at || row.created_at || row.fecha,
       'formadepago': row.condicion_pago || row.condicion,
       'detalle': row.descripcion || row.detalle,
       'costo': row.costo,
       'venta': row.precio_venta,
       'total': row.total,
       'importetotal': row.total,
-      'fecha': row.fecha || row.created_at || row.updated_at,
+      'fecha': row.fecha_modificacion || row.updated_at || row.fecha || row.created_at,
       'estado': row.estado,
       'numero': row.numero || row.presupuesto_id,
       'cliente': row.cliente || row.nombre_comercial || row.razon_social,
@@ -121,7 +122,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
         const searchFields = [
           row.descripcion, row.categoria, row.razon_social, row.nombre_comercial, 
           row.nombre, row.cliente, row.direccion, row.proveedor_direccion, 
-          row.localidad, row.empresa, row.proveedor
+          row.localidad, row.empresa, row.proveedor, row.codigo_barras
         ];
         return searchFields.some(field => {
           if (!field) return false;
@@ -190,6 +191,20 @@ const GenericTable: React.FC<GenericTableProps> = ({
     else onSelectionChange([...(selectedIds || []), id]);
   };
 
+  const allPageIds = useMemo(() => paginatedData.map((row, idx) => getRowId(row, idx)), [paginatedData, getRowId]);
+  const allPageSelected = allPageIds.length > 0 && allPageIds.every(id => selectedIds?.includes(id));
+  const somePageSelected = !allPageSelected && allPageIds.some(id => selectedIds?.includes(id));
+
+  const toggleSelectAll = () => {
+    if (!onSelectionChange) return;
+    if (allPageSelected) {
+      onSelectionChange((selectedIds || []).filter(id => !allPageIds.includes(id)));
+    } else {
+      const newIds = new Set([...(selectedIds || []), ...allPageIds]);
+      onSelectionChange(Array.from(newIds));
+    }
+  };
+
   return (
     <div className="space-y-6 animate-m3-sheet max-w-[1200px] mx-auto w-full px-2 pb-20">
       <div className="bg-[#417646] p-4 lg:p-8 rounded-[2.5rem] shadow-2xl flex flex-col gap-4 border border-white/10 text-white">
@@ -236,6 +251,12 @@ const GenericTable: React.FC<GenericTableProps> = ({
 
       {isMobile ? (
         <div className="space-y-4 px-1">
+          {enableSelection && paginatedData.length > 0 && (
+            <button onClick={toggleSelectAll} className={`w-full py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest flex items-center justify-center gap-2 transition-all ${allPageSelected ? 'bg-emerald-600 text-white' : 'bg-white text-slate-500 border border-slate-200'}`}>
+              {allPageSelected ? <CheckSquare size={18}/> : somePageSelected ? <MinusSquare size={18}/> : <Square size={18}/>}
+              {allPageSelected ? 'Desmarcar Todos' : 'Marcar Todos'}
+            </button>
+          )}
           {paginatedData.map((row, idx) => {
             const rowId = getRowId(row, idx);
             const isSelected = selectedIds?.includes(rowId);
@@ -292,7 +313,7 @@ const GenericTable: React.FC<GenericTableProps> = ({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50/50">
-                <th className="w-12 px-6 py-6 text-center">{enableSelection ? <div className="w-4 h-4 border-2 border-slate-200 rounded mx-auto" /> : null}</th>
+                <th className="w-12 px-6 py-6 text-center">{enableSelection ? <button onClick={toggleSelectAll} className="text-emerald-600 mx-auto flex items-center justify-center">{allPageSelected ? <CheckSquare size={20}/> : somePageSelected ? <MinusSquare size={20}/> : <Square size={20} className="text-slate-200"/>}</button> : null}</th>
                 {columns.map((col, idx) => <th key={idx} className="px-6 py-6 text-[11px] font-black text-slate-400 uppercase tracking-widest">{col}</th>)}
                 <th className="px-6 py-6 text-[11px] font-black text-slate-400 uppercase tracking-widest text-right">Opciones</th>
               </tr>

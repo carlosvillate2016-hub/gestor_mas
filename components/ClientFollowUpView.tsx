@@ -1,18 +1,18 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { SearchCheck, MapPin, ChevronRight, Clock, CheckCircle2, Settings, Save, Loader2, Bell, BellOff } from 'lucide-react';
-
+ 
 interface ClientFollowUpViewProps {
   clients: any[];
   budgets: any[];
   session: any;
   addToast: (msg: string, type?: 'success' | 'error') => void;
 }
-
+ 
 const ClientFollowUpView: React.FC<ClientFollowUpViewProps> = ({ clients = [], budgets = [], session, addToast }) => {
   const [config, setConfig] = useState({ days: 15, dashboardAlert: true });
   const [isSaving, setIsSaving] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-
+ 
   useEffect(() => {
     const loadConfig = async () => {
       try {
@@ -27,7 +27,7 @@ const ClientFollowUpView: React.FC<ClientFollowUpViewProps> = ({ clients = [], b
     };
     loadConfig();
   }, [session.admin_id]);
-
+ 
   const handleSaveConfig = async () => {
     setIsSaving(true);
     try {
@@ -44,17 +44,17 @@ const ClientFollowUpView: React.FC<ClientFollowUpViewProps> = ({ clients = [], b
       setIsSaving(false);
     }
   };
-
+ 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-
+ 
   const overdueClients = useMemo(() => {
     if (!Array.isArray(clients) || !Array.isArray(budgets)) return [];
-
+ 
     return clients.map(client => {
       const rSocial = (client.razon_social || "").trim().toUpperCase();
       const nComercial = (client.nombre_comercial || "").trim().toUpperCase();
-
+ 
       const clientBudgets = budgets
         .filter(b => {
           if (!b.cliente || b.estado === 'Anulado') return false;
@@ -62,16 +62,16 @@ const ClientFollowUpView: React.FC<ClientFollowUpViewProps> = ({ clients = [], b
           return bCliente === rSocial || bCliente === nComercial;
         })
         .sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime());
-
+ 
       const lastBudget = clientBudgets[0];
       if (!lastBudget || !lastBudget.fecha) return null;
-
+ 
       const lastDate = new Date(lastBudget.fecha + 'T00:00:00');
       if (isNaN(lastDate.getTime())) return null;
-
+ 
       const diffTime = today.getTime() - lastDate.getTime();
       const daysSince = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-
+ 
       return {
         ...client,
         lastDate: lastBudget.fecha,
@@ -82,13 +82,13 @@ const ClientFollowUpView: React.FC<ClientFollowUpViewProps> = ({ clients = [], b
     .filter((c): c is any => c !== null && c.daysSince >= config.days)
     .sort((a, b) => b.daysSince - a.daysSince);
   }, [clients, budgets, config.days]);
-
+ 
   const formatDate = (dateStr: string) => {
     if (!dateStr) return '-';
     const parts = dateStr.split('-');
     return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : dateStr;
   };
-
+ 
   return (
     <div className="space-y-6 animate-m3-sheet pb-20">
       <header className="bg-rose-600 p-8 rounded-[3rem] text-white shadow-xl flex flex-col md:flex-row justify-between items-center gap-6 relative overflow-hidden">
@@ -117,7 +117,7 @@ const ClientFollowUpView: React.FC<ClientFollowUpViewProps> = ({ clients = [], b
           )}
         </div>
       </header>
-
+ 
       {showSettings && (
         <div className="bg-white p-8 rounded-[3rem] shadow-xl border-2 border-rose-100 animate-m3-sheet space-y-6">
           <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
@@ -164,7 +164,7 @@ const ClientFollowUpView: React.FC<ClientFollowUpViewProps> = ({ clients = [], b
           </div>
         </div>
       )}
-
+ 
       <div className="grid grid-cols-1 gap-4">
         {overdueClients.length > 0 ? (
           overdueClients.map((c, idx) => (
@@ -182,7 +182,7 @@ const ClientFollowUpView: React.FC<ClientFollowUpViewProps> = ({ clients = [], b
                      </div>
                   </div>
                </div>
-
+ 
                <div className="flex items-center gap-8 shrink-0">
                   <div className="text-right">
                      <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Monto Últ. Venta</p>
@@ -211,5 +211,5 @@ const ClientFollowUpView: React.FC<ClientFollowUpViewProps> = ({ clients = [], b
     </div>
   );
 };
-
+ 
 export default ClientFollowUpView;

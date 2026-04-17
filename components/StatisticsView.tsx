@@ -97,8 +97,9 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       ...Object.fromEntries(Array.from({length: 31}, (_, d) => [`d${d+1}_real`, 0]))
     }));
     
-    let vAcc = 0, vPrevAcc = 0, pAcc = 0, pPrevAcc = 0, cAcc = 0, cPrevAcc = 0;
+    let vAcc = 0, vPrevAcc = 0, cAcc = 0, cPrevAcc = 0;
 
+    // VENTAS: Calcular total de ventas (excluyendo SALDO/ANTERIOR)
     budgets.forEach(b => {
       if (b.estado === 'Anulado' || b.estado === 'Saldo Pasado' || !b.fecha) return;
       
@@ -110,7 +111,7 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
         const discountFactor = 1 - (Number(b.descuento_global || 0) / 100);
         
-        let dailyProfit = 0, dailyTotal = 0;
+        let dailyTotal = 0;
         items.forEach((it: any) => {
           const desc = String(it.descripcion || '').toUpperCase();
           if (desc.includes('SALDO') || desc.includes('ANTERIOR') || desc.includes('S.A.') || desc.includes('S/A')) return;
@@ -118,40 +119,51 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
           const itemTotal = (Number(it.totalLinea) || (Number(it.cantidad || 0) * Number(it.precioUnitario || 0)));
           const subtotalItem = itemTotal * discountFactor;
           dailyTotal += subtotalItem;
-
-          if (isRealInventoryItem(it)) {
-            const art = articles.find((a: any) => String(a.id) === String(it.articleId));
-            const costoUnitario = Number(art?.costo || 0);
-            if (Math.abs(subtotalItem) > 0 || Number(it.cantidad) < 0) {
-              dailyProfit += subtotalItem - (costoUnitario * Number(it.cantidad || 0));
-            }
-          }
         });
 
-        months[mIdx][`d${dNum}_real`] += dailyProfit;
-        months[mIdx].monthProfit += dailyProfit;
+        months[mIdx][`d${dNum}_real`] += dailyTotal;
+        months[mIdx].monthProfit += dailyTotal;
         
         if (b.fecha.startsWith(currentMonthStr)) {
-          pAcc += dailyProfit;
           vAcc += dailyTotal;
         } else if (b.fecha.startsWith(prevMonthStr)) {
-          pPrevAcc += dailyProfit;
           vPrevAcc += dailyTotal;
         }
       }
     });
 
+    // COMPRAS: Restar total de compras (excluyendo SALDO/ANTERIOR)
     orders.forEach(o => {
       if (o.estado === 'Anulado' || o.estado === 'Saldo Pasado' || !o.fecha) return;
-      let orderRealTotal = 0;
+      
+      const parts = o.fecha.split('-');
+      const mIdx = parseInt(parts[1]) - 1;
+      const dNum = parseInt(parts[2]);
+      
+      let orderTotal = 0;
       const items = Array.isArray(o.items) ? o.items : (typeof o.items === 'string' ? JSON.parse(o.items) : []);
       items.forEach((it: any) => {
-        if (String(it.descripcion || '').toUpperCase().includes('SALDO')) return;
-        orderRealTotal += Number(it.total_costo || it.totalLinea || 0);
+        const desc = String(it.descripcion || '').toUpperCase();
+        if (desc.includes('SALDO') || desc.includes('ANTERIOR') || desc.includes('S.A.') || desc.includes('S/A')) return;
+        orderTotal += Number(it.total_costo || it.totalLinea || 0);
       });
-      if (o.fecha.startsWith(currentMonthStr)) cAcc += orderRealTotal;
-      else if (o.fecha.startsWith(prevMonthStr)) cPrevAcc += orderRealTotal;
+      
+      // Restar compras del gráfico de rentabilidad diaria
+      if (mIdx >= 0 && mIdx < 12) {
+        months[mIdx][`d${dNum}_real`] -= orderTotal;
+        months[mIdx].monthProfit -= orderTotal;
+      }
+      
+      if (o.fecha.startsWith(currentMonthStr)) {
+        cAcc += orderTotal;
+      } else if (o.fecha.startsWith(prevMonthStr)) {
+        cPrevAcc += orderTotal;
+      }
     });
+
+    // RENTABILIDAD = VENTAS - COMPRAS (exacto, sin filtros adicionales)
+    const pAcc = vAcc - cAcc;
+    const pPrevAcc = vPrevAcc - cPrevAcc;
 
     months.forEach(m => {
       for (let d = 1; d <= 31; d++) {
