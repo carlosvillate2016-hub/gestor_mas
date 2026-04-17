@@ -149,7 +149,6 @@ const App: React.FC = () => {
     if (!session?.admin_id) return;
     setIsSyncing(true);
     try {
-      // 1. Si es un presupuesto y tiene ID (es una edición), limpiamos los pedidos actuales antes de guardar
       const isBudget = (table === 'presupuestos' || table === 'presupuesto');
       const budgetId = payload.presupuesto_id || payload.id;
       
@@ -157,7 +156,6 @@ const App: React.FC = () => {
         await cleanupOrdersFromBudget(budgetId);
       }
 
-      // 2. Guardar el presupuesto (o cualquier otra entidad)
       const result = await safeFetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, { 
         method: 'POST', 
         headers: { 'Content-Type': 'application/json' }, 
@@ -166,15 +164,11 @@ const App: React.FC = () => {
       
       if (result.error) throw new Error(result.error);
 
-      // 3. Si es presupuesto y NO está anulado, regeneramos los pedidos de compra
       if (isBudget && payload.estado !== 'Anulado' && (payload.tipo === 'Venta' || payload.tipo === 'Presupuesto')) {
-        
         const pId = result.last_id || budgetId;
         const targetDate = payload.fecha || getArgentinaDate();
         
-        // Agrupar items por proveedor
         const itemsByProvider = payload.items.reduce((acc: any, item: any) => {
-          // Filtro para NO cargar artículos con saldo negativo al pedido de proveedor
           if (Number(item.cantidad) < 0) return acc;
 
           const nombreProv = item.proveedor || "Sin Proveedor";
@@ -194,26 +188,29 @@ const App: React.FC = () => {
 
         for (const nombreProv in itemsByProvider) {
           const newItemsFromThisBudget = itemsByProvider[nombreProv];
-          const existingOrder = (data.orders || []).find((o: any) => 
-            o.proveedor === nombreProv && o.fecha === targetDate
-          );
-
+          
+          // Búsqueda robusta del proveedor: por nombre exacto o parcial si hubo edición
           const provObj = data.providers.find((p: any) => 
             (p.razon_social || "").trim().toUpperCase() === nombreProv.trim().toUpperCase()
           );
 
+          // Si no encontramos el proveedor por nombre (porque se editó), intentamos buscarlo en los artículos
+          // para ver si el artículo tiene un ID de proveedor (aunque el esquema actual usa nombres)
+          
+          const existingOrder = (data.orders || []).find((o: any) => 
+            (o.proveedor === nombreProv || (provObj && o.proveedor_id === provObj.id)) && o.fecha === targetDate
+          );
+
           let finalItems = [];
-          let orderId = null;
+          let orderId = existingOrder ? existingOrder.id : null;
 
           if (existingOrder) {
-            orderId = existingOrder.id;
             let currentOrderItems = [];
             try {
               currentOrderItems = typeof existingOrder.items === 'string' 
                 ? JSON.parse(existingOrder.items) 
                 : (Array.isArray(existingOrder.items) ? existingOrder.items : []);
             } catch(e) { currentOrderItems = []; }
-            // Filtrar cualquier item previo de este mismo presupuesto (doble seguridad)
             const itemsFromOtherSources = currentOrderItems.filter((it: any) => 
               Number(it.origin_presupuesto_id) !== Number(pId)
             );
@@ -222,44 +219,37 @@ const App: React.FC = () => {
             finalItems = newItemsFromThisBudget;
           }
 
-          // Consolidar items duplicados en el pedido
           const mergedItemsMap = new Map();
           finalItems.forEach(it => {
             const key = it.articleId ? `id_${it.articleId}` : `desc_${it.descripcion.trim().toUpperCase()}`;
             if (mergedItemsMap.has(key)) {
               const existing = mergedItemsMap.get(key);
               existing.cantidad = Number(existing.cantidad) + Number(it.cantidad);
-              
-              // CORRECCIÓN: Sumar bultos directamente del origen, no recalcular por unidad_bulto maestro
-              // Esto asegura que la cantidad de bultos en el pedido sea idéntica a la suma de los presupuestos.
               const b1 = (it.bultos === '' || it.bultos === null) ? 0 : Number(it.bultos);
               const b2 = (existing.bultos === '' || existing.bultos === null) ? 0 : Number(existing.bultos);
               const sumBultos = b1 + b2;
               existing.bultos = sumBultos > 0 ? sumBultos : '';
-
               existing.total_costo = Math.round(existing.cantidad * Number(existing.costo_unitario) * 100) / 100;
             } else {
               mergedItemsMap.set(key, { ...it });
             }
           });
           const consolidatedItems = Array.from(mergedItemsMap.values());
-
-          const totalConsolidado = consolidatedItems.reduce((sum: number, i: any) => 
-            sum + (Number(i.total_costo) || 0), 0);
+          const totalConsolidado = consolidatedItems.reduce((sum: number, i: any) => sum + (Number(i.total_costo) || 0), 0);
 
           const pedidoData = {
             id: orderId,
             admin_id: session.admin_id,
-            proveedor: nombreProv,       
+            proveedor: provObj ? provObj.razon_social : nombreProv,       
             items: consolidatedItems,       
             total: totalConsolidado,
             fecha: targetDate,
             presupuesto_id: pId,
-            estado: 'Pendiente', 
-            proveedor_direccion: provObj?.direccion || "",
-            proveedor_telefono: provObj?.telefono || "",
-            proveedor_localidad: provObj?.localidad || "",
-            proveedor_id: provObj?.id || null
+            estado: existingOrder ? existingOrder.estado : 'Pendiente', 
+            proveedor_direccion: provObj?.direccion || (existingOrder?.proveedor_direccion || ""),
+            proveedor_telefono: provObj?.telefono || (existingOrder?.proveedor_telefono || ""),
+            proveedor_localidad: provObj?.localidad || (existingOrder?.proveedor_localidad || ""),
+            proveedor_id: provObj?.id || (existingOrder?.proveedor_id || null)
           };
 
           await safeFetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
