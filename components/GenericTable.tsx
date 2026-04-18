@@ -376,13 +376,22 @@ const GenericTable: React.FC<GenericTableProps> = ({
         </div>
       )}
       
-      {filteredData.length > ROWS_PER_PAGE && (
-        <div className="flex justify-center items-center gap-6 py-4">
-          <button onClick={() => handlePageChange(Math.max(1, currentPage - 1))} className="p-4 bg-white rounded-2xl shadow-md text-emerald-700 active:scale-90 transition-all"><ChevronLeft size={20}/></button>
-          <span className="text-[11px] font-black text-slate-400 uppercase tracking-widest">Página {currentPage} de {Math.ceil(filteredData.length / ROWS_PER_PAGE)}</span>
-          <button onClick={() => handlePageChange(Math.min(Math.ceil(filteredData.length / ROWS_PER_PAGE), currentPage + 1))} className="p-4 bg-white rounded-2xl shadow-md text-emerald-700 active:scale-90 transition-all"><ChevronRight size={20}/></button>
-        </div>
-      )}
+      {filteredData.length > ROWS_PER_PAGE && (() => {
+        const totalPages = Math.ceil(filteredData.length / ROWS_PER_PAGE);
+        const isFirst = currentPage <= 1;
+        const isLast = currentPage >= totalPages;
+        return (
+          <div className="flex justify-center items-center gap-6 py-4">
+            {!isFirst ? (
+              <button onClick={() => handlePageChange(currentPage - 1)} className="p-4 bg-white rounded-2xl shadow-md text-emerald-700 active:scale-90 transition-all"><ChevronLeft size={20}/></button>
+            ) : <div className="w-[52px]" aria-hidden="true" />}
+            <span className="text-[11px] font-black text-slate-400 uppercase tracking-widest">Página {currentPage} de {totalPages}</span>
+            {!isLast ? (
+              <button onClick={() => handlePageChange(currentPage + 1)} className="p-4 bg-white rounded-2xl shadow-md text-emerald-700 active:scale-90 transition-all"><ChevronRight size={20}/></button>
+            ) : <div className="w-[52px]" aria-hidden="true" />}
+          </div>
+        );
+      })()}
     </div>
   );
 };
