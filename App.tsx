@@ -118,22 +118,34 @@ const App: React.FC = () => {
 
   useEffect(() => { if (session?.admin_id) syncData(); }, [session, syncData]);
 
-  const cleanupOrdersFromBudget = async (budgetId: any, specificDate: string | null = null) => {
-    if (!session?.admin_id) return;
-    const ordersToProcess = data.orders.filter((o: any) => {
+  const cleanupOrdersFromBudget = async (
+    budgetId: any,
+    specificDate: string | null = null,
+    ordersSnapshot: any[] | null = null
+  ): Promise<any[]> => {
+    const snapshot = ordersSnapshot ? [...ordersSnapshot] : [...(data.orders || [])];
+    if (!session?.admin_id) return snapshot;
+
+    const ordersToProcess = snapshot.filter((o: any) => {
       let items = [];
       try { items = typeof o.items === 'string' ? JSON.parse(o.items) : (Array.isArray(o.items) ? o.items : []); } catch(e) {}
       const hasItems = items.some((it: any) => Number(it.origin_presupuesto_id) === Number(budgetId));
-      const matchesDate = specificDate ? o.fecha === specificDate : true;
+      const oFechaOnly = String(o.fecha || '').split(' ')[0];
+      const matchesDate = specificDate ? oFechaOnly === specificDate : true;
       return hasItems && matchesDate;
     });
+
+    const result = [...snapshot];
 
     for (const order of ordersToProcess) {
       let items = [];
       try { items = typeof order.items === 'string' ? JSON.parse(order.items) : (Array.isArray(order.items) ? order.items : []); } catch(e) {}
       const remainingItems = items.filter((it: any) => Number(it.origin_presupuesto_id) !== Number(budgetId));
+      const idx = result.findIndex((o: any) => String(o.id) === String(order.id));
+
       if (remainingItems.length === 0) {
         await safeFetch(`${API_URL}?action=delete&table=pedidos&id=${order.id}&admin_id=${session.admin_id}`);
+        if (idx >= 0) result.splice(idx, 1);
       } else {
         const newTotal = remainingItems.reduce((sum: number, i: any) => sum + (Number(i.totalLinea || i.total_costo) || 0), 0);
         await safeFetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
@@ -141,8 +153,11 @@ const App: React.FC = () => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ ...order, items: remainingItems, total: newTotal })
         });
+        if (idx >= 0) result[idx] = { ...order, items: remainingItems, total: newTotal };
       }
     }
+
+    return result;
   };
 
   const handleSave = async (table: string, payload: any) => {
@@ -151,9 +166,13 @@ const App: React.FC = () => {
     try {
       const isBudget = (table === 'presupuestos' || table === 'presupuesto');
       const budgetId = payload.presupuesto_id || payload.id;
-      
+
+      // Local mutable snapshot of orders so que la búsqueda de existingOrder
+      // refleje el estado real después del cleanup (evita duplicados / pérdidas).
+      let currentOrders: any[] = [...(data.orders || [])];
+
       if (isBudget && budgetId) {
-        await cleanupOrdersFromBudget(budgetId);
+        currentOrders = await cleanupOrdersFromBudget(budgetId, null, currentOrders);
       }
 
       const result = await safeFetch(`${API_URL}?action=save&table=${table}&admin_id=${session.admin_id}`, { 
@@ -167,45 +186,56 @@ const App: React.FC = () => {
       if (isBudget && payload.estado !== 'Anulado' && (payload.tipo === 'Venta' || payload.tipo === 'Presupuesto')) {
         const pId = result.last_id || budgetId;
         const targetDate = payload.fecha || getArgentinaDate();
-        
-        const itemsByProvider = payload.items.reduce((acc: any, item: any) => {
+        const targetDateOnly = String(targetDate).split(' ')[0];
+
+        // Agrupar items por proveedor (clave normalizada en UPPER+trim para evitar duplicar
+        // pedidos por diferencias de casing / espacios, conservando el nombre original).
+        const itemsByProvider = (payload.items || []).reduce((acc: any, item: any) => {
           if (Number(item.cantidad) < 0) return acc;
 
-          const nombreProv = item.proveedor || "Sin Proveedor";
-          if (!acc[nombreProv]) acc[nombreProv] = [];
-          
+          const nombreProv = (item.proveedor || "Sin Proveedor").trim();
+          const key = nombreProv.toUpperCase();
+          if (!acc[key]) acc[key] = { nombre: nombreProv, items: [] };
+
           const art = data.articles.find((a: any) => String(a.id) === String(item.articleId));
           const costoReal = Number(art?.costo || 0);
 
-          acc[nombreProv].push({ 
-            ...item, 
+          acc[key].items.push({
+            ...item,
             origin_presupuesto_id: pId,
             costo_unitario: costoReal,
             total_costo: Math.round(Number(item.cantidad) * costoReal * 100) / 100
           });
           return acc;
-        }, {});
+        }, {} as Record<string, { nombre: string, items: any[] }>);
 
-        for (const nombreProv in itemsByProvider) {
-          const newItemsFromThisBudget = itemsByProvider[nombreProv];
-          
-          // Búsqueda robusta del proveedor: por nombre exacto o parcial si hubo edición
-          const provObj = data.providers.find((p: any) => 
+        for (const key in itemsByProvider) {
+          const { nombre: nombreProv, items: newItemsFromThisBudget } = itemsByProvider[key];
+
+          // Búsqueda robusta del proveedor en maestro: razón social case-insensitive + trim.
+          const provObj = data.providers.find((p: any) =>
             (p.razon_social || "").trim().toUpperCase() === nombreProv.trim().toUpperCase()
           );
 
-          // Si no encontramos el proveedor por nombre (porque se editó), intentamos buscarlo en los artículos
-          // para ver si el artículo tiene un ID de proveedor (aunque el esquema actual usa nombres)
-          
-          const existingOrder = (data.orders || []).find((o: any) => 
-            (o.proveedor === nombreProv || (provObj && o.proveedor_id === provObj.id)) && o.fecha === targetDate
-          );
+          // existingOrder: buscar en el snapshot local (ya actualizado tras cleanup).
+          // Matcheo robusto: misma fecha (YYYY-MM-DD) Y (mismo proveedor_id numérico
+          // O mismo nombre case-insensitive). Esto evita crear pedidos duplicados
+          // cuando el nombre viene con casing / espacios distintos.
+          const existingOrder = currentOrders.find((o: any) => {
+            const oFechaOnly = String(o.fecha || '').split(' ')[0];
+            if (oFechaOnly !== targetDateOnly) return false;
+            const oProvName = (o.proveedor || '').trim().toUpperCase();
+            const sameName = oProvName && oProvName === nombreProv.trim().toUpperCase();
+            const sameId = !!(provObj && o.proveedor_id !== '' && o.proveedor_id !== null
+              && Number(o.proveedor_id) === Number(provObj.id));
+            return sameName || sameId;
+          });
 
-          let finalItems = [];
-          let orderId = existingOrder ? existingOrder.id : null;
+          let finalItems: any[] = [];
+          const orderId = existingOrder ? existingOrder.id : null;
 
           if (existingOrder) {
-            let currentOrderItems = [];
+            let currentOrderItems: any[] = [];
             try {
               currentOrderItems = typeof existingOrder.items === 'string' 
                 ? JSON.parse(existingOrder.items) 
@@ -221,42 +251,59 @@ const App: React.FC = () => {
 
           const mergedItemsMap = new Map();
           finalItems.forEach(it => {
-            const key = it.articleId ? `id_${it.articleId}` : `desc_${it.descripcion.trim().toUpperCase()}`;
-            if (mergedItemsMap.has(key)) {
-              const existing = mergedItemsMap.get(key);
+            const k = it.articleId ? `id_${it.articleId}` : `desc_${String(it.descripcion || '').trim().toUpperCase()}`;
+            if (mergedItemsMap.has(k)) {
+              const existing = mergedItemsMap.get(k);
               existing.cantidad = Number(existing.cantidad) + Number(it.cantidad);
-              const b1 = (it.bultos === '' || it.bultos === null) ? 0 : Number(it.bultos);
-              const b2 = (existing.bultos === '' || existing.bultos === null) ? 0 : Number(existing.bultos);
+              const b1 = (it.bultos === '' || it.bultos === null || it.bultos === undefined) ? 0 : Number(it.bultos);
+              const b2 = (existing.bultos === '' || existing.bultos === null || existing.bultos === undefined) ? 0 : Number(existing.bultos);
               const sumBultos = b1 + b2;
               existing.bultos = sumBultos > 0 ? sumBultos : '';
               existing.total_costo = Math.round(existing.cantidad * Number(existing.costo_unitario) * 100) / 100;
             } else {
-              mergedItemsMap.set(key, { ...it });
+              mergedItemsMap.set(k, { ...it });
             }
           });
           const consolidatedItems = Array.from(mergedItemsMap.values());
           const totalConsolidado = consolidatedItems.reduce((sum: number, i: any) => sum + (Number(i.total_costo) || 0), 0);
 
-          const pedidoData = {
+          // Determinar proveedor_id numérico: preferir maestro, si no usar el ya guardado.
+          const resolvedProvId = provObj?.id
+            ? Number(provObj.id)
+            : (existingOrder?.proveedor_id && existingOrder.proveedor_id !== ''
+                ? Number(existingOrder.proveedor_id)
+                : null);
+
+          const pedidoData: any = {
             id: orderId,
             admin_id: session.admin_id,
-            proveedor: provObj ? provObj.razon_social : nombreProv,       
-            items: consolidatedItems,       
+            proveedor: provObj ? provObj.razon_social : nombreProv,
+            items: consolidatedItems,
             total: totalConsolidado,
-            fecha: targetDate,
+            fecha: targetDateOnly,
             presupuesto_id: pId,
-            estado: existingOrder ? existingOrder.estado : 'Pendiente', 
+            estado: existingOrder ? existingOrder.estado : 'Pendiente',
             proveedor_direccion: provObj?.direccion || (existingOrder?.proveedor_direccion || ""),
             proveedor_telefono: provObj?.telefono || (existingOrder?.proveedor_telefono || ""),
             proveedor_localidad: provObj?.localidad || (existingOrder?.proveedor_localidad || ""),
-            proveedor_id: provObj?.id || (existingOrder?.proveedor_id || null)
+            proveedor_id: resolvedProvId
           };
 
-          await safeFetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
+          const saveResp = await safeFetch(`${API_URL}?action=save&table=pedidos&admin_id=${session.admin_id}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' }, 
             body: JSON.stringify(pedidoData)
           });
+
+          // Mantener el snapshot local sincronizado para que iteraciones posteriores
+          // (y re-guardados consecutivos) vean el estado actualizado.
+          const savedId = orderId || saveResp?.last_id;
+          if (savedId) {
+            const idx = currentOrders.findIndex((o: any) => String(o.id) === String(savedId));
+            const updatedOrder = { ...pedidoData, id: savedId, items: consolidatedItems };
+            if (idx >= 0) currentOrders[idx] = updatedOrder;
+            else currentOrders.push(updatedOrder);
+          }
         }
       }
 
