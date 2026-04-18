@@ -234,7 +234,17 @@ const GenericTable: React.FC<GenericTableProps> = ({
             {enableDateFilter && onDateChange && (
               <div className="relative flex-1 min-w-[140px] md:flex-none md:w-44">
                 <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-300" size={16} />
-                <input type="date" value={selectedDate || ""} onChange={(e) => onDateChange(e.target.value)} className="w-full pl-9 pr-3 py-2.5 bg-black/20 border border-white/10 rounded-xl font-black text-[11px] outline-none text-white uppercase" />
+                <input
+                  type="date"
+                  value={selectedDate || ""}
+                  onChange={(e) => onDateChange(e.target.value)}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    const input = e.currentTarget as HTMLInputElement & { showPicker?: () => void };
+                    try { input.showPicker?.(); } catch {}
+                  }}
+                  className="w-full pl-9 pr-3 py-2.5 bg-black/20 border border-white/10 rounded-xl font-black text-[11px] outline-none text-white uppercase cursor-pointer"
+                />
               </div>
             )}
             {beforeAddContent}
