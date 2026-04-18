@@ -234,7 +234,17 @@ const GenericTable: React.FC<GenericTableProps> = ({
             {enableDateFilter && onDateChange && (
               <div className="relative flex-1 min-w-[140px] md:flex-none md:w-44">
                 <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-300" size={16} />
-                <input type="date" value={selectedDate || ""} onChange={(e) => onDateChange(e.target.value)} className="w-full pl-9 pr-3 py-2.5 bg-black/20 border border-white/10 rounded-xl font-black text-[11px] outline-none text-white uppercase" />
+                <input
+                  type="date"
+                  value={selectedDate || ""}
+                  onChange={(e) => onDateChange(e.target.value)}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    const input = e.currentTarget as HTMLInputElement & { showPicker?: () => void };
+                    try { input.showPicker?.(); } catch {}
+                  }}
+                  className="w-full pl-9 pr-3 py-2.5 bg-black/20 border border-white/10 rounded-xl font-black text-[11px] outline-none text-white uppercase cursor-pointer"
+                />
               </div>
             )}
             {beforeAddContent}
@@ -366,13 +376,22 @@ const GenericTable: React.FC<GenericTableProps> = ({
         </div>
       )}
       
-      {filteredData.length > ROWS_PER_PAGE && (
-        <div className="flex justify-center items-center gap-6 py-4">
-          <button onClick={() => handlePageChange(Math.max(1, currentPage - 1))} className="p-4 bg-white rounded-2xl shadow-md text-emerald-700 active:scale-90 transition-all"><ChevronLeft size={20}/></button>
-          <span className="text-[11px] font-black text-slate-400 uppercase tracking-widest">Página {currentPage} de {Math.ceil(filteredData.length / ROWS_PER_PAGE)}</span>
-          <button onClick={() => handlePageChange(Math.min(Math.ceil(filteredData.length / ROWS_PER_PAGE), currentPage + 1))} className="p-4 bg-white rounded-2xl shadow-md text-emerald-700 active:scale-90 transition-all"><ChevronRight size={20}/></button>
-        </div>
-      )}
+      {filteredData.length > ROWS_PER_PAGE && (() => {
+        const totalPages = Math.ceil(filteredData.length / ROWS_PER_PAGE);
+        const isFirst = currentPage <= 1;
+        const isLast = currentPage >= totalPages;
+        return (
+          <div className="flex justify-center items-center gap-6 py-4">
+            {!isFirst ? (
+              <button onClick={() => handlePageChange(currentPage - 1)} className="p-4 bg-white rounded-2xl shadow-md text-emerald-700 active:scale-90 transition-all"><ChevronLeft size={20}/></button>
+            ) : <div className="w-[52px]" aria-hidden="true" />}
+            <span className="text-[11px] font-black text-slate-400 uppercase tracking-widest">Página {currentPage} de {totalPages}</span>
+            {!isLast ? (
+              <button onClick={() => handlePageChange(currentPage + 1)} className="p-4 bg-white rounded-2xl shadow-md text-emerald-700 active:scale-90 transition-all"><ChevronRight size={20}/></button>
+            ) : <div className="w-[52px]" aria-hidden="true" />}
+          </div>
+        );
+      })()}
     </div>
   );
 };

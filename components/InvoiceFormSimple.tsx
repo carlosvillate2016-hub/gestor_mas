@@ -277,7 +277,19 @@ const InvoiceFormSimple = ({ onCancel, onSave, initialData, nextId, clients = []
              </div>
              <div className="space-y-1">
                 <label className="text-[10px] font-black text-slate-400 uppercase">Fecha</label>
-                <input type="date" value={formData.fecha} onChange={e => { setFormData({...formData, fecha: e.target.value}); setIsDirty(true); }} disabled={isLocked} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-black text-[10px]" />
+                <input
+                  type="date"
+                  value={formData.fecha}
+                  onChange={e => { setFormData({...formData, fecha: e.target.value}); setIsDirty(true); }}
+                  onMouseDown={e => e.stopPropagation()}
+                  onClick={e => {
+                    if (isLocked) return;
+                    const input = e.currentTarget as HTMLInputElement & { showPicker?: () => void };
+                    try { input.showPicker?.(); } catch {}
+                  }}
+                  disabled={isLocked}
+                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-black text-[10px] cursor-pointer"
+                />
              </div>
              <div className="space-y-1">
                 <label className="text-[10px] font-black text-slate-400 uppercase">Pago</label>
