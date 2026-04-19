@@ -1,6 +1,7 @@
 import React, { useState, useEffect, memo, useRef, useMemo } from 'react';
 import { 
-  User, Calendar, Clock, CloudSun, Sun,
+  User, Calendar, Clock, CloudSun, Sun, Moon, Cloud, Cloudy, CloudFog,
+  CloudDrizzle, CloudRain, CloudSnow, CloudLightning, CloudHail,
   MapPin, Navigation, Route, Trash2, Plus, 
   RefreshCw, ChevronUp, ChevronDown, 
   Activity, MapPinned, DollarSign, Radio, 
@@ -9,6 +10,25 @@ import {
   CalendarDays, ArrowRight, CheckCircle2, XCircle, Edit3, Save, X, AlertTriangle, ExternalLink,
   Play, SearchCheck
 } from 'lucide-react';
+
+// Mapeo de códigos WMO de Open-Meteo a íconos + descripción
+// Ref: https://open-meteo.com/en/docs (weathercode)
+const getWeatherInfo = (code: number | undefined, isDay: boolean = true) => {
+  if (code === undefined || code === null) {
+    return { Icon: CloudSun, label: 'Clima' };
+  }
+  if (code === 0) return { Icon: isDay ? Sun : Moon, label: isDay ? 'Despejado' : 'Noche despejada' };
+  if (code === 1) return { Icon: isDay ? Sun : Moon, label: 'Mayormente despejado' };
+  if (code === 2) return { Icon: CloudSun, label: 'Parcialmente nublado' };
+  if (code === 3) return { Icon: Cloudy, label: 'Nublado' };
+  if (code === 45 || code === 48) return { Icon: CloudFog, label: 'Niebla' };
+  if (code >= 51 && code <= 57) return { Icon: CloudDrizzle, label: 'Llovizna' };
+  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return { Icon: CloudRain, label: 'Lluvia' };
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return { Icon: CloudSnow, label: 'Nieve' };
+  if (code === 95) return { Icon: CloudLightning, label: 'Tormenta' };
+  if (code === 96 || code === 99) return { Icon: CloudHail, label: 'Tormenta con granizo' };
+  return { Icon: CloudSun, label: 'Clima' };
+};
 
 type StopStatus = 'pending' | 'completed' | 'failed';
 
@@ -278,11 +298,22 @@ const Dashboard: React.FC<any> = ({
            <h3 className="text-lg lg:text-xl font-black uppercase truncate leading-tight w-full drop-shadow-md">{userName}</h3>
         </div>
 
-        <div className="bg-blue-500 p-6 rounded-[2.5rem] text-white flex flex-col items-center justify-center text-center min-h-[140px] relative overflow-hidden shadow-xl border-b-4 border-blue-700/30">
-           <CloudSun size={70} className="absolute -right-4 -bottom-4 opacity-10 rotate-12" />
-           <p className="text-[10px] font-black uppercase tracking-[0.2em] opacity-60 mb-2">Clima Local</p>
-           <h3 className="text-3xl font-black drop-shadow-md">{weather ? `${weather.temperature}°C` : '--°C'}</h3>
-        </div>
+        {(() => {
+          const { Icon: WeatherIcon, label: weatherLabel } = getWeatherInfo(weather?.weathercode, weather?.is_day !== 0);
+          return (
+            <div className="bg-blue-500 p-6 rounded-[2.5rem] text-white flex flex-col items-center justify-center text-center min-h-[140px] relative overflow-hidden shadow-xl border-b-4 border-blue-700/30">
+               <WeatherIcon size={70} className="absolute -right-4 -bottom-4 opacity-10 rotate-12" />
+               <p className="text-[10px] font-black uppercase tracking-[0.2em] opacity-60 mb-2">Clima Local</p>
+               <div className="flex items-center gap-2">
+                 <WeatherIcon size={32} className="drop-shadow-md shrink-0" strokeWidth={2.2} />
+                 <h3 className="text-3xl font-black drop-shadow-md">{weather ? `${weather.temperature}°C` : '--°C'}</h3>
+               </div>
+               {weather && (
+                 <p className="text-[9px] font-bold uppercase tracking-wider opacity-80 mt-1 truncate max-w-full">{weatherLabel}</p>
+               )}
+            </div>
+          );
+        })()}
 
         <div className="bg-slate-800 p-6 rounded-[2.5rem] text-white flex flex-col items-center justify-center text-center min-h-[140px] relative overflow-hidden shadow-xl border-b-4 border-slate-950/30">
            <DollarSign size={70} className="absolute -right-4 -bottom-4 opacity-10 rotate-12" />
