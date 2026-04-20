@@ -169,7 +169,8 @@ const App: React.FC = () => {
         const targetDate = payload.fecha || getArgentinaDate();
         
         const itemsByProvider = payload.items.reduce((acc: any, item: any) => {
-          if (Number(item.cantidad) < 0) return acc;
+          const qty = Number(item.cantidad);
+          if (!qty || isNaN(qty)) return acc;
 
           const nombreProv = item.proveedor || "Sin Proveedor";
           if (!acc[nombreProv]) acc[nombreProv] = [];
@@ -181,7 +182,7 @@ const App: React.FC = () => {
             ...item, 
             origin_presupuesto_id: pId,
             costo_unitario: costoReal,
-            total_costo: Math.round(Number(item.cantidad) * costoReal * 100) / 100
+            total_costo: Math.round(qty * costoReal * 100) / 100
           });
           return acc;
         }, {});
@@ -234,7 +235,16 @@ const App: React.FC = () => {
               mergedItemsMap.set(key, { ...it });
             }
           });
-          const consolidatedItems = Array.from(mergedItemsMap.values());
+          const consolidatedItems = Array.from(mergedItemsMap.values())
+            .filter((it: any) => Number(it.cantidad) > 0);
+
+          if (consolidatedItems.length === 0) {
+            if (existingOrder && orderId) {
+              await safeFetch(`${API_URL}?action=delete&table=pedidos&id=${orderId}&admin_id=${session.admin_id}`);
+            }
+            continue;
+          }
+
           const totalConsolidado = consolidatedItems.reduce((sum: number, i: any) => sum + (Number(i.total_costo) || 0), 0);
 
           const pedidoData = {
