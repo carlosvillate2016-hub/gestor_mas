@@ -451,7 +451,7 @@ const App: React.FC = () => {
                 {currentView === ViewState.PEDIDOS && (
                   <GenericTable 
                     title="Pedidos Compra" 
-                    columns={['Nombre', 'Dirección', 'Total', 'Fecha', 'Estado']} 
+                    columns={['Nombre', 'Dirección', 'Localidad', 'Total', 'Estado']} 
                     data={data.orders.filter((o: any) => String(o.fecha || '').split(' ')[0] === selectedOrderDate)} 
                     onEdit={setEditingItem} 
                     onDelete={(it) => handleDelete('pedidos', it.id)}
