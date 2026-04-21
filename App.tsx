@@ -170,7 +170,8 @@ const App: React.FC = () => {
         
         const itemsByProvider = payload.items.reduce((acc: any, item: any) => {
           const cantidadNum = Number(item.cantidad) || 0;
-          if (cantidadNum === 0) return acc;
+          const bultosNum = (item.bultos === '' || item.bultos === null || item.bultos === undefined) ? 0 : Number(item.bultos) || 0;
+          if (cantidadNum === 0 && bultosNum === 0) return acc;
 
           const nombreProv = item.proveedor || "Sin Proveedor";
           if (!acc[nombreProv]) acc[nombreProv] = [];
@@ -178,7 +179,13 @@ const App: React.FC = () => {
           const art = data.articles.find((a: any) => String(a.id) === String(item.articleId));
           const costoReal = Number(art?.costo || 0);
 
-          const isDevolucion = cantidadNum < 0;
+          const isDevolucion = cantidadNum < 0 || bultosNum < 0;
+          // Si es devolución pero la cantidad quedó en 0/positiva (ej. artículo sin unidad_bulto donde
+          // el usuario solo puso bultos negativos), forzamos cantidad negativa para que el total reste bien.
+          const cantidadFinal = isDevolucion && cantidadNum >= 0 && bultosNum < 0
+            ? -Math.abs(cantidadNum || bultosNum)
+            : cantidadNum;
+
           const descripcionOriginal = String(item.descripcion || '').trim();
           const descripcionFinal = isDevolucion && !descripcionOriginal.toUpperCase().startsWith('DEVOLUCION')
             ? `DEVOLUCION ${descripcionOriginal}`.trim()
@@ -186,10 +193,11 @@ const App: React.FC = () => {
 
           acc[nombreProv].push({
             ...item,
+            cantidad: cantidadFinal,
             descripcion: descripcionFinal,
             origin_presupuesto_id: pId,
             costo_unitario: costoReal,
-            total_costo: Math.round(cantidadNum * costoReal * 100) / 100,
+            total_costo: Math.round(cantidadFinal * costoReal * 100) / 100,
             isDevolucion
           });
           return acc;
@@ -231,7 +239,8 @@ const App: React.FC = () => {
           const mergedItemsMap = new Map();
           finalItems.forEach(it => {
             const itCantidad = Number(it.cantidad) || 0;
-            const esDevolucion = itCantidad < 0 || String(it.descripcion || '').trim().toUpperCase().startsWith('DEVOLUCION');
+            const itBultos = (it.bultos === '' || it.bultos === null || it.bultos === undefined) ? 0 : Number(it.bultos) || 0;
+            const esDevolucion = itCantidad < 0 || itBultos < 0 || it.isDevolucion === true || String(it.descripcion || '').trim().toUpperCase().startsWith('DEVOLUCION');
             const baseKey = it.articleId ? `id_${it.articleId}` : `desc_${String(it.descripcion || '').trim().toUpperCase()}`;
             const key = esDevolucion ? `${baseKey}_dev` : baseKey;
             if (mergedItemsMap.has(key)) {
