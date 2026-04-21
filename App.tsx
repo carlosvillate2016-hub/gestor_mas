@@ -169,19 +169,28 @@ const App: React.FC = () => {
         const targetDate = payload.fecha || getArgentinaDate();
         
         const itemsByProvider = payload.items.reduce((acc: any, item: any) => {
-          if (Number(item.cantidad) < 0) return acc;
+          const cantidadNum = Number(item.cantidad) || 0;
+          if (cantidadNum === 0) return acc;
 
           const nombreProv = item.proveedor || "Sin Proveedor";
           if (!acc[nombreProv]) acc[nombreProv] = [];
-          
+
           const art = data.articles.find((a: any) => String(a.id) === String(item.articleId));
           const costoReal = Number(art?.costo || 0);
 
-          acc[nombreProv].push({ 
-            ...item, 
+          const isDevolucion = cantidadNum < 0;
+          const descripcionOriginal = String(item.descripcion || '').trim();
+          const descripcionFinal = isDevolucion && !descripcionOriginal.toUpperCase().startsWith('DEVOLUCION')
+            ? `DEVOLUCION ${descripcionOriginal}`.trim()
+            : descripcionOriginal;
+
+          acc[nombreProv].push({
+            ...item,
+            descripcion: descripcionFinal,
             origin_presupuesto_id: pId,
             costo_unitario: costoReal,
-            total_costo: Math.round(Number(item.cantidad) * costoReal * 100) / 100
+            total_costo: Math.round(cantidadNum * costoReal * 100) / 100,
+            isDevolucion
           });
           return acc;
         }, {});
@@ -221,15 +230,18 @@ const App: React.FC = () => {
 
           const mergedItemsMap = new Map();
           finalItems.forEach(it => {
-            const key = it.articleId ? `id_${it.articleId}` : `desc_${it.descripcion.trim().toUpperCase()}`;
+            const itCantidad = Number(it.cantidad) || 0;
+            const esDevolucion = itCantidad < 0 || String(it.descripcion || '').trim().toUpperCase().startsWith('DEVOLUCION');
+            const baseKey = it.articleId ? `id_${it.articleId}` : `desc_${String(it.descripcion || '').trim().toUpperCase()}`;
+            const key = esDevolucion ? `${baseKey}_dev` : baseKey;
             if (mergedItemsMap.has(key)) {
               const existing = mergedItemsMap.get(key);
-              existing.cantidad = Number(existing.cantidad) + Number(it.cantidad);
-              const b1 = (it.bultos === '' || it.bultos === null) ? 0 : Number(it.bultos);
-              const b2 = (existing.bultos === '' || existing.bultos === null) ? 0 : Number(existing.bultos);
+              existing.cantidad = Number(existing.cantidad) + itCantidad;
+              const b1 = (it.bultos === '' || it.bultos === null || it.bultos === undefined) ? 0 : Number(it.bultos);
+              const b2 = (existing.bultos === '' || existing.bultos === null || existing.bultos === undefined) ? 0 : Number(existing.bultos);
               const sumBultos = b1 + b2;
-              existing.bultos = sumBultos > 0 ? sumBultos : '';
-              existing.total_costo = Math.round(existing.cantidad * Number(existing.costo_unitario) * 100) / 100;
+              existing.bultos = sumBultos !== 0 ? sumBultos : '';
+              existing.total_costo = Math.round(Number(existing.cantidad) * Number(existing.costo_unitario) * 100) / 100;
             } else {
               mergedItemsMap.set(key, { ...it });
             }
