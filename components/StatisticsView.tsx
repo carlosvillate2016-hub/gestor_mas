@@ -89,7 +89,14 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
   const currentMonthName = monthNames[todayDate.getMonth()];
   const prevMonthName = monthNames[prevMonthDate.getMonth()];
 
-  const { profitChartData, totalVentasMes, totalVentasMesAnterior, totalComprasMes, totalComprasMesAnterior, totalProfitMes, totalProfitMesAnterior } = useMemo(() => {
+  const { 
+    profitChartData, 
+    totalVentasMes, totalVentasMesAnterior, 
+    totalComprasMes, totalComprasMesAnterior, 
+    totalDevolucionesMes, totalDevolucionesMesAnterior,
+    totalDeudaAnteriorMes, totalDeudaAnteriorMesAnterior,
+    totalProfitMes, totalProfitMesAnterior 
+  } = useMemo(() => {
     const months = Array(12).fill(0).map((_, i) => ({ 
       name: monthNames[i], 
       monthProfit: 0, 
@@ -98,8 +105,10 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
     }));
     
     let vAcc = 0, vPrevAcc = 0, cAcc = 0, cPrevAcc = 0;
+    let devAcc = 0, devPrevAcc = 0, deudaAcc = 0, deudaPrevAcc = 0;
 
-    // VENTAS: Calcular total de ventas (excluyendo SALDO/ANTERIOR)
+    // VENTAS: Calcular total de ventas (excluyendo SALDO/ANTERIOR y DEVOLUCIONES)
+    // Además se acumulan por separado DEVOLUCIONES y DEUDA ANTERIOR para el cálculo de rentabilidad.
     budgets.forEach(b => {
       if (b.estado === 'Anulado' || b.estado === 'Saldo Pasado' || !b.fecha) return;
       
@@ -111,23 +120,39 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
         const items = Array.isArray(b.items) ? b.items : (typeof b.items === 'string' ? JSON.parse(b.items) : []);
         const discountFactor = 1 - (Number(b.descuento_global || 0) / 100);
         
-        let dailyTotal = 0;
+        let dailyVentas = 0;
+        let dailyDevoluciones = 0;
+        let dailyDeudaAnterior = 0;
         items.forEach((it: any) => {
           const desc = String(it.descripcion || '').toUpperCase();
-          if (desc.includes('SALDO') || desc.includes('ANTERIOR') || desc.includes('S.A.') || desc.includes('S/A')) return;
-
           const itemTotal = (Number(it.totalLinea) || (Number(it.cantidad || 0) * Number(it.precioUnitario || 0)));
           const subtotalItem = itemTotal * discountFactor;
-          dailyTotal += subtotalItem;
+          const isSaldoAnterior = desc.includes('SALDO') || desc.includes('ANTERIOR') || desc.includes('S.A.') || desc.includes('S/A');
+          const isDevolucion = desc.includes('DEVOLUCION') || Number(it.cantidad || 0) < 0;
+
+          if (isSaldoAnterior) {
+            dailyDeudaAnterior += Math.abs(subtotalItem);
+            return;
+          }
+          if (isDevolucion) {
+            dailyDevoluciones += Math.abs(subtotalItem);
+            return;
+          }
+          dailyVentas += subtotalItem;
         });
 
-        months[mIdx][`d${dNum}_real`] += dailyTotal;
-        months[mIdx].monthProfit += dailyTotal;
+        const dailyProfit = dailyVentas - dailyDevoluciones - dailyDeudaAnterior;
+        months[mIdx][`d${dNum}_real`] += dailyProfit;
+        months[mIdx].monthProfit += dailyProfit;
         
         if (b.fecha.startsWith(currentMonthStr)) {
-          vAcc += dailyTotal;
+          vAcc += dailyVentas;
+          devAcc += dailyDevoluciones;
+          deudaAcc += dailyDeudaAnterior;
         } else if (b.fecha.startsWith(prevMonthStr)) {
-          vPrevAcc += dailyTotal;
+          vPrevAcc += dailyVentas;
+          devPrevAcc += dailyDevoluciones;
+          deudaPrevAcc += dailyDeudaAnterior;
         }
       }
     });
@@ -161,9 +186,9 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       }
     });
 
-    // RENTABILIDAD = VENTAS - COMPRAS (exacto, sin filtros adicionales)
-    const pAcc = vAcc - cAcc;
-    const pPrevAcc = vPrevAcc - cPrevAcc;
+    // RENTABILIDAD = VENTAS - COMPRAS - DEVOLUCIONES - DEUDA ANTERIOR
+    const pAcc = vAcc - cAcc - devAcc - deudaAcc;
+    const pPrevAcc = vPrevAcc - cPrevAcc - devPrevAcc - deudaPrevAcc;
 
     months.forEach(m => {
       for (let d = 1; d <= 31; d++) {
@@ -176,6 +201,8 @@ const StatisticsView: React.FC<any> = ({ clients = [], articles = [], budgets = 
       profitChartData: months, 
       totalVentasMes: vAcc, totalVentasMesAnterior: vPrevAcc,
       totalComprasMes: cAcc, totalComprasMesAnterior: cPrevAcc,
+      totalDevolucionesMes: devAcc, totalDevolucionesMesAnterior: devPrevAcc,
+      totalDeudaAnteriorMes: deudaAcc, totalDeudaAnteriorMesAnterior: deudaPrevAcc,
       totalProfitMes: pAcc, totalProfitMesAnterior: pPrevAcc
     };
   }, [budgets, articles, orders, currentMonthStr, prevMonthStr]);
