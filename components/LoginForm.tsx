@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Mail, Loader2, Eye, EyeOff, ShieldCheck, ShieldAlert, UserPlus, LogIn, Database, AlertCircle } from 'lucide-react';
+import { Loader2, Eye, EyeOff, UserPlus, LogIn, Database, AlertCircle, Truck, ShoppingCart } from 'lucide-react';
 
 interface LoginFormProps {
   onLoginSuccess: (user: any) => void;
@@ -11,7 +11,7 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
     email: '', 
     password: '', 
     nombre: '', 
-    rol: 'Vendedor',
+    rol: '',
     admin_id_asignado: '',
     isAdminCreation: false,
     admin_code: ''
@@ -19,7 +19,7 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [isLogin, setIsLogin] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(error || null);
-  const [administradores, setAdministradores] = useState<Array<{id: string, nombre: string}>>([]);
+  const [administradores, setAdministradores] = useState<Array<{id: string, nombre: string, email: string}>>([]);
   const [showPassword, setShowPassword] = useState(false);
 
   const getSecureApiUrl = (action: string) => {
@@ -53,6 +53,17 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
       return;
     }
 
+    if (!isLogin && !formData.isAdminCreation) {
+      if (!formData.rol) {
+        setErrorMsg("Debe seleccionar un rol (Vendedor o Logística)");
+        return;
+      }
+      if (!formData.admin_id_asignado) {
+        setErrorMsg("Debe seleccionar un administrador");
+        return;
+      }
+    }
+
     setIsLoading(true);
     setErrorMsg(null);
     
@@ -64,7 +75,7 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
         email: formData.email.trim(),
         password: formData.password.trim(),
         nombre: formData.nombre.trim(),
-        rol: formData.rol,
+        rol: formData.isAdminCreation ? 'Administrador' : formData.rol,
         admin_code: formData.admin_code.trim(),
         admin_id_asignado: formData.admin_id_asignado
       };
@@ -83,6 +94,7 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
         } else {
           alert("¡Cuenta creada con éxito! Ahora puede ingresar.");
           setIsLogin(true);
+          setFormData({ email: '', password: '', nombre: '', rol: '', admin_id_asignado: '', isAdminCreation: false, admin_code: '' });
         }
       } else {
         throw new Error(result.error || "Error en la operación");
@@ -98,7 +110,6 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
     <div className="min-h-screen w-full flex items-center justify-center bg-[#F3CF7A] p-4 lg:p-10">
       <div className="bg-white max-w-lg w-full rounded-[3.5rem] shadow-[0_30px_100px_rgba(0,0,0,0.15)] overflow-hidden animate-m3-sheet border border-white/50">
         <div className={`p-12 text-center text-white transition-colors duration-500 ${isLogin ? 'bg-emerald-600' : 'bg-slate-900'}`}>
-          {/* Nuevo Logo Operario */}
           <div className="w-24 h-24 bg-white rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-xl overflow-hidden p-2">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" className="w-full h-full">
               <rect width="512" height="512" rx="128" fill="#059669"/>
@@ -128,19 +139,59 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
                 <input type="text" value={formData.nombre} onChange={e => setFormData({...formData, nombre: e.target.value})} className="w-full px-6 py-5 bg-gray-50 border-2 border-transparent focus:border-emerald-500 rounded-2xl outline-none font-black text-sm" placeholder="Nombre Completo" required />
                 
                 <div className="flex items-center space-x-2 px-2">
-                  <input type="checkbox" id="adminCreation" checked={formData.isAdminCreation} onChange={e => setFormData({...formData, isAdminCreation: e.target.checked, rol: e.target.checked ? 'Administrador' : 'Vendedor'})} className="w-4 h-4" />
+                  <input type="checkbox" id="adminCreation" checked={formData.isAdminCreation} onChange={e => setFormData({...formData, isAdminCreation: e.target.checked, rol: e.target.checked ? 'Administrador' : '', admin_id_asignado: ''})} className="w-4 h-4 accent-emerald-600" />
                   <label htmlFor="adminCreation" className="text-sm font-bold text-slate-600">Crear como administrador</label>
                 </div>
                 
                 {formData.isAdminCreation ? (
                   <input type="text" value={formData.admin_code} onChange={e => setFormData({...formData, admin_code: e.target.value})} className="w-full px-6 py-5 bg-gray-50 border-2 border-transparent focus:border-emerald-500 rounded-2xl outline-none font-black text-sm" placeholder="Código de verificación" required />
                 ) : (
-                  <select value={formData.admin_id_asignado} onChange={e => setFormData({...formData, admin_id_asignado: e.target.value})} className="w-full px-6 py-5 bg-gray-50 border-2 border-transparent focus:border-emerald-500 rounded-2xl outline-none font-black text-sm" required>
-                    <option value="">Selecciona un Administrador</option>
-                    {administradores.map(admin => (
-                      <option key={admin.id} value={admin.id}>{admin.nombre}</option>
-                    ))}
-                  </select>
+                  <>
+                    <div>
+                      <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-2 mb-2 block">Seleccione su Rol</label>
+                      <div className="grid grid-cols-2 gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setFormData({...formData, rol: 'Vendedor'})}
+                          className={`flex flex-col items-center gap-2 p-5 rounded-2xl border-2 transition-all duration-300 ${
+                            formData.rol === 'Vendedor'
+                              ? 'border-emerald-500 bg-emerald-50 shadow-lg scale-[1.02]'
+                              : 'border-transparent bg-gray-50 hover:border-gray-200'
+                          }`}
+                        >
+                          <ShoppingCart size={28} className={formData.rol === 'Vendedor' ? 'text-emerald-600' : 'text-slate-400'} />
+                          <span className={`text-xs font-black uppercase tracking-widest ${formData.rol === 'Vendedor' ? 'text-emerald-700' : 'text-slate-500'}`}>Vendedor</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFormData({...formData, rol: 'Logística'})}
+                          className={`flex flex-col items-center gap-2 p-5 rounded-2xl border-2 transition-all duration-300 ${
+                            formData.rol === 'Logística'
+                              ? 'border-emerald-500 bg-emerald-50 shadow-lg scale-[1.02]'
+                              : 'border-transparent bg-gray-50 hover:border-gray-200'
+                          }`}
+                        >
+                          <Truck size={28} className={formData.rol === 'Logística' ? 'text-emerald-600' : 'text-slate-400'} />
+                          <span className={`text-xs font-black uppercase tracking-widest ${formData.rol === 'Logística' ? 'text-emerald-700' : 'text-slate-500'}`}>Logística</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-2 mb-2 block">Administrador Asignado</label>
+                      <select 
+                        value={formData.admin_id_asignado} 
+                        onChange={e => setFormData({...formData, admin_id_asignado: e.target.value})} 
+                        className="w-full px-6 py-5 bg-gray-50 border-2 border-transparent focus:border-emerald-500 rounded-2xl outline-none font-black text-sm" 
+                        required
+                      >
+                        <option value="">Seleccione un Administrador</option>
+                        {administradores.map(admin => (
+                          <option key={admin.id} value={admin.id}>{admin.nombre} ({admin.email})</option>
+                        ))}
+                      </select>
+                    </div>
+                  </>
                 )}
               </>
             )}
@@ -154,11 +205,11 @@ const LoginForm: React.FC<LoginFormProps> = ({ onLoginSuccess, error }) => {
             </div>
             
             <button type="submit" disabled={isLoading} className={`w-full py-5 rounded-[2rem] font-black text-white uppercase tracking-widest shadow-2xl flex items-center justify-center gap-3 active:scale-95 transition-all mt-4 ${isLogin ? 'bg-emerald-600' : 'bg-slate-900'}`}>
-              {isLoading ? <Loader2 className="animate-spin" /> : <LogIn size={20} />}
+              {isLoading ? <Loader2 className="animate-spin" /> : (isLogin ? <LogIn size={20} /> : <UserPlus size={20} />)}
               {isLoading ? 'Conectando...' : (isLogin ? 'Entrar' : 'Registrarse')}
             </button>
             
-            <button type="button" onClick={() => setIsLogin(!isLogin)} className="w-full text-[10px] font-black uppercase text-slate-400 hover:text-emerald-600 transition-colors mt-6 tracking-widest">
+            <button type="button" onClick={() => { setIsLogin(!isLogin); setErrorMsg(null); }} className="w-full text-[10px] font-black uppercase text-slate-400 hover:text-emerald-600 transition-colors mt-6 tracking-widest">
               {isLogin ? '¿No tienes cuenta? Regístrate' : '¿Ya tienes cuenta? Inicia sesión'}
             </button>
           </form>
