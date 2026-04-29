@@ -78,7 +78,7 @@ try {
         }
 
         if ($rol === 'Administrador') {
-            $configStmt = $pdo->prepare("SELECT valor FROM configuracion WHERE clave = 'admin_creation_code' LIMIT 1");
+            $configStmt = $pdo->prepare("SELECT valor FROM configuracion WHERE clave = 'habilitar_usuario' LIMIT 1");
             $configStmt->execute();
             $configRow = $configStmt->fetch();
             $validCode = $configRow ? json_decode($configRow['valor'], true) : 'GESTOR2024';
